@@ -1,4 +1,4 @@
-# Expense Tracker System
+# Muek (formerly Expense Tracker)
 
 A comprehensive, centralized expense tracking system featuring a core mobile application, backed by a unified database, and extended with automation tools.
 
@@ -163,7 +163,7 @@ open ExpenseTracker.xcodeproj
 
 ## License
 
-This project is part of the Expense Tracker System development initiative.
+This project is part of the Muek development initiative.
 
 ## Support
 

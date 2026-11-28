@@ -90,7 +90,7 @@ const descs = (page) => page.$$eval('#txn-full-list .transaction-description', (
   assert((await page.textContent('#streak-count')) === '3-day streak', `current streak (got "${await page.textContent('#streak-count')}")`);
   assert((await page.evaluate(() => computeStreak(homeTxns).best)) === 4, 'best run in the window is still computed');
   assert((await page.$$('.streak-dot')).length === 0, 'the 7-dot week is gone');
-  assert((await page.textContent('#streak-hint')) === 'Logged today', 'hint when today is logged');
+  assert((await page.textContent('#streak-hint')) === ' · logged today', 'hint when today is logged (v6 streak line)');
   const hint2 = await page.evaluate(() => {
     const ts = [1, 2].map((n) => { const d = new Date(); d.setDate(d.getDate() - n); return { transaction_date: d.toISOString() }; });
     const r = computeStreak(ts); return { current: r.current, loggedToday: r.loggedToday };

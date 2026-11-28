@@ -1,5 +1,7 @@
 # Feature Notes (detailed)
 
+The app is **Muek** (หมึก, formerly Expense Tracker; renamed 2026-11-28). Older sections use the old name.
+
 The detailed build notes for every feature: design decisions, scoping calls, edge cases, how each was verified, and the debugging stories behind the gotchas. Moved here from CLAUDE.md on 2026-11-19 to keep CLAUDE.md short; CLAUDE.md has the conventions and a one-paragraph summary per feature. Older sections describe the state at the time they were written; where they disagree with the code, the code wins (for example, event-budget months and cycle labels now use Bangkok time, not UTC).
 
 ---

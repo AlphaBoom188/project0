@@ -113,6 +113,7 @@ async function waitToast(page, title) {
   await page.route(/\/api\/categories\/[^/?]+\?type=expense/, slowExpense);
   await page.evaluate(() => getCache.clear());
   await page.click('#fab-add');
+  if (await page.isVisible('#add-menu-modal')) await page.click('[data-add="expense"]'); // v6: + opens the add menu on Home/History
   await page.waitForSelector('#add-expense-modal:not([hidden])');
   await page.click('[data-entry-type="income"]');
   await page.waitForTimeout(2000);

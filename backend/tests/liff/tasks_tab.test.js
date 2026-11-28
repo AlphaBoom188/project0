@@ -83,6 +83,7 @@ const tomorrow = bkkYmd(new Date(Date.now() + 86400000));
 
     // --- Add a reminder with a preset ---
     await page.click('#fab-add');
+    if (await page.isVisible('#add-menu-modal')) await page.click('[data-add="expense"]'); // v6: + opens the add menu on Home/History
     await page.waitForSelector('#task-modal:not([hidden])');
     assert((await page.getAttribute('#fab-add', 'aria-label')) === 'Add reminder or note', 'the Add button adds reminders on this tab');
     await page.fill('#task-title', 'Pay rent');
@@ -103,6 +104,7 @@ const tomorrow = bkkYmd(new Date(Date.now() + 86400000));
 
     // --- Validation + repeat ---
     await page.click('#fab-add');
+    if (await page.isVisible('#add-menu-modal')) await page.click('[data-add="expense"]'); // v6: + opens the add menu on Home/History
     await page.click('#task-save');
     assert((await page.textContent('#task-modal-error')) === 'Add what to remind you about.', 'title required');
     await page.fill('#task-title', 'Water plants');

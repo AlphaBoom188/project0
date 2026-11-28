@@ -2,7 +2,7 @@
 
 ## Summary
 
-The backend API for the Expense Tracker System has been successfully set up with the following components:
+The backend API for Muek (formerly Expense Tracker) has been successfully set up with the following components:
 
 ### ✅ Completed Components
 

@@ -51,6 +51,7 @@ async function cleanup() {
     // 2. Add an expense, toast, Undo
     await openTab(page, 'home');
     await page.click('#fab-add');
+    if (await page.isVisible('#add-menu-modal')) await page.click('[data-add="expense"]'); // v6: + opens the add menu on Home/History
     await page.waitForSelector(`#category-chips [data-cat="${food.id}"]`, { timeout: 10000 });
     await page.fill('#field-amount', '64');
     await page.fill('#field-description', 'Smoke coffee');

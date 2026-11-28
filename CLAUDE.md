@@ -1,6 +1,6 @@
-# Expense Tracker -- Development Guide
+# Muek -- Development Guide
 
-A Thai personal-finance app. **Backend:** Node.js/Express on Supabase (Postgres). **Clients:** a LINE MINI App (LIFF, `liff-app/`, the main client), a LINE Bot (chat, voice, receipt photos, group bill collection), and an older SwiftUI iOS app. LINE Login is the only identity; `line_user_id` is the primary key everywhere.
+**Muek** (หมึก, formerly Expense Tracker) is a Thai personal-finance app. Only user-facing text uses the name: the repo, folders, tables, env vars, buckets, LaunchAgent labels and the iOS bundle id `com.expensetracker.app` keep their old identifiers. **Backend:** Node.js/Express on Supabase (Postgres). **Clients:** a LINE MINI App (LIFF, `liff-app/`, the main client), a LINE Bot (chat, voice, receipt photos, group bill collection), and an older SwiftUI iOS app. LINE Login is the only identity; `line_user_id` is the primary key everywhere.
 
 Detailed per-feature notes (design decisions, edge cases, how each was verified) live in **`docs/FEATURES.md`**. How production runs and what's planned: **`docs/PRODUCTION.md`**. Read the relevant section there before changing a feature. This file covers what every session needs.
 

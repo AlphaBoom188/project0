@@ -38,6 +38,7 @@ async function cleanup() {
 
   const addExpense = async (amount) => {
     await page.click('#fab-add');
+    if (await page.isVisible('#add-menu-modal')) await page.click('[data-add="expense"]'); // v6: + opens the add menu on Home/History
     await page.waitForSelector('#add-expense-modal:not([hidden])');
     // v5: category chips; a category outside the top chips is under More.
     await page.waitForSelector('#category-chips .chip');

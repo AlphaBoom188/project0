@@ -4,15 +4,20 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#06c755" />
-  <title>Expense Tracker</title>
-  <link rel="stylesheet" href="style.css?v=20261128d" />
+  <title>Muek</title>
+  <link rel="stylesheet" href="style.css?v=20261128e" />
   <script>
-    // Set data-theme before first paint to avoid a flash of the wrong theme.
+    // Set the palette (data-palette, absent = clay) and the mode (data-theme,
+    // absent = system) before first paint to avoid a flash of the wrong theme.
+    // app.js PALETTES must list the same names.
     (function () {
-      var saved = localStorage.getItem('theme');
-      if (saved === 'light' || saved === 'dark') {
-        document.documentElement.setAttribute('data-theme', saved);
-      }
+      var root = document.documentElement;
+      try {
+        var saved = localStorage.getItem('theme');
+        if (saved === 'light' || saved === 'dark') root.setAttribute('data-theme', saved);
+        var palette = localStorage.getItem('palette');
+        if (palette === 'ember') root.setAttribute('data-palette', palette);
+      } catch (e) { /* private mode: defaults */ }
     })();
   </script>
 </head>
@@ -32,8 +37,9 @@
           <div>
             <p class="page-kicker" id="period-label"></p>
             <h1 class="page-title" id="home-greeting">Hi</h1>
+            <p class="streak-line" aria-label="Logging streak"><span class="streak-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg></span><span class="streak-count" id="streak-count"></span><span class="streak-hint" id="streak-hint"></span></p>
           </div>
-          <span class="avatar" data-avatar aria-hidden="true"></span>
+          <button type="button" class="avatar-button" data-open-settings aria-label="Profile and settings"><span class="avatar" data-avatar aria-hidden="true"></span></button>
         </header>
 
         <section class="hero" id="home-hero" aria-label="Spent this cycle">
@@ -60,9 +66,6 @@
           <button type="button" id="home-import" class="quick-tile" hidden><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg><span>Import</span></button>
         </div>
 
-        <div class="card card-flush streak-card" aria-label="Logging streak">
-          <div class="row"><span class="streak-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg></span><span class="row-main"><span class="row-title" id="streak-count"></span></span><span class="row-sub" id="streak-hint"></span></div>
-        </div>
 
         <section id="home-groups" hidden>
           <div class="section-head"><h2>LINE groups</h2><button type="button" id="home-groups-all" class="section-action">See all</button></div>
@@ -215,7 +218,7 @@
             <p class="page-kicker" id="money-kicker"></p>
             <h1 class="page-title">Money</h1>
           </div>
-          <span class="avatar" data-avatar aria-hidden="true"></span>
+          <button type="button" class="avatar-button" data-open-settings aria-label="Profile and settings"><span class="avatar" data-avatar aria-hidden="true"></span></button>
         </header>
         <div class="seg money-switch" role="tablist" aria-label="Money">
           <button type="button" role="tab" data-money="budgets" aria-selected="true">Budgets</button>
@@ -275,7 +278,7 @@
             <p class="page-kicker">Net worth and investments</p>
             <h1 class="page-title">Money</h1>
           </div>
-          <span class="avatar" data-avatar aria-hidden="true"></span>
+          <button type="button" class="avatar-button" data-open-settings aria-label="Profile and settings"><span class="avatar" data-avatar aria-hidden="true"></span></button>
         </header>
         <div class="seg money-switch" role="tablist" aria-label="Money">
           <button type="button" role="tab" data-money="budgets" aria-selected="false">Budgets</button>
@@ -506,8 +509,8 @@
           <button type="button" class="icon-button" id="settings-back" aria-label="Back to More"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
           <h1 class="page-title">Settings</h1>
         </header>
-        <div class="card card-flush settings-profile">
-          <div class="row"><span class="avatar" data-avatar aria-hidden="true"></span><span class="row-main"><span class="row-title" data-profile-name>You</span><span class="row-meta">Signed in with LINE</span></span></div>
+        <div class="settings-profile">
+          <span class="avatar" data-avatar aria-hidden="true"></span><span class="row-main"><span class="row-title" data-profile-name>You</span><span class="row-meta">Signed in with LINE</span></span>
         </div>
         <nav class="settings-jump chip-row" aria-label="Settings sections">
           <a href="#settings-general">General</a><a href="#settings-notifications">Notifications</a><a href="#settings-groups">LINE groups</a><a href="#settings-connections">Connected services</a><a href="#settings-privacy">Privacy &amp; data</a>
@@ -517,11 +520,26 @@
         <p class="group-hint settings-hint">How the app looks, and when your budget month starts.</p>
         <h3 class="settings-subtitle">Appearance</h3>
         <div class="settings-card">
-          <div class="theme-toggle seg">
+          <p class="settings-label" id="mode-label">Mode</p>
+          <div class="theme-toggle seg" role="group" aria-labelledby="mode-label">
             <button type="button" class="theme-toggle-button" id="theme-option-system" data-theme-option="system">System</button>
             <button type="button" class="theme-toggle-button" id="theme-option-light" data-theme-option="light">Light</button>
             <button type="button" class="theme-toggle-button" id="theme-option-dark" data-theme-option="dark">Dark</button>
           </div>
+          <p class="settings-label" id="palette-label">Theme</p>
+          <div class="palette-grid" role="radiogroup" aria-labelledby="palette-label">
+            <button type="button" class="palette-card" role="radio" aria-checked="true" data-palette-option="clay" id="palette-option-clay">
+              <span class="palette-swatch" aria-hidden="true"><span class="sw-60"></span><span class="sw-30"></span><span class="sw-10"></span></span>
+              <span class="palette-text"><span class="palette-name">Clay</span><span class="palette-sub">Current look</span></span>
+              <span class="palette-check" aria-hidden="true"></span>
+            </button>
+            <button type="button" class="palette-card" role="radio" aria-checked="false" data-palette-option="ember" id="palette-option-ember">
+              <span class="palette-swatch" aria-hidden="true"><span class="sw-60"></span><span class="sw-30"></span><span class="sw-10"></span></span>
+              <span class="palette-text"><span class="palette-name">Ember</span><span class="palette-sub">Orange, beige, charcoal</span></span>
+              <span class="palette-check" aria-hidden="true"></span>
+            </button>
+          </div>
+          <p class="settings-note">Each theme has a light and a dark version. Your choice is saved on this phone.</p>
         </div>
         <h3 class="settings-subtitle">Budget cycle</h3>
         <div class="settings-card">
@@ -663,7 +681,7 @@
       </section>
     </main>
 
-    <button type="button" id="fab-add" class="fab" aria-label="Add expense">
+    <button type="button" id="fab-add" class="fab" aria-label="Add">
       <span class="icon"><svg class="lucide lucide-plus" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14" /><path d="M12 5v14" /></svg></span>
       <span>Add</span>
     </button>
@@ -954,6 +972,7 @@
           <label class="btn btn-secondary receipt-scan-label">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg><span id="receipt-scan-label-text">Scan receipt</span>
             <input type="file" id="field-receipt-image" accept="image/*" capture="environment" hidden />
+            <input type="file" id="field-receipt-photo" accept="image/*" hidden />
           </label>
           <button type="button" id="voice-button" class="btn btn-secondary receipt-scan-label voice-button" aria-pressed="false" hidden>
             <span class="icon"><svg class="lucide lucide-mic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" /><path d="M19 10v2a7 7 0 0 1-14 0v-2" /><line x1="12" x2="12" y1="19" y2="22" /></svg></span>
@@ -1287,12 +1306,44 @@
     </div>
   </div>
 
+  <!-- v6 two-layer: + on Home and History opens this menu first -->
+  <div id="add-menu-modal" class="modal" hidden>
+    <div class="modal-content">
+      <h2 class="sheet-title">What do you want to add?</h2>
+      <div class="add-menu-grid">
+        <button type="button" class="add-menu-tile is-primary" data-add="expense"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 7 7 17"/><path d="M17 17H7V7"/></svg><span>Expense</span></button>
+        <button type="button" class="add-menu-tile" data-add="income"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7h10v10"/><path d="M7 17 17 7"/></svg><span>Income</span></button>
+        <button type="button" class="add-menu-tile" data-add="scan"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg><span>Scan receipt</span></button>
+        <button type="button" class="add-menu-tile" data-add="speak"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg><span>Speak</span></button>
+        <button type="button" class="add-menu-tile" data-add="slips"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></svg><span>Import slips</span></button>
+        <button type="button" class="add-menu-tile" data-add="transfer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3 4 7l4 4"/><path d="M4 7h16"/><path d="m16 21 4-4-4-4"/><path d="M20 17H4"/></svg><span>Transfer</span></button>
+      </div>
+      <div class="modal-actions">
+        <button type="button" id="add-menu-cancel" class="secondary-button">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- v6 two-layer: one sheet for budget, entry and split choices (app.js openActionSheet) -->
+  <div id="action-sheet" class="modal" hidden>
+    <div class="modal-content">
+      <h2 class="sheet-title" id="action-sheet-title"></h2>
+      <div id="action-sheet-summary" class="action-summary" hidden></div>
+      <div class="card card-flush sheet-card action-list" id="action-sheet-list"></div>
+      <div class="modal-actions">
+        <button type="button" id="action-sheet-cancel" class="secondary-button">Cancel</button>
+      </div>
+    </div>
+  </div>
+
   <div id="scan-choice-modal" class="modal" hidden>
     <div class="modal-content">
       <h2 class="sheet-title">Scan</h2>
       <div class="card card-flush sheet-card">
-        <button type="button" class="row" id="scan-choice-one"><span class="cat-tile" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg></span><span class="row-main"><span class="row-title">One receipt or slip</span><span class="row-meta">Fills in a new entry for you to check</span></span></button>
-        <button type="button" class="row" id="scan-choice-many"><span class="cat-tile" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.09-3.09a2 2 0 0 0-2.82 0L6 21"/></svg></span><span class="row-main"><span class="row-title">Several slips at once</span><span class="row-meta">Up to 50 bank e-slips from your album</span></span></button>
+        <button type="button" class="row" id="scan-choice-one"><span class="cat-tile" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg></span><span class="row-main"><span class="row-title">Take a photo</span><span class="row-meta">Opens the camera, then fills a new entry</span></span></button>
+        <button type="button" class="row" id="scan-choice-photos"><span class="cat-tile" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg></span><span class="row-main"><span class="row-title">Choose from photos</span><span class="row-meta">A receipt or slip already in your album</span></span></button>
+        <button type="button" class="row" id="scan-choice-many"><span class="cat-tile" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></svg></span><span class="row-main"><span class="row-title">Several slips at once</span><span class="row-meta">Up to 50 bank e-slips from your album</span></span></button>
+        <button type="button" class="row" id="scan-choice-statement"><span class="cat-tile" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg></span><span class="row-main"><span class="row-title">Bank statement PDF</span><span class="row-meta">KBank or Bangkok Bank statements</span></span></button>
       </div>
       <div class="modal-actions">
         <button type="button" id="scan-choice-cancel" class="secondary-button">Cancel</button>
@@ -1808,11 +1859,12 @@
   <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
   <script src="/liff-config.js"></script>
   <!-- Chart.js for the Net Worth performance chart; app.js renders everything else without it if this is blocked. -->
-  <script src="app.js?v=20261128d"></script>
-  <script src="tasks.js?v=20261128d"></script>
-  <script src="tax.js?v=20261128d"></script>
-  <script src="insights.js?v=20261128d"></script>
-  <script src="money.js?v=20261128d"></script>
-  <script src="slips.js?v=20261128d"></script>
+  <script src="app.js?v=20261128e"></script>
+  <script src="tasks.js?v=20261128e"></script>
+  <script src="tax.js?v=20261128e"></script>
+  <script src="insights.js?v=20261128e"></script>
+  <script src="money.js?v=20261128e"></script>
+  <script src="slips.js?v=20261128e"></script>
+  <script src="actions.js?v=20261128e"></script>
 </body>
 </html>

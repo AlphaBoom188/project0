@@ -90,7 +90,7 @@ app.use('/api/line', lineWebhookRoutes);
 app.use(express.json({ limit: '10mb' }));
 
 app.get('/', (req, res) => {
-  res.json({ message: 'Expense Tracker API is running' });
+  res.json({ message: 'Muek API is running' });
 });
 
 app.get('/health', async (req, res) => {

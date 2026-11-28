@@ -76,6 +76,7 @@ const descs = (page) => page.$$eval('#txn-full-list .transaction-description', (
   assert(await page.isHidden('#fab-add'), 'FAB hidden on Settings');
   await page.click('.nav-tab[data-tab="transactions"]');
   await page.click('#fab-add');
+  if (await page.isVisible('#add-menu-modal')) await page.click('[data-add="expense"]'); // v6: + opens the add menu on Home/History
   assert(await page.isVisible('#add-expense-modal'), 'FAB opens the Add Expense sheet');
   await page.click('#cancel-add-expense');
 

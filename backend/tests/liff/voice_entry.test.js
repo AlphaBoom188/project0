@@ -46,6 +46,7 @@ async function openApp(browser, { init, voiceReply } = {}) {
   await page.goto(`${BASE}/liff/`);
   await page.waitForSelector('#app:not([hidden])', { timeout: 15000 });
   await page.click('#fab-add');
+  if (await page.isVisible('#add-menu-modal')) await page.click('[data-add="expense"]'); // v6: + opens the add menu on Home/History
   await page.waitForSelector('#add-expense-modal:not([hidden])');
   return { page, errors, voiceRequests };
 }
@@ -88,6 +89,7 @@ const stop = async (page) => page.click('#voice-button');
 
   // --- Close while recording: discarded, no request ---
   await page.click('#fab-add');
+  if (await page.isVisible('#add-menu-modal')) await page.click('[data-add="expense"]'); // v6: + opens the add menu on Home/History
   await page.waitForSelector('#add-expense-modal:not([hidden])');
   assert((await page.inputValue('#field-amount')) === '' && (await page.isHidden('#scan-status')), 'reopening the form starts clean');
   await page.click('#voice-button');

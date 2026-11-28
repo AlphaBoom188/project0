@@ -220,6 +220,7 @@ const shot = (page, name) => page.screenshot({ path: `${OUTPUT}/v5fix_${name}.pn
     assert(missing.length === 0 && sheets.length > 25, `B3: every .modal has a header Close button (missing ${JSON.stringify(missing)})`);
     await openTab(p3, 'home');
     await p3.click('#fab-add');
+    if (await p3.isVisible('#add-menu-modal')) await p3.click('[data-add="expense"]'); // v6: + opens the add menu on Home/History
     await p3.waitForSelector('#add-expense-modal:not([hidden])');
     await p3.locator('#add-expense-modal .modal-content').screenshot({ path: `${OUTPUT}/v5fix_add_entry_sheet.png` });
     const close = await p3.$eval('#add-expense-modal .sheet-close', (b) => { const r = b.getBoundingClientRect(); const t = document.getElementById('add-entry-title').getBoundingClientRect(); return { w: r.width, h: r.height, right: window.innerWidth - r.right, sameRow: Math.abs((r.top + r.bottom) / 2 - (t.top + t.bottom) / 2) < 12 }; });
@@ -227,6 +228,7 @@ const shot = (page, name) => page.screenshot({ path: `${OUTPUT}/v5fix_${name}.pn
     await p3.click('#add-expense-modal .sheet-close');
     assert(await p3.isHidden('#add-expense-modal'), 'B3: the close button closes it');
     await p3.click('#fab-add');
+    if (await p3.isVisible('#add-menu-modal')) await p3.click('[data-add="expense"]'); // v6: + opens the add menu on Home/History
     await p3.waitForSelector('#add-expense-modal:not([hidden])');
     await p3.mouse.click(195, 10); // backdrop above the sheet
     await p3.waitForSelector('#add-expense-modal', { state: 'hidden', timeout: 5000 }).catch(() => {});

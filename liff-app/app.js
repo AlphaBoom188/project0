@@ -788,6 +788,22 @@ const LUCIDE_PATHS = {
   target: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
   banknote: '<rect width="20" height="12" x="2" y="6" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 12h.01M18 12h.01"/>',
   'rotate-ccw': '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
+  'chevron-right': '<path d="m9 18 6-6-6-6"/>',
+  camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
+  image: '<rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>',
+  layers: '<path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/>',
+  'file-text': '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/>',
+  mic: '<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/>',
+  pencil: '<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/>',
+  repeat: '<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>',
+  split: '<path d="M16 3h5v5"/><path d="M8 3H3v5"/><path d="M12 22v-8.3a4 4 0 0 0-1.172-2.872L3 3"/><path d="m15 9 6-6"/>',
+  bell: '<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/>',
+  list: '<path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/>',
+  'arrow-down-left': '<path d="M17 7 7 17"/><path d="M17 17H7V7"/>',
+  'arrow-up-right': '<path d="M7 7h10v10"/><path d="M7 17 17 7"/>',
+  equal: '<line x1="5" x2="19" y1="9" y2="9"/><line x1="5" x2="19" y1="15" y2="15"/>',
+  'scan-line': '<path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/>',
+  sliders: '<line x1="4" x2="4" y1="21" y2="14"/><line x1="4" x2="4" y1="10" y2="3"/><line x1="12" x2="12" y1="21" y2="12"/><line x1="12" x2="12" y1="8" y2="3"/><line x1="20" x2="20" y1="21" y2="16"/><line x1="20" x2="20" y1="12" y2="3"/><line x1="2" x2="6" y1="14" y2="14"/><line x1="10" x2="14" y1="8" y2="8"/><line x1="18" x2="22" y1="16" y2="16"/>',
   tag: '<path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r=".5" fill="currentColor"/>',
 };
 const lucide = (name, size = 18) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${LUCIDE_PATHS[name] || LUCIDE_PATHS.tag}</svg>`;
@@ -935,6 +951,20 @@ function confirmAction(message, confirmLabel = 'Delete') {
 //
 // Persisted client-side only (localStorage), not a backend preference -- the
 // <head> inline script already applied any saved choice before first paint.
+// The phone's status bar follows the page background (palette + mode).
+function syncThemeColor() {
+  const meta = document.querySelector('meta[name="theme-color"]');
+  const bg = getComputedStyle(document.documentElement).getPropertyValue('--background').trim();
+  if (meta && bg) meta.setAttribute('content', bg);
+}
+
+// Chart colors are read from the tokens at render time, so redraw.
+function redrawThemedCharts() {
+  renderPerfChart();
+  renderDivChart();
+  renderGoalChart();
+}
+
 function applyTheme(choice) {
   if (choice === 'light' || choice === 'dark') {
     document.documentElement.setAttribute('data-theme', choice);
@@ -944,10 +974,33 @@ function applyTheme(choice) {
   for (const button of el.themeOptionButtons) {
     button.classList.toggle('active', button.dataset.themeOption === choice);
   }
-  // Chart colors are read from the tokens at render time, so redraw.
-  renderPerfChart();
-  renderDivChart();
-  renderGoalChart();
+  syncThemeColor();
+  redrawThemedCharts();
+}
+
+// v6 palettes: data-palette on <html> (absent = clay), saved per phone. The
+// <head> script in index.html applies the saved one before first paint and
+// must list the same names.
+const PALETTES = ['clay', 'ember'];
+function currentPalette() {
+  return document.documentElement.getAttribute('data-palette') || 'clay';
+}
+function applyPalette(name) {
+  const palette = PALETTES.includes(name) ? name : 'clay';
+  if (palette === 'clay') document.documentElement.removeAttribute('data-palette');
+  else document.documentElement.setAttribute('data-palette', palette);
+  for (const card of document.querySelectorAll('[data-palette-option]')) {
+    card.setAttribute('aria-checked', String(card.dataset.paletteOption === palette));
+  }
+  syncThemeColor();
+  redrawThemedCharts();
+}
+function setPalette(name) {
+  try {
+    if (name === 'clay') localStorage.removeItem('palette');
+    else localStorage.setItem('palette', name);
+  } catch { /* private mode: this visit only */ }
+  applyPalette(name);
 }
 
 function setTheme(choice) {
@@ -963,12 +1016,16 @@ for (const button of el.themeOptionButtons) {
   button.addEventListener('click', () => setTheme(button.dataset.themeOption));
 }
 
+for (const card of document.querySelectorAll('[data-palette-option]')) {
+  card.addEventListener('click', () => setPalette(card.dataset.paletteOption));
+}
+
 applyTheme(localStorage.getItem('theme') || 'system');
+applyPalette(currentPalette());
 // "System" follows the OS live, without going through applyTheme().
 window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
-  renderPerfChart();
-  renderDivChart();
-  renderGoalChart();
+  syncThemeColor();
+  redrawThemedCharts();
 });
 
 // ---- Tab navigation ----
@@ -1018,7 +1075,7 @@ function switchTab(tabName) {
   currentTab = tabName;
   TAB_LOADERS[tabName]().catch((error) => showError(error.message));
   el.fabAdd.hidden = NO_FAB_TABS.has(tabName);
-  el.fabAdd.setAttribute('aria-label', tabName === 'tasks' ? 'Add reminder or note' : tabName === 'tax' ? 'Add income for tax' : 'Add expense');
+  el.fabAdd.setAttribute('aria-label', tabName === 'tasks' ? 'Add reminder or note' : tabName === 'tax' ? 'Add income for tax' : 'Add');
 }
 
 // ---- Dashboard tab ----
@@ -1038,7 +1095,7 @@ function renderSummary(transactions, periodLabel) {
   el.summaryIncome.textContent = formatBaht(totals.income, { sign: true });
   el.summaryExpense.textContent = formatBaht(totals.expense);
   el.summaryNet.textContent = formatBaht(net, { sign: true });
-  el.summaryNet.style.color = net >= 0 ? 'var(--income)' : 'var(--foreground)'; // red only for over budget / errors
+  // v6: hero stats use the hero's own text colour (no green inside the 30% block).
 }
 
 // Grouped under one header per local calendar day (input is newest-first, so
@@ -1099,6 +1156,11 @@ function buildTransactionRow(t, showPaymentMethod) {
     <span class="row-main transaction-details">${title}<span class="row-meta">${metaBits.join(' · ')}</span></span>
     <span class="transaction-amount ${t.type}">${entryAmount(t)}</span>
   `;
+  // v6 two-layer: a tap opens the entry's actions (Edit, Add again, Split, Delete; actions.js).
+  li.tabIndex = 0;
+  li.setAttribute('role', 'button');
+  li.setAttribute('aria-label', `${t.description || category}, ${entryAmount(t)}`);
+  onActivate(li, () => openEntrySheet(t));
   return li;
 }
 
@@ -1145,8 +1207,9 @@ function computeStreak(transactions, today = new Date()) {
 // v5: one row, "{n}-day streak" with today's state on the right.
 function renderStreak(transactions) {
   const { current, loggedToday } = computeStreak(transactions);
+  // v6: one line under the greeting ("170-day streak · logged today"), not a card.
   el.streakCount.textContent = current === 0 ? 'No streak yet' : `${current}-day streak`;
-  el.streakHint.textContent = loggedToday ? 'Logged today' : current > 0 ? 'Log today to keep it' : 'Log today to start one';
+  el.streakHint.textContent = loggedToday ? ' · logged today' : current > 0 ? ' · log today to keep it' : ' · log today to start one';
 }
 
 // ---- Home (v5, spec 4.1) ----
@@ -1208,13 +1271,15 @@ async function renderHomeBudgets(seq, endISO) {
   }
   const watch = rows.filter((r) => r.budget && r.pct >= 80).sort((a, b) => b.pct - a.pct).slice(0, 3);
   document.getElementById('home-watch').hidden = watch.length === 0;
+  // v6: real buttons (they looked like Money's category rows but did nothing): the budget sheet.
   document.getElementById('home-watch-list').innerHTML = watch.map((r) => {
     const over = r.spent > r.budget;
-    return `<li class="row">${categoryTile(r.name)}
+    return `<li><button type="button" class="row watch-row" data-budget-sheet="${escapeHtml(r.categoryId || '')}">${categoryTile(r.name)}
       <span class="row-main"><span class="row-title">${escapeHtml(r.name)}</span><span class="row-meta">${formatBaht(r.spent)} of ${formatBaht(r.budget)}</span>
         <span class="bar bar-thin${over ? ' is-over' : ' is-warning'}"><span style="width:${Math.min(100, r.pct)}%"></span></span></span>
       <span class="row-end"><span class="row-value ${over ? 'amount-over' : 'amount-warn'}">${over ? `Over ${formatBaht(r.spent - r.budget)}` : `${r.pct}% used`}</span></span>
-    </li>`;
+      <span class="row-chev" aria-hidden="true">${lucide('chevron-right')}</span>
+    </button></li>`;
   }).join('');
 }
 
@@ -4558,7 +4623,7 @@ function renderCategoriesList(categories, transactions, cycleStart, cycleEnd) {
     li.innerHTML = `${categoryTile(category.name)}
       <span class="row-main"><span class="row-title category-name">${escapeHtml(category.name)}</span><span class="row-meta">${meta}</span>${barHtml}</span>
       <span class="row-end">${end}</span>`;
-    onActivate(li, () => openCategoryModal(category));
+    onActivate(li, () => openBudgetSheet(category, transactions)); // v6: summary + choices first (actions.js)
     el.categoriesList.appendChild(li);
   }
 }
@@ -5398,12 +5463,14 @@ const moreActions = {
   'settings-back': () => switchTab('more'),
 };
 for (const [id, fn] of Object.entries(moreActions)) document.getElementById(id)?.addEventListener('click', fn);
+// v6: the avatar in page headers is a real button (Profile and settings).
+for (const b of document.querySelectorAll('[data-open-settings]')) b.addEventListener('click', () => switchTab('settings'));
 document.getElementById('help-close')?.addEventListener('click', () => { document.getElementById('help-modal').hidden = true; });
 
 el.fabAdd.addEventListener('click', () => {
   if (currentTab === 'tasks') openTaskModal();
   else if (currentTab === 'tax') openTaxIncomeModal();
-  else openAddExpenseModal();
+  else openAddMenu(); // v6 two-layer: choose what to add first (actions.js)
 });
 el.cancelAddExpense.addEventListener('click', closeAddExpenseModal);
 for (const b of document.querySelectorAll('[data-entry-type]')) {
@@ -5433,7 +5500,7 @@ document.getElementById('delete-category').addEventListener('click', () => {
 el.addExpenseForm.addEventListener('submit', handleAddExpenseSubmit);
 el.fieldReceiptImage.addEventListener('change', handleReceiptFileChange);
 
-el.addBillButton.addEventListener('click', openBillModal);
+el.addBillButton.addEventListener('click', () => openSplitSheet()); // v6: equal / scan items / custom (actions.js)
 document.getElementById('new-bill-button').addEventListener('click', openBillModal);
 document.getElementById('goals-income-list').addEventListener('click', (e) => {
   const b = e.target.closest('[data-goal-row]');

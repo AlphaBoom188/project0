@@ -42,6 +42,7 @@ const text = (page, sel) => page.textContent(sel).then((t) => t.replace(/\s+/g, 
 
     // --- Add salary through the shortcut (iTAX example + personal allowance) ---
     await page.click('#fab-add');
+    if (await page.isVisible('#add-menu-modal')) await page.click('[data-add="expense"]'); // v6: + opens the add menu on Home/History
     await page.waitForSelector('#tax-income-modal:not([hidden])');
     assert((await page.$$('#tax-shortcuts .tax-shortcut')).length === 6, 'six shortcuts');
     await page.click('#tax-shortcuts [data-kind="salary"]');

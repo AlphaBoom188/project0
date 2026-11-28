@@ -133,6 +133,7 @@ const toastText = (page) => page.textContent('#toast');
     // --- Add entry: empty amount, save toast with Undo, budget toast ---
     await openTab(page, 'home');
     await page.click('#fab-add');
+    if (await page.isVisible('#add-menu-modal')) await page.click('[data-add="expense"]'); // v6: + opens the add menu on Home/History
     await page.waitForSelector('#add-expense-modal:not([hidden])');
     await page.click('#add-entry-save');
     assert(await page.isVisible('#amount-error') && (await page.textContent('#amount-error')) === 'Enter an amount above ฿0.' && await page.isVisible('#add-expense-modal'), 'empty amount: inline error, nothing saved');
@@ -155,6 +156,7 @@ const toastText = (page) => page.textContent('#toast');
     const spent = spentRows.reduce((sum, r) => sum + Number(r.amount), 0);
     await api(`/categories/${U}/${food.id}`, { method: 'PUT', body: JSON.stringify({ budget_amount: spent + 100, budget_period: 'monthly' }) });
     await page.click('#fab-add');
+    if (await page.isVisible('#add-menu-modal')) await page.click('[data-add="expense"]'); // v6: + opens the add menu on Home/History
     await page.waitForSelector(`#category-chips [data-cat="${food.id}"]`);
     await page.fill('#field-amount', '150');
     await page.click(`#category-chips [data-cat="${food.id}"]`);
@@ -164,6 +166,7 @@ const toastText = (page) => page.textContent('#toast');
 
     // --- AI fill: tags AI -> Edited, the trace opens ---
     await page.click('#fab-add');
+    if (await page.isVisible('#add-menu-modal')) await page.click('[data-add="expense"]'); // v6: + opens the add menu on Home/History
     await page.waitForSelector('#add-expense-modal:not([hidden])');
     await page.setInputFiles('#field-receipt-image', { name: 'r.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64') });
     await page.waitForSelector('#ai-block:not([hidden])', { timeout: 15000 });
