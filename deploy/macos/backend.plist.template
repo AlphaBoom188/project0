@@ -7,7 +7,7 @@
   <array><string>__NODE__</string><string>__REPO__/backend/index.js</string></array>
   <key>WorkingDirectory</key><string>__REPO__/backend</string>
   <key>EnvironmentVariables</key>
-  <dict><key>PATH</key><string>__PATH__</string><key>NODE_ENV</key><string>production</string></dict>
+  <dict><key>PATH</key><string>__PATH__</string><key>NODE_ENV</key><string>production</string><key>LIFF_DIR</key><string>__HOME__/expense-tracker-release/current</string></dict>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
   <key>ThrottleInterval</key><integer>10</integer>

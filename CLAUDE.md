@@ -13,6 +13,8 @@ cp .env.example .env   # fill in credentials
 npm start              # port 3000; also serves the LIFF app at /liff and runs the cron jobs
 ```
 
+**Shipping the LIFF app:** production serves a pinned copy of the **committed** `liff-app/` (`LIFF_DIR=~/expense-tracker-release/current`, set only in the backend LaunchAgent), so editing `liff-app/` never changes what phones get. After a change is committed and QA'd: `cd backend && npm run release` (atomic symlink swap, no restart; `npm run release -- status` shows what's live and what's unreleased; `-- rollback` points back at the previous release; the last 5 are kept). Test servers don't set `LIFF_DIR`, so they serve the working tree. Backend changes still need a prod restart.
+
 **Environment (`backend/.env`):**
 - `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`: the backend is trusted and bypasses RLS, so **every query must scope by `line_user_id`** itself. Never ship this key to a client.
 - `OPENAI_API_KEY` (with billing): receipt OCR, text/voice expense parsing, auto-categorization, statement categories, voice fallback.
@@ -90,7 +92,7 @@ Exploratory QA through the Playwright MCP, with seeded synthetic data (`npm run 
   - Reads go through `cachedGet()`; any non-GET `apiRequest()` clears the cache. `apiRequest` errors start with `[status]`.
   - Async renders use a sequence-number stale guard (`txnLoadSeq`, `perfLoadSeq`, ...).
   - Chart.js 4.4.1 and pdf.js 3.11.174 load from cdnjs on first use (`loadChartJs`/`chartReady`, `loadPdfJs`), never at startup. Pages must still work ("Chart unavailable", "Couldn't load the PDF reader") when a CDN is blocked.
-  - **Bump the `?v=` tag in `index.html` whenever any `.js` or `.css` in `liff-app/` changes.** Versioned files are served `Cache-Control: immutable` for a year (and everything is gzipped), so an unchanged tag means phones keep the old file. `tests/api/liff_html.test.js` checks the tags match; `tests/api/perf_headers.test.js` checks compression and caching.
+  - **Bump the `?v=` tag in `index.html` whenever any `.js` or `.css` in `liff-app/` changes**, then commit and `npm run release` to ship it. Versioned files are served `Cache-Control: immutable` for a year (and everything is gzipped), so an unchanged tag means phones keep the old file. `tests/api/liff_html.test.js` checks the tags match; `tests/api/perf_headers.test.js` checks compression and caching.
   - Modals stack at z-index 20, the confirm modal at 30, the toast at 40, the FAB at 15, the nav at 10.
   - Navigation: 5 nav items (Home, Tasks, History, Money, More); every panel keeps its `tab-*` id and `switchTab(name)` takes `home|tasks|transactions|budgets|networth|tax|settings|more|groups` (and `money` = last of budgets/networth, `localStorage.moneyView`). LIFF suites open panels with `openTab(page, name)` from `tests/lib.js`.
 - **Legal pages must stay true.** `liff-app/privacy.html` (+ `privacy-th.html`) states what is collected, who it goes to and how long it's kept: error reports 90 days, alerts 180 days, job records 30 days, server logs 30 days (`deploy/macos/logrotate.sh`). When a change sends data somewhere new, stores something new or changes retention, update both languages. Never log message text, transcripts or receipt contents.

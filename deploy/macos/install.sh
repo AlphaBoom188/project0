@@ -20,6 +20,9 @@ mkdir -p "$LOGS" "$AGENTS"
 if lsof -nP -iTCP:3000 -sTCP:LISTEN >/dev/null 2>&1; then
   echo "Port 3000 is in use (a backend started by hand?). Stop it, then run this again."; exit 1
 fi
+# Production serves a pinned copy of the committed liff-app/ (backend LIFF_DIR):
+# make sure one exists before the backend starts. Later: `npm run release`.
+[ -e "$HOME/expense-tracker-release/current" ] || (cd "$REPO/backend" && "$NODE" scripts/release.js)
 for name in backend tunnel keepawake logrotate; do
   target="$AGENTS/com.expensetracker.$name.plist"
   sed -e "s#__NODE__#$NODE#g" -e "s#__NGROK__#$NGROK#g" -e "s#__REPO__#$REPO#g" -e "s#__LOGS__#$LOGS#g" \

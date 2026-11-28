@@ -19,6 +19,7 @@ const opsAgent = require('./services/opsAgent');
 if (!IS_TEST_INSTANCE && process.env.OPS_AGENT !== 'off') opsAgent.install();
 
 const path = require('path');
+const fs = require('fs');
 const express = require('express');
 const cors = require('cors');
 const cron = require('node-cron');
@@ -129,6 +130,16 @@ app.use('/api/reports', reportRoutes);
 app.use('/api/goals', goalRoutes);
 app.use('/api/slips', slipRoutes);
 
+// Production serves a pinned release copy (LIFF_DIR, set only in the launchd
+// agent; `npm run release`, scripts/release.js), so work in progress in
+// liff-app/ never reaches phones. Every other instance serves liff-app/.
+const LIFF_DIR = process.env.LIFF_DIR ? path.resolve(process.env.LIFF_DIR) : path.join(__dirname, '../liff-app');
+if (!fs.existsSync(path.join(LIFF_DIR, 'index.html'))) {
+  console.error(`[startup] LIFF_DIR ${LIFF_DIR} has no index.html. Run: npm run release (or unset LIFF_DIR).`);
+  process.exit(1);
+}
+console.log(`[liff] serving ${process.env.LIFF_DIR ? `release copy ${LIFF_DIR}` : 'the working tree liff-app/'}`);
+
 // LIFF (LINE MINI App) -- static files, plus a tiny dynamic script so the LIFF ID
 // lives in .env like every other credential rather than being hardcoded into a
 // committed static file.
@@ -144,7 +155,7 @@ app.get('/liff-config.js', (req, res) => {
 app.use('/liff', (req, res, next) => {
   res.set('Cache-Control', req.query.v && /\.(js|css)$/.test(req.path) ? 'public, max-age=31536000, immutable' : 'no-cache');
   next();
-}, express.static(path.join(__dirname, '../liff-app'), { cacheControl: false }));
+}, express.static(LIFF_DIR, { cacheControl: false }));
 
 const server = app.listen(PORT, () => {
   console.log(`Server is running on port ${PORT}`);
