@@ -119,6 +119,7 @@ const stop = async (page) => page.click('#voice-button');
   const slowState = await slow.page.evaluate(() => ({ text: document.getElementById('voice-button-text').textContent, live: window.__micTracks.filter((t) => t.readyState === 'live').length, tracks: window.__micTracks.length }));
   assert(slowState.text === 'Speak' && slowState.tracks > 0 && slowState.live === 0, `closing during the mic prompt: no hidden recording, mic released (got ${JSON.stringify(slowState)})`);
   await slow.page.click('#fab-add');
+  if (await slow.page.isVisible('#add-menu-modal')) await slow.page.click('[data-add="expense"]'); // v6: + opens the add menu
   await slow.page.waitForSelector('#add-expense-modal:not([hidden])');
   assert((await slow.page.textContent('#voice-button-text')) === 'Speak', 'reopening shows Speak, not a running timer');
   // A recording that ends after the sheet is hidden (the 60 s cap path) never uploads.

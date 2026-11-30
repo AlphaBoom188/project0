@@ -18,6 +18,7 @@ const seed = (...extra) => execFileSync(process.execPath, [path.join(BACKEND, 's
 const SMALL = (root) => {
   const scope = document.querySelector(root);
   if (!scope) return ['(missing root)'];
+  if (scope.closest('[hidden]')) return ['(not open)']; // a hidden sheet would pass without measuring anything
   const sel = 'button, a[href], select, [role="button"], [role="tab"], [role="switch"], summary';
   const out = [];
   for (const e of scope.querySelectorAll(sel)) {
@@ -53,9 +54,11 @@ const SMALL = (root) => {
     assert(small.length === 0, `${tab}: every control >= 44px${small.length ? ` (small: ${small.join('; ')})` : ''}`);
   }
   // The nav and the main sheets.
-  assert((await page.evaluate(SMALL, 'nav')).length === 0, 'bottom nav >= 44px');
+  assert((await page.evaluate(SMALL, '.bottom-nav')).length === 0, 'bottom nav >= 44px');
   const sheets = [
-    ['Add entry', async () => { await page.evaluate(() => switchTab('home')); await page.click('#fab-add'); }, '#add-expense-modal'],
+    ['Add menu', async () => { await page.evaluate(() => switchTab('home')); await page.click('#fab-add'); }, '#add-menu-modal'],
+    ['Add entry', async () => { await page.evaluate(() => switchTab('home')); await page.click('#fab-add'); await page.click('[data-add="expense"]'); }, '#add-expense-modal'],
+    ['Scan options', async () => { await page.evaluate(() => switchTab('home')); await page.click('#home-scan'); }, '#scan-choice-modal'],
     ['New reminder', async () => { await page.evaluate(() => switchTab('tasks')); await page.click('#fab-add'); }, '.modal:not([hidden])'],
     ['Account filter', async () => { await page.evaluate(() => switchTab('transactions')); await page.click('#txn-account-button'); }, '#account-filter-modal'],
     ['Export / Import', async () => { await page.click('#txn-data-button'); }, '#data-modal'],
