@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#06c755" />
   <title>Muek</title>
-  <link rel="stylesheet" href="style.css?v=20261128e" />
+  <link rel="stylesheet" href="style.css?v=20261130a" />
   <script>
     // Set the palette (data-palette, absent = clay) and the mode (data-theme,
     // absent = system) before first paint to avoid a flash of the wrong theme.
@@ -16,7 +16,7 @@
         var saved = localStorage.getItem('theme');
         if (saved === 'light' || saved === 'dark') root.setAttribute('data-theme', saved);
         var palette = localStorage.getItem('palette');
-        if (palette === 'ember') root.setAttribute('data-palette', palette);
+        if (palette === 'ember' || palette === 'midnight' || palette === 'aura') root.setAttribute('data-palette', palette);
       } catch (e) { /* private mode: defaults */ }
     })();
   </script>
@@ -536,6 +536,16 @@
             <button type="button" class="palette-card" role="radio" aria-checked="false" data-palette-option="ember" id="palette-option-ember">
               <span class="palette-swatch" aria-hidden="true"><span class="sw-60"></span><span class="sw-30"></span><span class="sw-10"></span></span>
               <span class="palette-text"><span class="palette-name">Ember</span><span class="palette-sub">Orange, beige, charcoal</span></span>
+              <span class="palette-check" aria-hidden="true"></span>
+            </button>
+            <button type="button" class="palette-card" role="radio" aria-checked="false" data-palette-option="midnight" id="palette-option-midnight">
+              <span class="palette-swatch" aria-hidden="true"><span class="sw-60"></span><span class="sw-30"></span><span class="sw-10"></span></span>
+              <span class="palette-text"><span class="palette-name">Midnight</span><span class="palette-sub">Navy, cream, lime</span></span>
+              <span class="palette-check" aria-hidden="true"></span>
+            </button>
+            <button type="button" class="palette-card" role="radio" aria-checked="false" data-palette-option="aura" id="palette-option-aura">
+              <span class="palette-swatch" aria-hidden="true"><span class="sw-60"></span><span class="sw-30"></span><span class="sw-10"></span></span>
+              <span class="palette-text"><span class="palette-name">Aura</span><span class="palette-sub">Navy, lilac, indigo</span></span>
               <span class="palette-check" aria-hidden="true"></span>
             </button>
           </div>
@@ -1859,12 +1869,12 @@
   <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
   <script src="/liff-config.js"></script>
   <!-- Chart.js for the Net Worth performance chart; app.js renders everything else without it if this is blocked. -->
-  <script src="app.js?v=20261128e"></script>
-  <script src="tasks.js?v=20261128e"></script>
-  <script src="tax.js?v=20261128e"></script>
-  <script src="insights.js?v=20261128e"></script>
-  <script src="money.js?v=20261128e"></script>
-  <script src="slips.js?v=20261128e"></script>
-  <script src="actions.js?v=20261128e"></script>
+  <script src="app.js?v=20261130a"></script>
+  <script src="tasks.js?v=20261130a"></script>
+  <script src="tax.js?v=20261130a"></script>
+  <script src="insights.js?v=20261130a"></script>
+  <script src="money.js?v=20261130a"></script>
+  <script src="slips.js?v=20261130a"></script>
+  <script src="actions.js?v=20261130a"></script>
 </body>
 </html>

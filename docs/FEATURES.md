@@ -1029,3 +1029,14 @@ From the owner's `LIFF_V6_EMBER_MUEK.md` and the design canvas "LIFF v6: themes,
 - **Muek:** titles (`index.html`, `bill.html`, legal pages EN + TH), legal body text, API status `Muek API is running`, README, SETUP_GUIDE, CLAUDE.md, this file. Identifiers unchanged. No bot reply or Flex card named the app. Owner tasks: LINE OA display name, LIFF app name, LINE Login channel name; `[BOT NAME]` in the legal pages once the OA name is set.
 - **Tests:** `liff/theme_palette` (Ember tokens light/dark, persistence, no flash, Clay unchanged, System + OS dark, radios), `liff/two_layer` (+ menu, Scan, Split, budget sheet + See entries, entry Edit/Add again/Delete/Undo with exact DB counts, Money rows, + on Tasks). Suites that clicked + on Home/History pick Expense from the menu; the streak hint text changed.
 
+### Midnight and Aura palettes (2026-11-30)
+
+The two remaining themes from the v6 canvas (artboards Midnight and Aura, light and dark), added the way v6 planned: token blocks plus a card.
+
+- **Midnight** ("Navy, cream, lime"): cream page, navy hero, light-blue tiles, lime bar and + icon; dark is navy with lime accents and a lime + button. Body text Inter, titles Space Grotesk.
+- **Aura** ("Navy, lilac, indigo"): lilac-white page, deep navy hero, lilac tiles, indigo +; dark is indigo with a lilac + button. Plus Jakarta Sans for body and titles.
+- Each has the three blocks (light, System dark, explicit dark) with the canvas values. In light mode, the tile icons use `--foreground` (as on the canvas); dark and System dark keep `--brand-text`.
+- Fonts are self-hosted Latin variable files in `liff-app/fonts/` (Inter 48 KB, Space Grotesk 22 KB, Plus Jakarta Sans 27 KB, OFL), loaded only while that palette is active. Thai falls through to the system font.
+- Settings > Appearance shows four cards (2x2) with `--sw-midnight-*` / `--sw-aura-*` swatches from the canvas. The `<head>` script and `PALETTES` list all four.
+- Tests: `liff/theme_palette` adds both palettes in light, dark and System + OS dark, their title fonts and the four radios.
+

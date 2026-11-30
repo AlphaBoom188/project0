@@ -981,7 +981,7 @@ function applyTheme(choice) {
 // v6 palettes: data-palette on <html> (absent = clay), saved per phone. The
 // <head> script in index.html applies the saved one before first paint and
 // must list the same names.
-const PALETTES = ['clay', 'ember'];
+const PALETTES = ['clay', 'ember', 'midnight', 'aura'];
 function currentPalette() {
   return document.documentElement.getAttribute('data-palette') || 'clay';
 }

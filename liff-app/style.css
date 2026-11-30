@@ -165,12 +165,39 @@
    Aura) = these three blocks plus a card in Settings > Appearance.
    Contrast: white on #E65416 is 3.7:1, so it carries icons and bars only
    (the + button, bars); orange text uses --brand-text. */
+/* Self-hosted Latin variable fonts (OFL), so no request goes to Google.
+   A file only downloads when a palette that uses it is active. Thai text
+   falls through to the system font in every stack. */
 @font-face {
   font-family: 'Inter Tight';
   font-style: normal;
   font-weight: 500 600;
   font-display: swap;
   src: url('fonts/inter-tight-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 400 600;
+  font-display: swap;
+  src: url('fonts/inter-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Space Grotesk';
+  font-style: normal;
+  font-weight: 500 600;
+  font-display: swap;
+  src: url('fonts/space-grotesk-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Plus Jakarta Sans';
+  font-style: normal;
+  font-weight: 400 600;
+  font-display: swap;
+  src: url('fonts/plus-jakarta-sans-latin.woff2') format('woff2');
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
@@ -259,21 +286,199 @@
 }
 
 
+/* Midnight (canvas artboards Midnight light / dark). */
+:root[data-palette="midnight"] {
+      --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      --font-serif: 'Space Grotesk', 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      --background: #F6F2E8;
+      --foreground: #002233;
+      --card: #FFFFFF;
+      --card-foreground: #002233;
+      --muted: #E9E4D8;
+      --muted-foreground: #4A5D6B;
+      --border: rgba(0, 34, 51, 0.14);
+      --input: rgba(0, 34, 51, 0.18);
+      --ring: #11425D;
+      --primary: #11425D;
+      --primary-foreground: #F6F2E8;
+      --brand: #11425D;
+      --brand-text: #11425D;
+      --brand-subtle: #DCE8F2;
+      --hero-bg: #11425D;
+      --hero-fg: #F6F2E8;
+      --hero-sub: #C0D6EA;
+      --hero-track: #002233;
+      --hero-bar: #DDFF55;
+      --tile-bg: #C0D6EA;
+      --pill-bg: #C0D6EA;
+      --pill-fg: #002233;
+      --fab-bg: #002233;
+      --fab-fg: #DDFF55;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-palette="midnight"]:not([data-theme="light"]) {
+      --background: #002233;
+      --foreground: #F6F2E8;
+      --card: #0A2E42;
+      --card-foreground: #F6F2E8;
+      --muted: #11425D;
+      --muted-foreground: #C0D6EA;
+      --border: rgba(192, 214, 234, 0.18);
+      --input: rgba(192, 214, 234, 0.22);
+      --ring: #DDFF55;
+      --primary: #DDFF55;
+      --primary-foreground: #002233;
+      --brand: #DDFF55;
+      --brand-text: #DDFF55;
+      --brand-subtle: #1D4D68;
+      --hero-bg: #11425D;
+      --hero-fg: #F6F2E8;
+      --hero-sub: #C0D6EA;
+      --hero-track: #002233;
+      --hero-bar: #DDFF55;
+      --tile-bg: #11425D;
+      --pill-bg: #11425D;
+      --pill-fg: #DDFF55;
+      --fab-bg: #DDFF55;
+      --fab-fg: #002233;
+  }
+}
+
+:root[data-palette="midnight"][data-theme="dark"] {
+      --background: #002233;
+      --foreground: #F6F2E8;
+      --card: #0A2E42;
+      --card-foreground: #F6F2E8;
+      --muted: #11425D;
+      --muted-foreground: #C0D6EA;
+      --border: rgba(192, 214, 234, 0.18);
+      --input: rgba(192, 214, 234, 0.22);
+      --ring: #DDFF55;
+      --primary: #DDFF55;
+      --primary-foreground: #002233;
+      --brand: #DDFF55;
+      --brand-text: #DDFF55;
+      --brand-subtle: #1D4D68;
+      --hero-bg: #11425D;
+      --hero-fg: #F6F2E8;
+      --hero-sub: #C0D6EA;
+      --hero-track: #002233;
+      --hero-bar: #DDFF55;
+      --tile-bg: #11425D;
+      --pill-bg: #11425D;
+      --pill-fg: #DDFF55;
+      --fab-bg: #DDFF55;
+      --fab-fg: #002233;
+}
+
+/* Aura (canvas artboards Aura light / dark). */
+:root[data-palette="aura"] {
+      --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      --font-serif: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      --background: #FBF9FF;
+      --foreground: #24235C;
+      --card: #FFFFFF;
+      --card-foreground: #24235C;
+      --muted: #F3EAFD;
+      --muted-foreground: #5E5C8A;
+      --border: rgba(36, 35, 92, 0.12);
+      --input: rgba(36, 35, 92, 0.18);
+      --ring: #4B4A9A;
+      --primary: #24235C;
+      --primary-foreground: #FFFFFF;
+      --brand: #4B4A9A;
+      --brand-text: #4B4A9A;
+      --brand-subtle: #EFE3FC;
+      --hero-bg: #24235C;
+      --hero-fg: #FFFFFF;
+      --hero-sub: #D9D2F2;
+      --hero-track: #3A3978;
+      --hero-bar: #E5BDFB;
+      --tile-bg: #EFE3FC;
+      --pill-bg: #EFE3FC;
+      --pill-fg: #24235C;
+      --fab-bg: #4B4A9A;
+      --fab-fg: #FFFFFF;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-palette="aura"]:not([data-theme="light"]) {
+      --background: #1C1B4A;
+      --foreground: #F3EEFF;
+      --card: #26255C;
+      --card-foreground: #F3EEFF;
+      --muted: #34337A;
+      --muted-foreground: #C9BFEA;
+      --border: rgba(229, 189, 251, 0.16);
+      --input: rgba(229, 189, 251, 0.2);
+      --ring: #E5BDFB;
+      --primary: #E5BDFB;
+      --primary-foreground: #24235C;
+      --brand: #E5BDFB;
+      --brand-text: #E5BDFB;
+      --brand-subtle: #34337A;
+      --hero-bg: #34337A;
+      --hero-fg: #F3EEFF;
+      --hero-sub: #C9BFEA;
+      --hero-track: #1C1B4A;
+      --hero-bar: #E5BDFB;
+      --tile-bg: #34337A;
+      --pill-bg: #34337A;
+      --pill-fg: #E5BDFB;
+      --fab-bg: #E5BDFB;
+      --fab-fg: #24235C;
+  }
+}
+
+:root[data-palette="aura"][data-theme="dark"] {
+      --background: #1C1B4A;
+      --foreground: #F3EEFF;
+      --card: #26255C;
+      --card-foreground: #F3EEFF;
+      --muted: #34337A;
+      --muted-foreground: #C9BFEA;
+      --border: rgba(229, 189, 251, 0.16);
+      --input: rgba(229, 189, 251, 0.2);
+      --ring: #E5BDFB;
+      --primary: #E5BDFB;
+      --primary-foreground: #24235C;
+      --brand: #E5BDFB;
+      --brand-text: #E5BDFB;
+      --brand-subtle: #34337A;
+      --hero-bg: #34337A;
+      --hero-fg: #F3EEFF;
+      --hero-sub: #C9BFEA;
+      --hero-track: #1C1B4A;
+      --hero-bar: #E5BDFB;
+      --tile-bg: #34337A;
+      --pill-bg: #34337A;
+      --pill-fg: #E5BDFB;
+      --fab-bg: #E5BDFB;
+      --fab-fg: #24235C;
+}
+
 /* Settings > Appearance swatches: each card shows ITS palette's 60/30/10 for
    the current mode, whatever palette is active, so these are plain values. */
 :root {
   --sw-clay-60: #FAF9F5; --sw-clay-30: #F0EEE6; --sw-clay-10: #D97757;
   --sw-ember-60: #F5F5F5; --sw-ember-30: #D8D6C9; --sw-ember-10: #E65416;
+  --sw-midnight-60: #F6F2E8; --sw-midnight-30: #11425D; --sw-midnight-10: #DDFF55;
+  --sw-aura-60: #FBF9FF; --sw-aura-30: #24235C; --sw-aura-10: #4B4A9A;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --sw-clay-60: #1F1E1D; --sw-clay-30: #30302E; --sw-clay-10: #D97757;
     --sw-ember-60: #303236; --sw-ember-30: #52555A; --sw-ember-10: #E65416;
+    --sw-midnight-60: #002233; --sw-midnight-30: #11425D; --sw-midnight-10: #DDFF55;
+    --sw-aura-60: #1C1B4A; --sw-aura-30: #34337A; --sw-aura-10: #E5BDFB;
   }
 }
 :root[data-theme="dark"] {
   --sw-clay-60: #1F1E1D; --sw-clay-30: #30302E; --sw-clay-10: #D97757;
   --sw-ember-60: #303236; --sw-ember-30: #52555A; --sw-ember-10: #E65416;
+  --sw-midnight-60: #002233; --sw-midnight-30: #11425D; --sw-midnight-10: #DDFF55;
+  --sw-aura-60: #1C1B4A; --sw-aura-30: #34337A; --sw-aura-10: #E5BDFB;
 }
 
 * {
@@ -5075,6 +5280,12 @@ input[type="radio"] { accent-color: var(--primary); }
 .palette-card[data-palette-option="ember"] .sw-60 { background: var(--sw-ember-60); }
 .palette-card[data-palette-option="ember"] .sw-30 { background: var(--sw-ember-30); }
 .palette-card[data-palette-option="ember"] .sw-10 { background: var(--sw-ember-10); }
+.palette-card[data-palette-option="midnight"] .sw-60 { background: var(--sw-midnight-60); }
+.palette-card[data-palette-option="midnight"] .sw-30 { background: var(--sw-midnight-30); }
+.palette-card[data-palette-option="midnight"] .sw-10 { background: var(--sw-midnight-10); }
+.palette-card[data-palette-option="aura"] .sw-60 { background: var(--sw-aura-60); }
+.palette-card[data-palette-option="aura"] .sw-30 { background: var(--sw-aura-30); }
+.palette-card[data-palette-option="aura"] .sw-10 { background: var(--sw-aura-10); }
 .palette-swatch { box-shadow: inset 0 0 0 1px var(--border); }
 .palette-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .palette-name { font-size: 15px; font-weight: 600; }
@@ -5128,3 +5339,17 @@ input[type="radio"] { accent-color: var(--primary); }
 .action-summary .summary-sub.amount-over { color: var(--destructive); }
 .action-summary .summary-amount { margin: 0; font-family: var(--font-serif); font-size: 28px; line-height: 36px; font-variant-numeric: tabular-nums; }
 .transaction-row[role="button"] { cursor: pointer; }
+
+/* Midnight and Aura light: tile icons in the foreground colour (their brand
+   colour on the light 30% tiles is too close in tone; canvas artboards). */
+:root[data-palette="midnight"]:not([data-theme="dark"]) .quick-tile svg,
+:root[data-palette="aura"]:not([data-theme="dark"]) .quick-tile svg,
+:root[data-palette="midnight"]:not([data-theme="dark"]) .add-menu-tile:not(.is-primary) svg,
+:root[data-palette="aura"]:not([data-theme="dark"]) .add-menu-tile:not(.is-primary) svg { color: var(--foreground); }
+@media (prefers-color-scheme: dark) {
+  :root[data-palette="midnight"]:not([data-theme]) .quick-tile svg,
+  :root[data-palette="aura"]:not([data-theme]) .quick-tile svg,
+  :root[data-palette="midnight"]:not([data-theme]) .add-menu-tile:not(.is-primary) svg,
+  :root[data-palette="aura"]:not([data-theme]) .add-menu-tile:not(.is-primary) svg { color: var(--brand-text); }
+}
+

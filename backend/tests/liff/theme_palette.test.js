@@ -51,7 +51,7 @@ const css = (page, sel, prop) => page.evaluate(([s, p]) => getComputedStyle(docu
   // --- Settings > Appearance: pick Ember ---
   await page.evaluate(() => switchTab('settings'));
   const radios = await page.$$eval('[role="radiogroup"] [role="radio"]', (n) => n.map((r) => [r.dataset.paletteOption, r.getAttribute('aria-checked')]));
-  assert(JSON.stringify(radios) === JSON.stringify([['clay', 'true'], ['ember', 'false']]), `Theme radios: Clay checked (got ${JSON.stringify(radios)})`);
+  assert(JSON.stringify(radios) === JSON.stringify([['clay', 'true'], ['ember', 'false'], ['midnight', 'false'], ['aura', 'false']]), `Theme radios: 4 themes, Clay checked (got ${JSON.stringify(radios)})`);
   await page.click('[data-palette-option="ember"]');
   assert(await page.getAttribute('html', 'data-palette') === 'ember' && await page.getAttribute('[data-palette-option="ember"]', 'aria-checked') === 'true', 'tapping Ember applies it at once');
   assert(await token(page, '--background') === '#F5F5F5' && await token(page, '--brand') === '#E65416', 'Ember light: --background #F5F5F5, --brand #E65416');
@@ -75,6 +75,23 @@ const css = (page, sel, prop) => page.evaluate(([s, p]) => getComputedStyle(docu
   assert(await token(page, '--font-serif') !== '' && (await token(page, '--font-serif')).includes('INTER TIGHT'), 'Ember titles use Inter Tight');
   allErrors.push(...errors);
   await ctx.close();
+
+  // --- Midnight and Aura: light, explicit dark, System + OS dark, fonts ---
+  for (const [name, light, dark, font] of [['midnight', '#F6F2E8', '#002233', 'SPACE GROTESK'], ['aura', '#FBF9FF', '#1C1B4A', 'PLUS JAKARTA SANS']]) {
+    ({ ctx, page, errors } = await open(browser, { storage: { palette: name } }));
+    assert(await page.getAttribute('html', 'data-palette') === name && await token(page, '--background') === light, `${name} light: --background ${light}`);
+    assert((await token(page, '--font-serif')).includes(font), `${name} titles use ${font}`);
+    await page.evaluate(() => switchTab('settings'));
+    assert(await page.getAttribute(`[data-palette-option="${name}"]`, 'aria-checked') === 'true', `${name} card is checked`);
+    await page.click('#theme-option-dark');
+    assert(await token(page, '--background') === dark, `${name} dark: --background ${dark}`);
+    allErrors.push(...errors);
+    await ctx.close();
+    ({ ctx, page, errors } = await open(browser, { colorScheme: 'dark', storage: { palette: name } }));
+    assert(await token(page, '--background') === dark, `${name}: System + OS dark gives its dark version`);
+    allErrors.push(...errors);
+    await ctx.close();
+  }
 
   // --- Clay dark: today's dark colours ---
   ({ ctx, page, errors } = await open(browser, { colorScheme: 'dark' }));
