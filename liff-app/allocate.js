@@ -202,3 +202,81 @@ async function saveAllocTemplate() {
     showError(plainError(error));
   }
 }
+
+// ---- History: one row per allocation ----
+// The transfers of one allocation (allocation_id) show as a single
+// "Allocated · KBank → 3 places" row; its sheet lists the parts and offers
+// "Undo this allocation".
+const baseRenderTransactionList = renderTransactionList;
+// eslint-disable-next-line no-func-assign
+renderTransactionList = function renderTransactionListGrouped(target, emptyStateEl, transactions, opts) {
+  const groups = new Map();
+  const out = [];
+  for (const t of transactions || []) {
+    if (!t.allocation_id) { out.push(t); continue; }
+    let g = groups.get(t.allocation_id);
+    if (!g) {
+      g = { ...t, id: t.allocation_id, _allocation: t.allocation_id, _parts: [], amount: 0 };
+      groups.set(t.allocation_id, g);
+      out.push(g);
+    }
+    g._parts.push(t);
+    g.amount = Math.round((Number(g.amount) + Number(t.amount)) * 100) / 100;
+  }
+  for (const g of groups.values()) {
+    const from = g.from_account?.account_name || 'an account';
+    g.description = `Allocated · ${from} → ${g._parts.length} place${g._parts.length === 1 ? '' : 's'}`;
+  }
+  return baseRenderTransactionList(target, emptyStateEl, out, opts);
+};
+
+const baseOpenEntrySheet = openEntrySheet;
+// eslint-disable-next-line no-func-assign
+openEntrySheet = function openEntrySheetWithAllocations(t) {
+  if (!t || !t._allocation) return baseOpenEntrySheet(t);
+  const parts = t._parts.map((p) => `<p class="summary-sub">${escapeHtml(p.to_account?.account_name || (p.description || '').replace(/^Allocated · [^→]+→\s*/, ''))} · ${formatBaht(p.amount)}</p>`).join('');
+  openActionSheet({
+    title: 'Allocation',
+    summaryHtml: `<p class="summary-amount">${formatBaht(t.amount)}</p><p class="summary-line">${escapeHtml(t.description)}</p>${parts}`,
+    actions: [{ icon: 'rotate-ccw', title: 'Undo this allocation', hint: 'Moves every part back and fixes the balances', danger: true, run: async () => {
+      await apiRequest(`/allocations/${lineUserId}/${t._allocation}`, { method: 'DELETE' });
+      showToast({ title: 'Allocation undone', description: `${formatBaht(t.amount)} back in ${t.from_account?.account_name || 'the account'}` });
+      TAB_LOADERS[currentTab]().catch(() => {});
+    } }],
+  });
+};
+
+// ---- History: the salary card ----
+// After an income that looks like a salary (last 7 days): "Salary ฿x came in
+// · Split it across accounts and goals · Allocate · ×". Dismissed per entry.
+const SALARY_RE = /salary|เงินเดือน|payroll|wage|ค่าจ้าง/i;
+function renderSalaryCard(txns) {
+  let card = document.getElementById('salary-card');
+  const since = Date.now() - 7 * 86400000;
+  let dismissed = [];
+  try { dismissed = JSON.parse(localStorage.getItem('salaryDismissed') || '[]'); } catch { /* private mode */ }
+  const pay = (txns || []).find((t) => t.type === 'income' && new Date(t.transaction_date).getTime() >= since && (SALARY_RE.test(t.description || '') || SALARY_RE.test(t.categories?.name || '')) && !dismissed.includes(t.id));
+  if (!pay) { if (card) card.hidden = true; return; }
+  if (!card) {
+    card = document.createElement('section');
+    card.id = 'salary-card';
+    card.className = 'card salary-card';
+    const list = document.getElementById('txn-full-list');
+    list.parentElement.insertBefore(card, list.parentElement.querySelector('.period-card, #txn-period-card') || list);
+  }
+  card.hidden = false;
+  card.innerHTML = `<div class="salary-main"><p class="salary-title">Salary ${formatBaht(pay.amount)} came in</p><p class="row-meta">Split it across accounts and goals</p></div>
+    <button type="button" class="btn btn-sm" id="salary-allocate">Allocate</button>
+    <button type="button" class="icon-button" id="salary-dismiss" aria-label="Dismiss">${lucide('x', 18)}</button>`;
+  document.getElementById('salary-allocate').addEventListener('click', () => openAllocate({ fromId: pay.to_account_id || null, amount: Number(pay.amount) }));
+  document.getElementById('salary-dismiss').addEventListener('click', () => {
+    try { localStorage.setItem('salaryDismissed', JSON.stringify([...dismissed, pay.id].slice(-20))); } catch { /* private mode */ }
+    card.hidden = true;
+  });
+}
+const baseTxnLoader = TAB_LOADERS.transactions;
+TAB_LOADERS.transactions = async (...args) => {
+  const out = await baseTxnLoader(...args);
+  cachedGet(`/transactions/${lineUserId}?type=income&limit=20`).then((r) => renderSalaryCard(r.transactions)).catch(() => {});
+  return out;
+};

@@ -5188,3 +5188,16 @@ body:not([data-tab]) .tab-content { padding-bottom: calc(176px + env(safe-area-i
 .hero-retry-row { padding: 0 var(--space-page) var(--space-2); }
 #search-modal .search-field { margin: 0 0 var(--space-4); }
 #search-modal .search-field input { min-height: 48px; }
+.account-toggle { padding: var(--space-3) var(--space-4); min-height: var(--row-h); border-top: 1px solid var(--border); }
+.salary-card { display: flex; align-items: center; gap: var(--space-2); margin: 0 var(--space-page) var(--space-4); padding: var(--space-3) var(--space-2) var(--space-3) var(--space-4); }
+.salary-card .salary-main { flex: 1; min-width: 0; }
+.salary-card .salary-title { margin: 0; font-weight: 600; }
+.salary-card .row-meta { margin: 0; }
+.allocate-sheet .alloc-row { display: flex; align-items: center; gap: var(--space-2); padding-right: var(--space-4); }
+.allocate-sheet .alloc-rest { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; min-height: var(--row-h); justify-content: center; padding: 0 var(--space-4); border: none; background: none; color: inherit; font: inherit; text-align: left; }
+.allocate-sheet .alloc-input { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--muted-foreground); }
+.allocate-sheet .alloc-input input { width: 104px; min-height: 44px; text-align: right; border: 1px solid var(--input); border-radius: var(--radius-md); padding: 0 var(--space-2); background: var(--card); color: var(--foreground); }
+.allocate-sheet .alloc-foot { position: sticky; bottom: 0; background: var(--card); padding-top: var(--space-3); margin-top: var(--space-4); }
+.allocate-sheet .alloc-sum { margin: 0 0 var(--space-2); font-weight: 600; }
+.allocate-sheet .alloc-stays { margin: var(--space-2) 0 var(--space-3); color: var(--muted-foreground); }
+.allocate-sheet .alloc-stays.amount-over { color: var(--destructive); }

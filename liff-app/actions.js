@@ -47,6 +47,8 @@ const ADD_MENU = {
   // The tile tap is the user gesture the mic needs, so listening starts at once.
   speak: () => openListeningSheet({ start: true }),
   slips: () => { openSlipImport(); document.getElementById('slip-files').click(); }, // same tick as the tap
+  data: () => openDataSheet(),
+  allocate: () => openAllocate(),
 };
 for (const tile of document.querySelectorAll('[data-add]')) {
   tile.addEventListener('click', () => {

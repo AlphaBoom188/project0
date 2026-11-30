@@ -331,3 +331,13 @@ loadHomeTab = async function loadHomeTabRedesign(...args) {
   return out;
 };
 TAB_LOADERS.home = () => loadHomeTab();
+
+// ---- Account: Hide amounts on open (saved on this phone) ----
+const hideOnOpenSwitch = document.getElementById('setting-hide-on-open');
+if (hideOnOpenSwitch) {
+  try { hideOnOpenSwitch.checked = localStorage.getItem('hideOnOpen') === '1'; } catch { /* private mode */ }
+  hideOnOpenSwitch.addEventListener('change', () => {
+    try { localStorage.setItem('hideOnOpen', hideOnOpenSwitch.checked ? '1' : '0'); } catch { /* private mode */ }
+    showToast({ title: hideOnOpenSwitch.checked ? 'Amounts start hidden' : 'Amounts start shown', description: 'From your next visit. Tap the eye any time.' });
+  });
+}

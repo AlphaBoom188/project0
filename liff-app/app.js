@@ -563,6 +563,9 @@ function loadJsQr() {
     script.onload = () => (window.jsQR ? resolve(window.jsQR) : reject(new Error('jsQR missing')));
     script.onerror = () => { jsQrPromise = null; reject(new Error('jsQR failed to load')); };
     document.head.appendChild(script);
+    // A stalled CDN fires neither onload nor onerror: give up after 8 s so a
+    // scan carries on without the QR (the image hash still dedupes).
+    setTimeout(() => { if (!window.jsQR) { jsQrPromise = null; reject(new Error('jsQR timed out')); } }, 8000);
   });
   return jsQrPromise;
 }
@@ -592,12 +595,17 @@ function parseSlipQrText(text) {
 }
 
 // blob (the original photo) -> { bank, ref } | null. Never throws.
-async function decodeSlipQr(blob) {
+// Never lets a slow decoder hold up a scan: no QR after 6 s means none.
+function decodeSlipQr(blob) {
+  return Promise.race([decodeSlipQrInner(blob), new Promise((resolve) => setTimeout(() => resolve(null), 6000))]);
+}
+async function decodeSlipQrInner(blob) {
   try {
     const bitmap = await createImageBitmap(blob);
     if ('BarcodeDetector' in window) {
       try {
-        const codes = await new window.BarcodeDetector({ formats: ['qr_code'] }).detect(bitmap);
+        // detect() can hang (seen in headless Chrome on macOS): 2 s, then jsQR.
+        const codes = await Promise.race([new window.BarcodeDetector({ formats: ['qr_code'] }).detect(bitmap), new Promise((_, reject) => setTimeout(() => reject(new Error('BarcodeDetector timed out')), 2000))]);
         for (const c of codes) { const p = parseSlipQrText(c.rawValue); if (p) return p; }
       } catch { /* fall through to jsQR */ }
     }
@@ -5446,14 +5454,18 @@ function openTabAt(tab, selector) {
 const moreActions = {
   'more-profile': () => switchTab('settings'),
   'more-settings': () => switchTab('settings'),
-  'more-tax': () => switchTab('tax'),
-  'more-recurring': () => openTabAt('budgets', '#subs-header:not([hidden]), #advanced-toggle'),
+  'more-accounts': () => openTabAt('networth', '#accounts-list'),
+  'more-cycle': () => { try { localStorage.setItem('cycleConfirmed', '1'); } catch { /* private mode */ } openTabAt('settings', '#setting-cycle-day'); },
+  'more-payment': () => openTabAt('settings', '#settings-groups'),
+  'more-gcal': () => openTabAt('settings', '#settings-connections'),
+  'more-email': () => openTabAt('settings', '#setting-email'),
+  'more-appearance': () => openTabAt('settings', '#settings-appearance'),
+  'more-notifications': () => openTabAt('settings', '#settings-notifications'),
+  'more-privacy': () => openTabAt('settings', '#settings-privacy'),
   'more-groups': () => switchTab('groups'),
   'groups-back': () => switchTab('more'),
   'groups-retry': () => { getCache.delete(`/groups/${lineUserId}`); loadGroupsTab(); },
   'home-groups-all': () => switchTab('groups'),
-  'more-bills': () => openTabAt('home', '#bills-list'),
-  'more-export': () => { switchTab('transactions'); openDataSheet(); },
   'more-import': () => { switchTab('transactions'); openDataSheet(); },
   'more-help': () => { document.getElementById('help-modal').hidden = false; },
   'settings-back': () => switchTab('more'),
