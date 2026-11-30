@@ -31,8 +31,8 @@ const api = (p, opts = {}) => fetch(`${BASE}/api${p}`, { ...opts, headers: { 'Co
   await page.context().close();
 
   page = await open('?action=voice');
-  const voice = await page.evaluate(() => ({ sheet: !document.getElementById('add-expense-modal').hidden, recording: document.getElementById('voice-button').getAttribute('aria-pressed') }));
-  assert(voice.sheet && voice.recording === 'false', `action=voice: Add entry sheet open, mic waiting for a tap (${JSON.stringify(voice)})`);
+  const voice = await page.evaluate(() => ({ sheet: !document.getElementById('listen-modal').hidden, state: document.querySelector('.listen-sheet').dataset.listen, recording: document.getElementById('listen-mic').getAttribute('aria-pressed') }));
+  assert(voice.sheet && voice.state === 'idle' && voice.recording === 'false', `action=voice: Listening sheet open, mic waiting for a tap (${JSON.stringify(voice)})`);
   await page.context().close();
 
   page = await open('?action=slips');

@@ -44,8 +44,8 @@ const ADD_MENU = {
   income: () => openAddExpenseModal('income'),
   transfer: () => openTransferModal(),
   scan: () => { document.getElementById('scan-choice-modal').hidden = false; },
-  // The tile tap is the user gesture the mic needs, so recording starts at once.
-  speak: () => openAddExpenseModal('expense').then(() => el.voiceButton.click()),
+  // The tile tap is the user gesture the mic needs, so listening starts at once.
+  speak: () => openListeningSheet({ start: true }),
   slips: () => { openSlipImport(); document.getElementById('slip-files').click(); }, // same tick as the tap
 };
 for (const tile of document.querySelectorAll('[data-add]')) {
@@ -291,3 +291,195 @@ new MutationObserver(() => {
   editingEntry = null;
   document.querySelector('#add-expense-modal .entry-type-seg')?.removeAttribute('hidden');
 }).observe(el.addExpenseModal, { attributes: true, attributeFilter: ['hidden'] });
+
+// ---- 3. Speak: the Listening sheet ----
+// Records like the Add sheet's mic (VOICE_TYPES, VOICE_MAX_MS, same
+// POST /voice/:u/parse), but in its own sheet: what was heard, the parsed
+// line, then Save (one tap) or Edit details (the Add sheet, filled in).
+// States: idle (waiting for a tap: a deep link can't start the mic),
+// listening, working, result, retry (no amount / error / too short).
+const listenEl = {
+  modal: document.getElementById('listen-modal'),
+  sheet: document.querySelector('#listen-modal .listen-sheet'),
+  title: document.getElementById('listen-title'),
+  mic: document.getElementById('listen-mic'),
+  timer: document.getElementById('listen-timer'),
+  status: document.getElementById('listen-status'),
+  result: document.getElementById('listen-result'),
+  primary: document.getElementById('listen-primary'),
+};
+let listenRec = null; // { recorder, stream, chunks, startedAt, timer, cancelled }
+let listenStarting = false;
+let listenSeq = 0; // a parse that returns after Cancel / a new recording is ignored
+let listenParsed = null; // { transcript, amount, description, category_id, category_name }
+
+const LISTEN_COPY = {
+  idle: ['Speak', 'Start'],
+  listening: ['Listening', 'Done'],
+  working: ['Listening', 'Working…'],
+  result: ['Check and save', 'Save'],
+  retry: ['Speak', 'Try again'],
+};
+function setListenState(state, statusText, statusKind) {
+  listenEl.sheet.dataset.listen = state;
+  const [title, primary] = LISTEN_COPY[state];
+  listenEl.title.textContent = title;
+  listenEl.primary.textContent = primary;
+  listenEl.primary.disabled = state === 'working';
+  listenEl.mic.hidden = state === 'result';
+  listenEl.timer.hidden = state !== 'listening';
+  listenEl.mic.setAttribute('aria-pressed', String(state === 'listening'));
+  listenEl.mic.setAttribute('aria-label', state === 'listening' ? 'Stop listening' : 'Start listening');
+  listenEl.mic.disabled = state === 'working';
+  listenEl.result.hidden = state !== 'result';
+  document.getElementById('listen-type').hidden = state !== 'retry';
+  if (statusKind) setAiStatus(listenEl.status, statusKind, statusText);
+  else {
+    clearInterval(aiStatusTimers.get(listenEl.status));
+    listenEl.status.textContent = statusText || '';
+    listenEl.status.removeAttribute('data-state');
+    listenEl.status.classList.remove('scan-error');
+    listenEl.status.setAttribute('role', 'status');
+    listenEl.status.hidden = !statusText;
+  }
+}
+
+// start: true when the tap that opened the sheet can also start the mic.
+function openListeningSheet({ start = false } = {}) {
+  if (!voiceSupported()) { openAddExpenseModal('expense').catch((error) => showError(plainError(error))); return; } // typed entry instead of a dead end
+  listenParsed = null;
+  listenEl.timer.textContent = '0:00';
+  setListenState('idle', 'Tap the mic and say what you spent, like "กาแฟ 60 บาท".');
+  listenEl.modal.hidden = false;
+  if (start) startListening();
+}
+
+async function startListening() {
+  if (listenRec || listenStarting) return;
+  listenStarting = true;
+  listenSeq += 1;
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch (error) {
+    listenStarting = false;
+    const blocked = error && (error.name === 'NotAllowedError' || error.name === 'SecurityError');
+    setListenState('retry', blocked ? 'Microphone access is blocked. Allow it for LINE in your phone\'s settings, then try again.' : `Couldn't start the microphone (${error && error.message ? error.message : 'unknown error'}).`, 'error');
+    return;
+  }
+  listenStarting = false;
+  if (listenEl.modal.hidden) { stream.getTracks().forEach((t) => t.stop()); return; } // closed during the permission prompt
+  const mimeType = VOICE_TYPES.find((t) => window.MediaRecorder.isTypeSupported && window.MediaRecorder.isTypeSupported(t));
+  const recorder = new window.MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+  const rec = { recorder, stream, chunks: [], startedAt: Date.now(), timer: null, cancelled: false };
+  listenRec = rec;
+  recorder.ondataavailable = (e) => { if (e.data && e.data.size) rec.chunks.push(e.data); };
+  recorder.onstop = () => finishListening(rec, recorder.mimeType || mimeType || 'audio/mp4');
+  recorder.start();
+  listenEl.timer.textContent = '0:00';
+  setListenState('listening', 'Say the item and the price, then tap Done.');
+  rec.timer = setInterval(() => {
+    const elapsed = Date.now() - rec.startedAt;
+    if (elapsed >= VOICE_MAX_MS) recorder.stop();
+    else listenEl.timer.textContent = `0:${String(Math.floor(elapsed / 1000)).padStart(2, '0')}`;
+  }, 250);
+}
+
+function stopListening(cancel = false) {
+  if (!listenRec) return;
+  listenRec.cancelled = cancel;
+  if (listenRec.recorder.state !== 'inactive') listenRec.recorder.stop();
+}
+
+async function finishListening(rec, mimeType) {
+  clearInterval(rec.timer);
+  rec.stream.getTracks().forEach((t) => t.stop());
+  if (listenRec === rec) listenRec = null;
+  if (rec.cancelled || listenEl.modal.hidden) return; // nobody is waiting: never upload
+  const blob = new Blob(rec.chunks, { type: mimeType });
+  if (Date.now() - rec.startedAt < 600 || blob.size < 500) {
+    setListenState('retry', 'That was too short. Hold on a moment longer and try again.', 'error');
+    return;
+  }
+  const seq = ++listenSeq;
+  setListenState('working', 'Working it out…', 'working');
+  try {
+    const { base64 } = await blobToBase64AndHash(blob);
+    const result = await apiRequest(`/voice/${lineUserId}/parse`, { method: 'POST', body: JSON.stringify({ audio_base64: base64, mime_type: mimeType }) });
+    if (seq !== listenSeq || listenEl.modal.hidden) return;
+    const e = result.expense;
+    if (!e.is_expense || !(Number(e.amount) > 0)) {
+      setListenState('retry', `Heard: "${result.transcript}". No amount found. Try again, or type it instead.`, 'error');
+      return;
+    }
+    listenParsed = { transcript: result.transcript, amount: Number(e.amount), description: e.description || '', category_id: e.category_id || null, category_name: e.category_name || '' };
+    document.getElementById('listen-heard').textContent = `"${result.transcript}"`;
+    document.getElementById('listen-desc').textContent = listenParsed.description || 'Expense';
+    document.getElementById('listen-cat').textContent = listenParsed.category_name || 'Category: Auto';
+    document.getElementById('listen-amount').textContent = formatBaht(listenParsed.amount);
+    document.getElementById('listen-cat-tile').innerHTML = categoryTile(listenParsed.category_name || 'Others');
+    setListenState('result', 'Nothing is saved until you tap Save.');
+  } catch (error) {
+    if (seq !== listenSeq || listenEl.modal.hidden) return;
+    setListenState('retry', plainError(error), 'error');
+  }
+}
+
+async function saveListened() {
+  const p = listenParsed;
+  if (!p) return;
+  listenEl.primary.disabled = true;
+  try {
+    const response = await apiRequest(`/transactions/${lineUserId}`, {
+      method: 'POST',
+      body: JSON.stringify({
+        category_id: p.category_id || undefined, // none: the backend picks one from the description
+        amount: p.amount,
+        type: 'expense',
+        description: p.description || undefined,
+        transaction_date: new Date(`${bangkokYmd()}T12:00:00Z`).toISOString(),
+        channel: 'liff',
+      }),
+    });
+    closeListeningSheet();
+    TAB_LOADERS[currentTab]().catch(() => {});
+    if (currentTab !== 'home') loadHomeTab().catch(() => {});
+    toastSavedEntry(response.transaction, response.budget_alert, response.event_budget_alerts || []);
+  } catch (error) {
+    setAiStatus(listenEl.status, 'error', plainError(error));
+    listenEl.primary.disabled = false;
+  }
+}
+
+// Edit details: the Add sheet with the same fields filled and tagged AI.
+async function editListened() {
+  const p = listenParsed;
+  closeListeningSheet();
+  await openAddExpenseModal('expense');
+  el.fieldAmount.value = p.amount;
+  if (p.description) el.fieldDescription.value = p.description;
+  if (p.category_id) el.fieldCategory.value = p.category_id;
+  markAiFilled([el.fieldAmount, p.description && el.fieldDescription, p.category_id && el.fieldCategory].filter(Boolean));
+  renderEntryCategoryChips();
+  setScanStatus(`Heard: "${p.transcript}". Review the details below before saving.`, 'done');
+}
+
+function closeListeningSheet() {
+  listenSeq += 1;
+  stopListening(true);
+  listenEl.modal.hidden = true;
+}
+
+listenEl.mic.addEventListener('click', () => {
+  if (listenRec) stopListening();
+  else startListening();
+});
+listenEl.primary.addEventListener('click', () => {
+  const state = listenEl.sheet.dataset.listen;
+  if (state === 'listening') stopListening();
+  else if (state === 'result') saveListened();
+  else if (state === 'idle' || state === 'retry') startListening();
+});
+document.getElementById('listen-cancel').addEventListener('click', closeListeningSheet);
+document.getElementById('listen-type').addEventListener('click', () => { closeListeningSheet(); openAddExpenseModal('expense').catch((error) => showError(plainError(error))); });
+document.getElementById('listen-edit').addEventListener('click', () => editListened().catch((error) => showError(plainError(error))));

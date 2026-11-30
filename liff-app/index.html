@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#06c755" />
   <title>Muek</title>
-  <link rel="stylesheet" href="style.css?v=20261130a" />
+  <link rel="stylesheet" href="style.css?v=20261130b" />
   <script>
     // Set the palette (data-palette, absent = clay) and the mode (data-theme,
     // absent = system) before first paint to avoid a flash of the wrong theme.
@@ -1346,6 +1346,33 @@
     </div>
   </div>
 
+  <!-- v6 Speak: the Listening sheet (actions.js). States on data-listen: idle, listening, working, result, retry. -->
+  <div id="listen-modal" class="modal" hidden>
+    <div class="modal-content listen-sheet" data-listen="idle">
+      <h2 class="sheet-title" id="listen-title">Speak</h2>
+      <div class="listen-stage">
+        <button type="button" id="listen-mic" class="listen-mic" aria-pressed="false" aria-label="Start listening"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg></button>
+        <p id="listen-timer" class="listen-timer">0:00</p>
+      </div>
+      <p id="listen-status" class="listen-status">Tap the mic and say what you spent, like "กาแฟ 60 บาท".</p>
+      <button type="button" class="link-button listen-type" id="listen-type" hidden>Type it instead</button>
+      <div id="listen-result" class="listen-result" hidden>
+        <p class="listen-label">Heard</p>
+        <p id="listen-heard" class="listen-heard"></p>
+        <div class="card listen-parsed">
+          <span id="listen-cat-tile"></span>
+          <span class="row-main"><span class="row-title" id="listen-desc"></span><span class="row-meta" id="listen-cat"></span></span>
+          <span class="listen-amount" id="listen-amount"></span>
+        </div>
+        <button type="button" class="link-button" id="listen-edit">Edit details</button>
+      </div>
+      <div class="modal-actions">
+        <button type="button" id="listen-cancel" class="secondary-button">Cancel</button>
+        <button type="button" id="listen-primary" class="btn">Start</button>
+      </div>
+    </div>
+  </div>
+
   <div id="scan-choice-modal" class="modal" hidden>
     <div class="modal-content">
       <h2 class="sheet-title">Scan</h2>
@@ -1869,12 +1896,12 @@
   <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
   <script src="/liff-config.js"></script>
   <!-- Chart.js for the Net Worth performance chart; app.js renders everything else without it if this is blocked. -->
-  <script src="app.js?v=20261130a"></script>
-  <script src="tasks.js?v=20261130a"></script>
-  <script src="tax.js?v=20261130a"></script>
-  <script src="insights.js?v=20261130a"></script>
-  <script src="money.js?v=20261130a"></script>
-  <script src="slips.js?v=20261130a"></script>
-  <script src="actions.js?v=20261130a"></script>
+  <script src="app.js?v=20261130b"></script>
+  <script src="tasks.js?v=20261130b"></script>
+  <script src="tax.js?v=20261130b"></script>
+  <script src="insights.js?v=20261130b"></script>
+  <script src="money.js?v=20261130b"></script>
+  <script src="slips.js?v=20261130b"></script>
+  <script src="actions.js?v=20261130b"></script>
 </body>
 </html>

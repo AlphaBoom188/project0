@@ -1808,8 +1808,8 @@ function readDeepLink() {
 // Rich menu cells (backend/config/richmenu.js): ?action= and ?open=. Unknown values are ignored.
 const DEEP_LINK_ACTIONS = {
   add: () => { switchTab('home'); openAddExpenseModal('expense'); },
-  // The mic needs the user's own tap, so the sheet opens with Speak ready instead of recording.
-  voice: () => { switchTab('home'); openAddExpenseModal('expense').then(() => el.voiceButton.focus()).catch(() => {}); },
+  // The mic needs the user's own tap, so the Listening sheet opens waiting for one.
+  voice: () => { switchTab('home'); openListeningSheet(); },
   slips: () => { switchTab('transactions'); openSlipImport(); },
 };
 const DEEP_LINK_TASK_ACTIONS = { add: () => openTaskModal(null), note: () => openNoteModal(null) };
@@ -5530,9 +5530,7 @@ document.getElementById('recurring-delete-button').addEventListener('click', () 
 document.getElementById('home-scan').addEventListener('click', () => {
   document.getElementById('scan-choice-modal').hidden = false;
 });
-document.getElementById('home-speak').addEventListener('click', () => {
-  openAddExpenseModal().then(() => el.voiceButton.click()).catch((error) => showError(error.message));
-});
+document.getElementById('home-speak').addEventListener('click', () => openListeningSheet({ start: true })); // actions.js
 document.getElementById('home-import').addEventListener('click', () => document.getElementById('import-statement-button').click());
 document.getElementById('home-watch-all').addEventListener('click', () => switchTab('budgets'));
 document.getElementById('home-recent-all').addEventListener('click', () => switchTab('transactions'));

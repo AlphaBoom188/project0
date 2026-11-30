@@ -5353,3 +5353,75 @@ input[type="radio"] { accent-color: var(--primary); }
   :root[data-palette="aura"]:not([data-theme]) .add-menu-tile:not(.is-primary) svg { color: var(--brand-text); }
 }
 
+
+/* ---- v6 Speak: Listening sheet (actions.js) ---- */
+.listen-sheet .modal-actions > * { flex: 1; margin: 0; }
+.listen-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-4) 0 var(--space-2);
+}
+.listen-mic {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 88px;
+  height: 88px;
+  border: none;
+  border-radius: var(--radius-full);
+  background: var(--fab-bg);
+  color: var(--fab-fg);
+}
+.listen-mic[hidden] { display: none; }
+.listen-mic:disabled { opacity: 0.5; }
+/* Listening: a soft ring breathes out from the mic. */
+.listen-mic[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border: 2px solid var(--fab-bg);
+  animation: listen-ring 1.4s ease-out infinite;
+}
+@keyframes listen-ring {
+  from { transform: scale(1); opacity: 0.8; }
+  to { transform: scale(1.5); opacity: 0; }
+}
+.listen-timer {
+  margin: 0;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+}
+.listen-timer[hidden] { display: none; }
+.listen-status {
+  margin: 0 0 var(--space-4);
+  font-size: 15px;
+  text-align: center;
+  color: var(--muted-foreground);
+}
+.listen-status[data-state] { justify-content: center; text-align: left; }
+.listen-status[data-state="error"] { color: var(--destructive); }
+.listen-type { display: flex; margin: calc(-1 * var(--space-2)) auto var(--space-4); }
+.listen-type[hidden] { display: none; }
+.listen-result { margin-bottom: var(--space-4); }
+.listen-label { margin: 0; font-size: 13px; font-weight: 600; color: var(--muted-foreground); }
+.listen-heard { margin: var(--space-1) 0 var(--space-4); font-size: 16px; color: var(--foreground); }
+.listen-parsed {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  margin: 0;
+}
+.listen-parsed .row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.listen-parsed .row-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.listen-parsed .row-meta { font-size: 14px; color: var(--muted-foreground); }
+.listen-amount { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.listen-result .link-button { margin-top: var(--space-2); }
+@media (prefers-reduced-motion: reduce) {
+  .listen-mic[aria-pressed="true"]::after { animation: none; opacity: 0.6; transform: scale(1.15); }
+}
