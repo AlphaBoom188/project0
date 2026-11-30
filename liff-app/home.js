@@ -341,3 +341,49 @@ if (hideOnOpenSwitch) {
     showToast({ title: hideOnOpenSwitch.checked ? 'Amounts start hidden' : 'Amounts start shown', description: 'From your next visit. Tap the eye any time.' });
   });
 }
+
+// ---- Summary bar on Budgets / Invest / Tax (handoff 2.2, 2.5, 2.6) ----
+// A capsule above the nav: Budgets "Next bill", Invest "Net worth", Tax
+// "Documents n of m ready"; the round + (where the tab has one) sits on its
+// right. Tapping it scrolls to the detail.
+const SUMMARY_TABS = {
+  budgets: () => {
+    const next = document.getElementById('subs-next');
+    const text = next && !document.getElementById('subs-hero')?.hidden ? next.textContent.trim() : '';
+    return text ? { label: 'Next bill', value: text, go: () => document.getElementById('subs-header')?.scrollIntoView({ block: 'start', behavior: 'smooth' }) } : null;
+  },
+  networth: () => {
+    const v = document.getElementById('networth-total')?.textContent.trim();
+    return v && /฿/.test(v) ? { label: 'Net worth', value: v, go: () => document.getElementById('accounts-list')?.scrollIntoView({ block: 'start', behavior: 'smooth' }) } : null;
+  },
+  tax: () => {
+    const boxes = [...document.querySelectorAll('#tax-docs input[type="checkbox"]')];
+    if (!boxes.length) return null;
+    return { label: 'Filing checklist', value: `Documents ${boxes.filter((b) => b.checked).length} of ${boxes.length} ready`, go: () => document.getElementById('tax-docs-title')?.scrollIntoView({ block: 'start', behavior: 'smooth' }) };
+  },
+};
+let summaryGo = null;
+function updateSummaryDock() {
+  const dock = document.getElementById('summary-dock');
+  const make = SUMMARY_TABS[currentTab];
+  const data = make ? make() : null;
+  document.body.classList.toggle('has-summary', Boolean(data));
+  dock.hidden = !data;
+  if (!data) return;
+  document.getElementById('summary-dock-label').textContent = data.label;
+  document.getElementById('summary-dock-value').textContent = data.value;
+  summaryGo = data.go;
+}
+document.getElementById('summary-dock-open').addEventListener('click', () => summaryGo && summaryGo());
+for (const tab of Object.keys(SUMMARY_TABS)) {
+  const base = TAB_LOADERS[tab];
+  TAB_LOADERS[tab] = async (...args) => {
+    document.getElementById('summary-dock').hidden = true;
+    document.body.classList.remove('has-summary');
+    const out = await base(...args);
+    setTimeout(updateSummaryDock, 300);
+    setTimeout(updateSummaryDock, 1500); // sections that render after the loader resolves
+    return out;
+  };
+}
+document.getElementById('tax-docs')?.addEventListener('change', () => { if (currentTab === 'tax') updateSummaryDock(); });
