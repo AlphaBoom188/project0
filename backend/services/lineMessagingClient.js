@@ -31,8 +31,11 @@ async function replyMessages(replyToken, messages) {
   await withTimeout(client.replyMessage({ replyToken, messages }), 10000, 'replyMessage');
 }
 
-async function pushMessages(to, messages) {
-  await withTimeout(client.pushMessage({ to, messages }), 10000, 'pushMessage');
+// silent: deliver without a sound/vibration (LINE notificationDisabled), used
+// for pushes the user asked for that land in quiet hours (22:00-07:00).
+async function pushMessages(to, messages, { silent = false } = {}) {
+  await withTimeout(client.pushMessage({ to, messages, ...(silent ? { notificationDisabled: true } : {}) }), 10000, 'pushMessage');
+  try { require('./pushCounter').count(to, messages.length); } catch { /* counting is best effort */ }
 }
 
 // Confirm/Cancel card for a parsed-but-unsaved transaction.

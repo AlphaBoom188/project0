@@ -8,7 +8,7 @@ const pushed = [];
 const clientPath = require.resolve(`${BACKEND}/services/lineMessagingClient.js`);
 require.cache[clientPath] = {
   id: clientPath, filename: clientPath, loaded: true,
-  exports: { async replyText() {}, async replyConfirmationCard() {}, async getImageBuffer() {}, async pushText(to, text) { pushed.push({ to, text }); } },
+  exports: { async replyText() {}, async replyConfirmationCard() {}, async getImageBuffer() {}, async pushText(to, text) { pushed.push({ to, text }); }, async pushMessages(to, messages) { pushed.push({ to, text: JSON.stringify(messages), messages }); } },
 };
 const { sendDailyDigest } = require(`${BACKEND}/jobs/dailyDigest.js`);
 const { sendActivityReminder } = require(`${BACKEND}/jobs/activityReminders.js`);
@@ -58,22 +58,39 @@ async function cleanup() {
   await tx(IDLE, idleCat.id, 'expense', 50, at(yesterday, '21:00'));      // nothing today
 
   pushed.length = 0;
-  await sendDailyDigest({ lineUserId: ACTIVE });
-  const digest = pushed.find((p) => p.to === ACTIVE)?.text || '';
-  assert(/Income: 1000\.00/.test(digest), `digest income is today's 1000.00 (got ${JSON.stringify(digest)})`);
-  assert(/Expense: 333\.00/.test(digest), 'digest expense = 111 (01:30) + 222 (20:00), excluding yesterday 23:30 and tomorrow 00:30');
-  assert(/Net: 667\.00/.test(digest), 'digest net = 667.00');
+  const evening = new Date(at(today, '21:00'));
+  require(`${BACKEND}/services/pushPolicy.js`)._reset();
+  await sendDailyDigest({ lineUserId: ACTIVE, now: evening });
+  const digest = pushed.find((p) => p.to === ACTIVE);
+  const card = digest && digest.messages[0];
+  assert(card && card.type === 'flex', `the day summary is one card (got ${pushed.length} pushes)`);
+  assert(card && /฿333/.test(card.altText), `it says today's spending: 111 (01:30) + 222 (20:00), not yesterday 23:30 or tomorrow 00:30 (got ${card && card.altText})`);
+  assert(card && !/[\u{1F300}-\u{1FAFF}]/u.test(JSON.stringify(card)) && card.quickReply.items.length <= 3, 'no emoji, at most 3 quick replies');
+  pushed.length = 0;
+  await sendDailyDigest({ lineUserId: ACTIVE, now: new Date(at(today, '23:00')) });
+  assert(pushed.length === 0, 'quiet hours (after 22:00): no day summary');
 
   pushed.length = 0;
-  await sendDailyDigest({ lineUserId: IDLE });
+  await sendDailyDigest({ lineUserId: IDLE, now: evening });
   assert(pushed.length === 0, `no digest for a user whose only activity was yesterday (got ${pushed.length})`);
 
   // --- activity reminder uses the same day ---
   pushed.length = 0;
-  await sendActivityReminder({ lineUserId: ACTIVE });
-  assert(pushed.length === 0, 'no reminder for a user who logged something today (even only before 07:00 counts)');
-  await sendActivityReminder({ lineUserId: IDLE });
-  assert(pushed.length === 1 && pushed[0].to === IDLE, `reminder for a user with nothing logged today (got ${JSON.stringify(pushed.map((p) => p.to))})`);
+  const eight = new Date(at(today, '20:00'));
+  await sendActivityReminder({ lineUserId: ACTIVE, now: eight });
+  assert(pushed.length === 0, 'no nudge for a user who logged something today (even only before 07:00 counts)');
+  await sendActivityReminder({ lineUserId: IDLE, now: eight });
+  const nudge = pushed[0] && pushed[0].messages[0];
+  assert(pushed.length === 1 && pushed[0].to === IDLE && nudge.type === 'flex', `a nudge card for a user with nothing logged today (got ${JSON.stringify(pushed.map((p) => p.to))})`);
+  const labels = nudge.quickReply.items.map((i) => i.action.label);
+  assert(labels.length <= 3 && /วันนี้ไม่มี|Nothing today/.test(labels[labels.length - 1]), `quick replies end with Nothing today (${labels})`);
+  // Stops after 3 ignored in a row.
+  const policy = require(`${BACKEND}/services/pushPolicy.js`);
+  policy._reset();
+  await db.from('transactions').delete().eq('line_user_id', IDLE); // nothing logged since: every nudge goes unanswered
+  let sent = 0;
+  for (let d = 0; d < 5; d += 1) { pushed.length = 0; await sendActivityReminder({ lineUserId: IDLE, now: eight }); sent += pushed.length; await policy._nextDay?.(IDLE); }
+  assert(sent <= 3, `ignored nudges stop after 3 (sent ${sent} over 5 evenings)`);
 
   await cleanup();
   process.exit(failures ? 1 : 0);

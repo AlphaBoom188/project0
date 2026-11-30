@@ -8,6 +8,7 @@ const ledger = require('./groupLedger');
 const flex = require('./groupBillFlex');
 const { reminderDigest, leaderboard, paidPositions, unpaidShares, unpaidTotal } = require('./groupBillMath');
 const { bangkokParts, bangkokMidnight } = require('./bangkokDay');
+const { say, langOf } = require('./voice');
 
 const nameOf = (names, id) => names.get(id) || `Member ${String(id).slice(-4)}`;
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -25,17 +26,23 @@ async function pushToGroup(groupId, messages) {
 }
 
 // Bill card + a mention line asking those who owe to pay.
-function billMessages(bill, names) {
-  const members = bill.shares.map((s) => ({
+function billMembers(bill, names) {
+  return bill.shares.map((s) => ({
     name: nameOf(names, s.line_user_id),
     share: s.share,
     isOwner: s.line_user_id === bill.payer_line_user_id,
     paid: !!s.paid_at,
+    slip: !s.paid_at && s.slip_status === 'pending',
   })).sort((a, b) => Number(b.isOwner) - Number(a.isOwner));
+}
+
+function billMessages(bill, names) {
+  const lang = langOf(bill.description);
   const owing = unpaidShares(bill).map((s) => s.line_user_id);
+  const title = bill.description || (lang === 'en' ? 'the bill' : 'บิลนี้');
   return [
-    flex.billCard({ bill, ownerName: nameOf(names, bill.payer_line_user_id), members }),
-    flex.mentionMessage(owing, `please pay ${nameOf(names, bill.payer_line_user_id)} your share. Tap Pay on the card.`),
+    flex.billCard({ bill, ownerName: nameOf(names, bill.payer_line_user_id), members: billMembers(bill, names), lang }),
+    flex.mentionMessage(owing, say('group.newbill.tag', lang, { tags: '', title }), { lang }),
   ].filter(Boolean);
 }
 
@@ -45,9 +52,12 @@ async function digestMessages(groupId) {
   const { openBills, rows } = reminderDigest(bills);
   if (!rows.length) return null;
   const names = await ledger.memberNames(groupId);
+  const open = bills.filter((b) => b.status === 'open' && unpaidShares(b).length);
+  const lang = open.some((b) => langOf(b.description) === 'th') ? 'th' : 'en';
+  const list = open.map((b) => ({ title: b.description || (lang === 'en' ? 'Shared bill' : 'บิลรวม'), ownerName: nameOf(names, b.payer_line_user_id), owe: unpaidShares(b).length, toGo: unpaidShares(b).reduce((s, x) => s + Number(x.share), 0) }));
   return [
-    flex.reminderCard({ groupId, openBills, rows: rows.map((r) => ({ name: nameOf(names, r.line_user_id), owed: r.owed })) }),
-    flex.mentionMessage(rows.map((r) => r.line_user_id), 'a friendly reminder to pay. Tap Pay to see the details.'),
+    flex.reminderCard({ groupId, openBills, bills: list, lang }),
+    flex.mentionMessage(rows.map((r) => r.line_user_id), say('group.digest.tag', lang, { tags: '' }), { max: 20, lang }),
   ].filter(Boolean);
 }
 
@@ -59,11 +69,13 @@ async function leaderboardMessage(groupId, now = new Date()) {
   const bills = await ledger.listBills(groupId, { limit: 500 });
   const { rows, topHost } = leaderboard(bills, from, to);
   const names = await ledger.memberNames(groupId);
+  const billCount = bills.filter((b) => b.status !== 'cancelled' && b.created_at >= from && b.created_at < to).length;
   return flex.leaderboardCard({
     groupId,
     period: `${MONTHS[month]} ${year}`,
     rows: rows.map((r) => ({ ...r, name: nameOf(names, r.line_user_id) })),
-    topHostName: topHost ? `${nameOf(names, topHost.line_user_id)} (${topHost.bills} bill${topHost.bills === 1 ? '' : 's'})` : null,
+    topHostName: topHost ? nameOf(names, topHost.line_user_id) : null,
+    billCount,
   });
 }
 
@@ -73,20 +85,17 @@ async function notifyPaid(bill, memberId, method) {
   const names = await ledger.memberNames(bill.group_id);
   const share = bill.shares.find((s) => s.line_user_id === memberId);
   const positions = paidPositions(bill);
-  const messages = [flex.paidText({
-    payerName: nameOf(names, memberId),
-    ownerName: nameOf(names, bill.payer_line_user_id),
-    amount: share.share,
-    billTitle: bill.description,
-    position: positions.get(memberId),
-    method,
-    remaining: unpaidShares(bill).length,
-  })];
+  const others = bill.shares.filter((s) => s.line_user_id !== bill.payer_line_user_id);
+  const messages = [];
   if (bill.status === 'paid') {
+    // The fully-paid card says it all: no separate "X paid" line, no tags.
     const payers = [...positions.entries()].sort((a, b) => a[1] - b[1]).map(([id, position]) => ({
       name: nameOf(names, id), share: bill.shares.find((s) => s.line_user_id === id).share, position,
     }));
-    messages.push(flex.fullyPaidCard({ bill, payers }));
+    const days = Math.max(0, Math.round((Date.now() - new Date(bill.created_at).getTime()) / 86400000));
+    messages.push(flex.fullyPaidCard({ bill, payers, ownerName: nameOf(names, bill.payer_line_user_id), days }));
+  } else {
+    messages.push(flex.paidText({ payerName: nameOf(names, memberId), amount: share.share, billTitle: bill.description, paidCount: others.filter((s) => s.paid_at).length, totalCount: others.length }));
   }
   return pushToGroup(bill.group_id, messages);
 }
@@ -97,9 +106,8 @@ async function notifySlip(bill, payerId) {
   const names = await ledger.memberNames(bill.group_id);
   const share = bill.shares.find((s) => s.line_user_id === payerId);
   const title = bill.description || 'Shared bill';
-  const text = `${nameOf(names, payerId)} sent a payment slip for "${title}" (฿${Number(share.share).toFixed(2)}). Check it and confirm: ${flex.billUrl(bill.id)}`;
   try {
-    await pushMessages(bill.payer_line_user_id, [{ type: 'text', text }]);
+    await pushMessages(bill.payer_line_user_id, [flex.slipSentCard({ bill, payerName: nameOf(names, payerId), amount: share.share })]);
     return 'owner';
   } catch (error) {
     console.warn(`[group] slip notice to owner failed (${error.message}); posting in the group`);
@@ -109,10 +117,8 @@ async function notifySlip(bill, payerId) {
 }
 
 async function notifyRejected(bill, memberId) {
-  const names = await ledger.memberNames(bill.group_id);
-  const text = `${nameOf(names, bill.payer_line_user_id)} couldn't confirm your slip for "${bill.description || 'Shared bill'}". Please check the amount and send it again: ${flex.billUrl(bill.id)}`;
   try {
-    await pushMessages(memberId, [{ type: 'text', text }]);
+    await pushMessages(memberId, [flex.slipRejectedCard({ bill })]);
   } catch (error) {
     console.warn(`[group] slip-rejected notice failed (${error.message})`);
   }
@@ -120,7 +126,8 @@ async function notifyRejected(bill, memberId) {
 
 async function notifyCancelled(bill, byId) {
   const names = await ledger.memberNames(bill.group_id);
-  return pushToGroup(bill.group_id, [flex.cancelledCard({ bill, byName: nameOf(names, byId), unpaid: unpaidTotal(bill) })]);
+  const paidCount = bill.shares.filter((s) => s.line_user_id !== bill.payer_line_user_id && s.paid_at).length;
+  return pushToGroup(bill.group_id, [flex.cancelledCard({ bill, byName: nameOf(names, byId), unpaid: unpaidTotal(bill), paidCount })]);
 }
 
-module.exports = { billMessages, digestMessages, leaderboardMessage, notifyPaid, notifySlip, notifyRejected, notifyCancelled, pushToGroup, nameOf };
+module.exports = { billMembers, billMessages, digestMessages, leaderboardMessage, notifyPaid, notifySlip, notifyRejected, notifyCancelled, pushToGroup, nameOf };

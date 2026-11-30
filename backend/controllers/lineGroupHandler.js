@@ -15,7 +15,8 @@ const notify = require('../services/groupBillNotify');
 const { parseGroupMessage, stripMentions } = require('../services/groupSplitMath');
 const reminders = require('./lineReminderHandler');
 const { allow, LIMITS } = require('../services/rateLimit');
-const { cancelledCard } = require('../services/groupBillFlex');
+const { cancelledCard, welcomeCard } = require('../services/groupBillFlex');
+const { say, langOf } = require('../services/voice');
 
 const baht = (n) => `฿${Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -73,7 +74,7 @@ async function handleExpense(event, group, sourceType, userId, parsed) {
   if (!participantIds.includes(userId)) participantIds.push(userId);
   const { bill } = await ledger.addBill({ group, payerId: userId, amount: parsed.amount, description: parsed.description, participantIds });
   if (participantIds.length === 1) {
-    return replyText(event.replyToken, `${parsed.description ? `${parsed.description} ` : ''}${baht(parsed.amount)} recorded, but only you have joined so far, so nobody owes you yet. Others join by sending any message here (or "join"), then log it again.`);
+    return replyText(event.replyToken, say('group.nobody', langOf(event.message.text)));
   }
   const names = await ledger.memberNames(group.group_id);
   const fresh = await ledger.getBill(bill.id);
@@ -91,8 +92,10 @@ async function handleUndo(event, group, userId) {
   if (!bill) return replyText(event.replyToken, 'You have no open bill from the last 7 days to cancel.');
   const names = await ledger.memberNames(group.group_id);
   const unpaid = bill.shares.filter((s) => s.line_user_id !== userId && !s.paid_at).reduce((sum, s) => sum + s.share, 0);
+  const paidCount = bill.shares.filter((s) => s.line_user_id !== userId && s.paid_at).length;
   await ledger.cancelBill(bill);
-  return replyMessages(event.replyToken, [cancelledCard({ bill, byName: notify.nameOf(names, userId), unpaid })]);
+  if (!paidCount) return replyText(event.replyToken, say('group.undo.none', langOf(bill.description), { title: bill.description || '', amount: baht(bill.amount).replace('.00', '') }));
+  return replyMessages(event.replyToken, [cancelledCard({ bill, byName: notify.nameOf(names, userId), unpaid, paidCount })]);
 }
 
 async function handleGroupMessage(event) {
@@ -116,7 +119,7 @@ async function handleGroupMessage(event) {
   const parsed = parseGroupMessage(event.message.text, mentionees);
   if (!parsed) return;
   if (parsed.kind === 'invalid') {
-    return replyText(event.replyToken, 'Add an amount, e.g. "+ข้าว 600" or "+taxi 300 @Ann".');
+    return replyText(event.replyToken, say('group.no_amount', langOf(event.message.text)));
   }
   if (parsed.kind === 'expense') return handleExpense(event, group, sourceType, userId, parsed);
 
@@ -134,7 +137,7 @@ async function handleGroupMessage(event) {
       await ledger.ensureMember(groupId, sourceType, userId, { force: true });
       return replyText(event.replyToken, `${name || 'You'} joined. New bills here will include you.`);
     default:
-      return replyText(event.replyToken, HELP);
+      return replyMessages(event.replyToken, [welcomeCard({ groupId, lang: langOf(event.message.text) === 'en' && /help/i.test(event.message.text) ? 'en' : 'th' })]);
   }
 }
 
@@ -144,7 +147,7 @@ async function handleGroupEvent(event) {
     case 'join':
       groupCache.delete(groupId);
       await getGroup(groupId, event.source.type);
-      return replyText(event.replyToken, `Hi! ${HELP}`);
+      return replyMessages(event.replyToken, [welcomeCard({ groupId, lang: 'th' })]);
     case 'leave':
       groupCache.delete(groupId);
       return ledger.deactivateGroup(groupId);

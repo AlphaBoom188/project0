@@ -59,4 +59,4 @@ async function nudgeAnswered(lineUserId) {
   persist(lineUserId, s);
 }
 
-module.exports = { allowUnrequested, nudgeAnswered, inQuietHours, DAILY_MAX, NUDGE_MAX_IGNORED, _reset: () => mem.clear() };
+module.exports = { allowUnrequested, nudgeAnswered, inQuietHours, DAILY_MAX, NUDGE_MAX_IGNORED, _reset: () => mem.clear(), _nextDay: (id) => { const s = mem.get(id); if (s) s.day = '1970-01-01'; } };

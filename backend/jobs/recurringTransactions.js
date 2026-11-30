@@ -4,7 +4,8 @@ const cron = require('node-cron');
 const supabase = require('../config/supabase');
 const { createTransaction } = require('../services/transactionCreate');
 const { getUserPreferences } = require('../services/userPreferences');
-const { pushText } = require('../services/lineMessagingClient');
+const { pushMessages } = require('../services/lineMessagingClient');
+const { loggedCard } = require('../services/chatCards');
 
 function computeNextRunDate(fromISO, frequency) {
   const date = new Date(fromISO);
@@ -47,7 +48,7 @@ async function processDueRecurringTransactions({ lineUserId } = {}) {
   // Track-only rules (migration 026) are listed under Subscriptions but never log.
   for (const rule of (dueRules || []).filter((r) => !r.track_only)) {
     try {
-      await createTransaction({
+      const t = await createTransaction({
         lineUserId: rule.line_user_id,
         categoryId: rule.category_id,
         amount: rule.amount,
@@ -64,11 +65,12 @@ async function processDueRecurringTransactions({ lineUserId } = {}) {
 
       const { notificationsEnabled } = await getUserPreferences(rule.line_user_id);
       if (notificationsEnabled) {
-        const kind = rule.type === 'expense' ? 'expense' : 'income';
-        await pushText(
-          rule.line_user_id,
-          `🔁 Recurring ${kind} logged: ${rule.amount} — ${rule.description || '(no description)'}.`
-        );
+        // "Logged for you" card (Undo · Edit · Stop repeating). The user set the
+        // rule, so it doesn't count toward the daily cap; at 00:05 it lands in
+        // quiet hours, so it arrives silently.
+        const lang = await require('../services/userLanguage').get(rule.line_user_id);
+        const { data: full } = await supabase.from('transactions').select('*, categories(name), from_account:accounts!transactions_from_account_id_fkey(account_name), to_account:accounts!transactions_to_account_id_fkey(account_name)').eq('id', t.id).maybeSingle();
+        await pushMessages(rule.line_user_id, [loggedCard({ lang, t: full || t, rule })], { silent: require('../services/pushPolicy').inQuietHours() });
       }
     } catch (err) {
       // One rule failing (e.g. a transient DB error) shouldn't block the rest --

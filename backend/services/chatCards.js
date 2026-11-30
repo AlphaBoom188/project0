@@ -14,6 +14,13 @@ function dayLabel(d, lang) {
   const l = lang === 'en' ? 'en' : 'th';
   return `${DAYS[l][b.getUTCDay()]} ${b.getUTCDate()} ${MONTHS[l][b.getUTCMonth()]}`;
 }
+// "1–5 Dec" / "28 Nov – 3 Dec" from two YYYY-MM-DD dates.
+function shortRange(a, b, lang) {
+  const l = lang === 'en' ? 'en' : 'th';
+  const [ya, ma, da] = a.split('-').map(Number);
+  const [, mb, db] = b.split('-').map(Number);
+  return ma === mb ? `${da}–${db} ${MONTHS[l][mb - 1]}` : `${da} ${MONTHS[l][ma - 1]} – ${db} ${MONTHS[l][mb - 1]}`;
+}
 const isToday = (d) => bkk(d).toISOString().slice(0, 10) === bkk().toISOString().slice(0, 10);
 // "08:42" today, else "Sat 28 Nov" (dates and times only in the context line).
 const when = (d, lang) => (isToday(d) ? hhmm(d) : dayLabel(d, lang));
@@ -187,4 +194,4 @@ function goalCard({ lang, goal, monthly, saved, target }) {
   return withQuick(msg, [goal.account_id ? null : { label: say('qr.added_it', lang), data: `act=goaladd&id=${goal.id}&a=${monthly}` }, { label: say('qr.skip_month', lang), data: 'act=goalskip', display: say('qr.skip_month', lang) }].filter(Boolean));
 }
 
-module.exports = { savedCard, whichCategoryCard, confirmCard, couldntReadCard, welcomeCard, summaryCard, digestCard, nudgeCard, loggedCard, billDueCard, eventBudgetCard, budgetPushCard, goalCard, dayLabel, hhmm, when, iconUrl };
+module.exports = { shortRange, savedCard, whichCategoryCard, confirmCard, couldntReadCard, welcomeCard, summaryCard, digestCard, nudgeCard, loggedCard, billDueCard, eventBudgetCard, budgetPushCard, goalCard, dayLabel, hhmm, when, iconUrl };

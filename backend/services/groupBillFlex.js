@@ -1,25 +1,19 @@
-// LINE messages for per-bill group collection. Pure builders (no network).
-//
-// Layout follows the owner's KhunThong references (bill card, paid message,
-// fully-paid and cancelled cards, reminder digest, fastest-payers board),
-// styled by the app's UI rules: neutral surfaces, one accent (the LIFF
-// --primary green), no emoji, no mascot. Every action button opens the LIFF
-// app (liff.line.me/<LIFF_ID>?groupbill=<id> or ?group=<group id>).
+// LINE messages for group bills, v2 (board LineGroup; MUEK_REDESIGN_HANDOFF.md
+// 2.12b). Same recipe as the 1:1 cards (services/lineCards.js): white bubble,
+// 40px icon tile, small context line on top, semibold title, rows on beige
+// hairlines, Ember progress, one dark button at most. Groups get NO quick
+// replies (everyone would see them): actions are buttons or LIFF links. Tags
+// (textV2 mentions) only for the people who owe, only on a new bill and the
+// digest. Never slips, bank details or anything outside this group. Card
+// height stays the same for 4 people or 40: at most 3 people who still owe
+// are listed, then "and n more". Pure builders (no network).
+// Language follows the bill's text (Thai script -> Thai), else English.
+const { C, text, muted, bar, row, bubble } = require('./lineCards');
+const { say, langOf, baht } = require('./voice');
 
-const C = {
-  primary: '#15803d',
-  onPrimary: '#ffffff',
-  onPrimaryMuted: '#dcfce7',
-  foreground: '#0a0a0a',
-  muted: '#737373',
-  border: '#e5e5e5',
-};
-
-const baht = (n) => `฿${Number(n).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
-const baht2 = (n) => `฿${Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const MAX_OWING = 3;
 const ORDINAL = ['1st', '2nd', '3rd'];
 const ordinal = (n) => ORDINAL[n - 1] || `${n}th`;
-const MAX_ROWS = 20;
 
 function liffUrl(params) {
   const id = process.env.LIFF_ID || '';
@@ -27,159 +21,159 @@ function liffUrl(params) {
 }
 const billUrl = (billId) => liffUrl({ groupbill: billId });
 const groupUrl = (groupId) => liffUrl({ group: groupId });
+const help = () => liffUrl({ tab: 'groups', open: 'help' });
 
-// Flex text must be non-empty.
-const t = (text, extra = {}) => ({ type: 'text', text: String(text || ' '), wrap: true, ...extra });
+const L = (lang, en, th) => (lang === 'en' ? en : th);
+const darkButton = (label, uri) => ({ type: 'button', style: 'primary', color: C.text, height: 'sm', action: { type: 'uri', label: label.slice(0, 40), uri } });
+const linkButton = (label, uri) => ({ type: 'button', style: 'link', color: C.emberText, height: 'sm', action: { type: 'uri', label: label.slice(0, 40), uri } });
+const footer = (buttons) => ({ type: 'box', layout: 'vertical', spacing: 'xs', contents: buttons });
 
-const header = (kicker, big, sub) => ({
-  type: 'box',
-  layout: 'vertical',
-  backgroundColor: C.primary,
-  paddingAll: '16px',
-  spacing: 'xs',
-  contents: [
-    t(kicker, { size: 'sm', weight: 'bold', color: C.onPrimary }),
-    t(big, { size: 'xxl', weight: 'bold', color: C.onPrimary }),
-    ...(sub ? [t(sub, { size: 'xs', color: C.onPrimaryMuted })] : []),
-  ],
-});
-
-// name | tag | amount
-const row = (name, amount, tag) => ({
-  type: 'box',
-  layout: 'horizontal',
-  spacing: 'sm',
-  contents: [
-    t(name, { size: 'sm', color: C.foreground, flex: 6, wrap: false }),
-    t(tag || ' ', { size: 'xs', color: C.primary, weight: 'bold', flex: 2, align: 'end', gravity: 'center' }),
-    t(amount, { size: 'sm', color: C.foreground, flex: 3, align: 'end', weight: 'bold' }),
-  ],
-});
-
-const linkButton = (label, uri) => ({ type: 'button', style: 'link', height: 'sm', color: C.primary, action: { type: 'uri', label, uri } });
-const primaryButton = (label, uri) => ({ type: 'button', style: 'primary', height: 'sm', color: C.primary, action: { type: 'uri', label, uri } });
-const separator = { type: 'separator', margin: 'md', color: C.border };
-
-const more = (n) => (n > 0 ? [t(`and ${n} more`, { size: 'xs', color: C.muted })] : []);
-
-const bubble = ({ headerBox, body, footer }) => ({
-  type: 'bubble',
-  ...(headerBox ? { header: headerBox } : {}),
-  body: { type: 'box', layout: 'vertical', spacing: 'sm', paddingAll: '16px', contents: body },
-  ...(footer && footer.length ? { footer: { type: 'box', layout: 'vertical', spacing: 'sm', paddingAll: '12px', contents: footer } } : {}),
-});
-
-const flex = (altText, contents) => ({ type: 'flex', altText: altText.slice(0, 400), contents });
-
-// ---- 1. Bill card ----
-// bill: { id, description, amount }, ownerName, members: [{ name, share, isOwner, paid }]
-function billCard({ bill, ownerName, members }) {
-  const title = bill.description || 'Shared bill';
-  const shown = members.slice(0, MAX_ROWS);
-  return flex(`${title} ${baht(bill.amount)} requested by ${ownerName}`, bubble({
-    headerBox: header(title, baht(bill.amount), `Requested by ${ownerName}`),
-    body: [
-      ...shown.map((m) => row(m.name, baht(m.share), m.isOwner ? 'Host' : m.paid ? 'Paid' : '')),
-      ...more(members.length - shown.length),
-      separator,
+// "Paid" tag on income green, "Slip sent" in Ember text, "Not paid" muted.
+function statusRow(name, amount, status, lang) {
+  const tag = status === 'paid' ? { t: L(lang, 'Paid', 'จ่ายแล้ว'), color: C.income, bg: C.incomeBg } : status === 'slip' ? { t: L(lang, 'Slip sent', 'ส่งสลิปแล้ว'), color: C.emberText } : { t: L(lang, 'Not paid', 'ยังไม่จ่าย'), color: C.muted };
+  return {
+    type: 'box', layout: 'horizontal', margin: 'md', spacing: 'sm', alignItems: 'center',
+    contents: [
+      text(name, { flex: 5, wrap: false }),
+      text(baht(amount), { flex: 3, align: 'end' }),
+      text(tag.t, { flex: 3, align: 'end', size: 'xs', color: tag.color, weight: 'bold' }),
     ],
-    footer: [linkButton('See who paid', billUrl(bill.id)), primaryButton('Pay', billUrl(bill.id))],
-  }));
-}
-
-// ---- 2. "X paid" message (plain text, like a chat line) ----
-function paidText({ payerName, ownerName, amount, billTitle, position, method, remaining }) {
-  const how = method === 'slip' ? ' (slip confirmed)' : method === 'marked' ? ` (marked paid by ${ownerName})` : '';
-  const status = remaining > 0 ? `${remaining} still to pay.` : 'Everyone has paid.';
-  return { type: 'text', text: `${payerName} paid ${baht2(amount)} to ${ownerName}${how}\nBill "${billTitle || 'Shared bill'}": paid ${ordinal(position)}. ${status}` };
-}
-
-// ---- 3. Fully paid card ----
-// payers: [{ name, share, position }] (owner excluded), in paid order
-function fullyPaidCard({ bill, payers }) {
-  const title = bill.description || 'Shared bill';
-  const shown = payers.slice(0, MAX_ROWS);
-  return flex(`${title}: fully paid`, bubble({
-    headerBox: header(title, 'Fully paid', `${baht(bill.amount)} collected`),
-    body: [
-      ...shown.map((p) => row(p.name, baht(p.share), p.position <= 3 ? ordinal(p.position) : '')),
-      ...more(payers.length - shown.length),
-    ],
-    footer: [primaryButton('View details', billUrl(bill.id))],
-  }));
-}
-
-// ---- 4. Cancelled card ----
-function cancelledCard({ bill, byName, unpaid }) {
-  const title = bill.description || 'Shared bill';
-  return flex(`Collection cancelled: ${title}`, bubble({
-    body: [
-      t('Collection cancelled', { size: 'lg', weight: 'bold', color: C.foreground }),
-      t(title, { size: 'sm', color: C.muted }),
-      t(`Cancelled by ${byName}`, { size: 'xs', color: C.muted }),
-      separator,
-      row('Bill total', baht(bill.amount)),
-      row('Unpaid', baht(unpaid)),
-      separator,
-    ],
-    footer: [linkButton('See who paid', billUrl(bill.id))],
-  }));
-}
-
-// ---- 5. Reminder digest ----
-// rows: [{ name, owed }]
-function reminderCard({ groupId, openBills, rows }) {
-  const shown = rows.slice(0, MAX_ROWS);
-  return flex(`Don't forget to pay: ${openBills} open bill${openBills === 1 ? '' : 's'}`, bubble({
-    body: [
-      t("Don't forget to pay", { size: 'lg', weight: 'bold', color: C.foreground }),
-      t(`${openBills} open bill${openBills === 1 ? '' : 's'}`, { size: 'xs', color: C.muted }),
-      separator,
-      ...shown.map((r) => row(r.name, baht(r.owed))),
-      ...more(rows.length - shown.length),
-      separator,
-    ],
-    footer: [linkButton('See all bills', groupUrl(groupId)), primaryButton('Pay', groupUrl(groupId))],
-  }));
-}
-
-// ---- 6. Fastest payers board ----
-// rows: [{ name, first, second, third }], topHostName, period label
-function leaderboardCard({ groupId, period, rows, topHostName }) {
-  const cell = (text, bold) => t(String(text), { size: 'sm', flex: 2, align: 'end', color: C.foreground, ...(bold ? { weight: 'bold' } : {}) });
-  const headRow = {
-    type: 'box', layout: 'horizontal', spacing: 'sm',
-    contents: [t(' ', { flex: 6, size: 'xs' }), ...ORDINAL.map((o) => t(o, { size: 'xs', flex: 2, align: 'end', color: C.muted, weight: 'bold' }))],
   };
-  const shown = rows.slice(0, 10);
-  return flex(`Fastest payers, ${period}`, bubble({
-    headerBox: header('Fastest payers', period),
-    body: [
-      ...(shown.length ? [headRow, ...shown.map((r) => ({
-        type: 'box', layout: 'horizontal', spacing: 'sm',
-        contents: [t(r.name, { size: 'sm', flex: 6, wrap: false, weight: 'bold', color: C.foreground }), cell(r.first), cell(r.second), cell(r.third)],
-      }))] : [t('No payments yet this month.', { size: 'sm', color: C.muted })]),
-      separator,
-      { type: 'box', layout: 'horizontal', spacing: 'sm', contents: [
-        t('Top host', { size: 'sm', color: C.muted, flex: 4 }),
-        t(topHostName || 'Nobody yet', { size: 'sm', weight: 'bold', color: C.foreground, flex: 6, align: 'end' }),
-      ] },
-    ],
-    footer: [primaryButton('View bills', groupUrl(groupId))],
-  }));
 }
 
-// "@Ann @Bo please pay" as a real LINE mention (textV2), so people get notified.
+// The bill card (new bill, "bills" link, card link): total in the title,
+// each row = that person's own share, progress, up to 3 who still owe.
+// bill: { id, description, amount, created_at, split_type? }, ownerName,
+// members: [{ name, share, isOwner, paid, slip }]
+function billCard({ bill, ownerName, members, lang = langOf(bill.description) }) {
+  const title = bill.description || L(lang, 'Shared bill', 'บิลรวม');
+  const total = Number(bill.amount);
+  const others = members.filter((m) => !m.isOwner);
+  const paid = others.filter((m) => m.paid);
+  const owing = others.filter((m) => !m.paid);
+  const toGo = owing.reduce((s, m) => s + Number(m.share), 0);
+  const shares = new Set(members.map((m) => Number(m.share)));
+  const people = members.length;
+  const split = shares.size === 1 ? L(lang, `${people} people · split equally · ${baht([...shares][0])} each`, `${people} คน · หารเท่ากัน · คนละ ${baht([...shares][0])}`) : L(lang, `${people} people · split by amount`, `${people} คน · หารตามยอด`);
+  const progress = paid.length === 0 ? L(lang, 'Nobody has paid yet', 'ยังไม่มีใครจ่าย') : L(lang, `${paid.length} of ${others.length} paid`, `จ่ายแล้ว ${paid.length} จาก ${others.length}`);
+  const body = [
+    muted(split, { size: 'sm', margin: 'md' }),
+    { type: 'box', layout: 'horizontal', margin: 'lg', contents: [text(progress, { size: 'sm', weight: 'bold', flex: 3 }), text(L(lang, `${baht(toGo)} to go`, `เหลือ ${baht(toGo)}`), { size: 'sm', align: 'end', color: C.muted, flex: 2 })] },
+    bar(others.length ? (paid.length / others.length) * 100 : 100),
+    ...owing.slice(0, MAX_OWING).map((m) => statusRow(m.name, m.share, m.slip ? 'slip' : 'unpaid', lang)),
+  ];
+  if (owing.length > MAX_OWING) body.push(muted(L(lang, `and ${owing.length - MAX_OWING} more still owe`, `และอีก ${owing.length - MAX_OWING} คนที่ยังไม่จ่าย`), { margin: 'md' }));
+  if (paid.length) body.push(muted(L(lang, `${paid.length} paid`, `จ่ายแล้ว ${paid.length} คน`), { margin: 'md' }));
+  const msg = bubble({
+    icon: 'users', context: L(lang, `${ownerName} paid`, `${ownerName} จ่ายไปก่อน`), title: `${title} · ${baht(total)}`, body,
+    button: undefined, alt: L(lang, `${title} ${baht(total)} · ${ownerName} paid`, `${title} ${baht(total)} · ${ownerName} จ่ายไปก่อน`),
+  });
+  msg.contents.footer = { type: 'box', layout: 'vertical', paddingAll: '12px', paddingTop: '0px', spacing: 'xs', contents: [darkButton(L(lang, 'Pay my share · PromptPay', 'จ่ายส่วนของฉัน · PromptPay'), billUrl(bill.id)), linkButton(L(lang, 'See the bill', 'ดูบิล'), billUrl(bill.id))] };
+  return msg;
+}
+
+// "Ploy paid ฿150 for Dinner · 3 of 4 paid" (plain text, not a card).
+function paidText({ payerName, amount, billTitle, paidCount, totalCount, lang = langOf(billTitle) }) {
+  return { type: 'text', text: say('group.paid', lang, { name: payerName, amount: baht(amount), title: billTitle || L(lang, 'the bill', 'บิล'), paid: paidCount, total: totalCount }) };
+}
+
+// Fully paid: Ember check, "12 of 12 paid", "฿3,600 back to Mint", full bar.
+function fullyPaidCard({ bill, payers, ownerName = '', days = null, lang = langOf(bill.description) }) {
+  const title = bill.description || L(lang, 'Shared bill', 'บิลรวม');
+  const n = payers.length;
+  const body = [
+    { type: 'box', layout: 'horizontal', margin: 'lg', contents: [text(L(lang, `${n} of ${n} paid`, `จ่ายครบ ${n} จาก ${n}`), { size: 'sm', weight: 'bold' }), text(L(lang, `${baht(bill.amount)} back to ${ownerName}`, `${baht(bill.amount)} กลับถึง ${ownerName}`), { size: 'sm', align: 'end', color: C.muted })] },
+    bar(100),
+  ];
+  if (days !== null) body.push(muted(L(lang, `Paid in ${days} day${days === 1 ? '' : 's'}`, `จ่ายครบใน ${days} วัน`), { margin: 'md' }));
+  const msg = bubble({ icon: 'check', done: true, context: L(lang, 'Fully paid', 'จ่ายครบแล้ว'), title, body, alt: L(lang, `${title}: fully paid`, `${title}: จ่ายครบแล้ว`) });
+  msg.contents.footer = footer([linkButton(L(lang, 'See the bill', 'ดูบิล'), billUrl(bill.id))]);
+  msg.contents.footer.paddingAll = '12px';
+  return msg;
+}
+
+// Cancelled: x tile, "by Mint" in the context line, one sentence.
+function cancelledCard({ bill, byName, unpaid, paidCount = 0, lang = langOf(bill.description) }) {
+  const title = bill.description || L(lang, 'Shared bill', 'บิลรวม');
+  const line = paidCount > 0
+    ? L(lang, `Anyone who already paid can get it back from ${byName}.`, `ใครที่จ่ายไปแล้ว รับเงินคืนจาก ${byName} ได้เลย`)
+    : L(lang, 'Nobody owes for it now.', 'ไม่มีใครต้องจ่ายแล้ว');
+  const msg = bubble({ icon: 'x', context: L(lang, `Cancelled by ${byName}`, `ยกเลิกโดย ${byName}`), title: `${title} · ${baht(bill.amount)}`, sub: line, body: unpaid ? [row(L(lang, 'Was unpaid', 'ค้างอยู่'), baht(unpaid))] : [], alt: L(lang, `Collection cancelled: ${title}`, `ยกเลิกบิล: ${title}`) });
+  return msg;
+}
+
+// Still open (19:00 push and "bills"): every open bill as one line, a link,
+// then one tag message for only those who still owe.
+// bills: [{ title, ownerName, owe, toGo }] (or legacy rows: [{ name, owed }])
+function reminderCard({ groupId, openBills, rows = [], bills = null, lang = 'en' }) {
+  const lines = bills
+    ? bills.slice(0, 5).map((b) => ({ type: 'box', layout: 'horizontal', margin: 'md', contents: [text(`${b.title} · ${b.ownerName}`, { flex: 5, wrap: false }), text(L(lang, `${b.owe} owe · ${baht(b.toGo)}`, `ค้าง ${b.owe} คน · ${baht(b.toGo)}`), { flex: 4, align: 'end', color: C.muted, size: 'xs' })] }))
+    : rows.slice(0, 5).map((r) => row(r.name, baht(r.owed)));
+  const more = (bills || rows).length - lines.length;
+  if (more > 0) lines.push(muted(L(lang, `and ${more} more`, `และอีก ${more}`), { margin: 'md' }));
+  const title = L(lang, `Still open: ${openBills} bill${openBills === 1 ? '' : 's'}`, `บิลที่ยังเปิดอยู่ ${openBills} รายการ`);
+  const msg = bubble({ icon: 'bell', context: L(lang, 'Group bills', 'บิลในกลุ่ม'), title, body: lines, alt: L(lang, `Don't forget to pay: ${openBills} open bill${openBills === 1 ? '' : 's'}`, title) });
+  msg.contents.footer = { type: 'box', layout: 'vertical', paddingAll: '12px', paddingTop: '0px', contents: [linkButton(L(lang, 'Pay or see who owes', 'จ่าย หรือดูว่าใครค้าง'), groupUrl(groupId))] };
+  return msg;
+}
+
+// Fastest payers ("rank"): 1st/2nd/3rd places this month (3/2/1 points),
+// ribbon medals by rank, medal counts "1 ×5 · 2 ×2 · 3 ×1"; top 3 only,
+// never the slowest; footer "Places from 9 bills · top host: Mint".
+// rows: [{ name, first, second, third }] (already ranked), topHostName, bills
+function leaderboardCard({ groupId, period, rows, topHostName, billCount = null, lang = 'en' }) {
+  const medal = (i) => ({ type: 'box', layout: 'vertical', width: '28px', height: '28px', cornerRadius: '14px', flex: 0, justifyContent: 'center', alignItems: 'center', backgroundColor: [C.ember, C.emberText, C.beige][i], contents: [text(String(i + 1), { size: 'xs', weight: 'bold', align: 'center', color: i === 2 ? C.emberText : '#FFFFFF' })] });
+  const scored = rows.map((r) => ({ ...r, points: 3 * r.first + 2 * r.second + r.third })).sort((a, b) => b.points - a.points).slice(0, 3);
+  const body = scored.length
+    ? scored.map((r, i) => ({ type: 'box', layout: 'horizontal', margin: 'md', spacing: 'md', alignItems: 'center', contents: [medal(i), text(r.name, { flex: 4, weight: 'bold', wrap: false }), muted(`1 ×${r.first} · 2 ×${r.second} · 3 ×${r.third}`, { flex: 4, align: 'end' })] }))
+    : [muted(L(lang, 'No payments yet this month.', 'เดือนนี้ยังไม่มีใครจ่าย'), { margin: 'md', size: 'sm' })];
+  const foot = [billCount !== null ? L(lang, `Places from ${billCount} bill${billCount === 1 ? '' : 's'}`, `จาก ${billCount} บิล`) : null, topHostName ? L(lang, `top host: ${topHostName}`, `จ่ายแทนบ่อยสุด: ${topHostName}`) : null].filter(Boolean).join(' · ');
+  if (foot) body.push(muted(foot, { margin: 'lg' }));
+  const msg = bubble({ icon: 'medal', context: period, title: L(lang, 'Fastest payers', 'จ่ายไวที่สุด'), body, alt: L(lang, `Fastest payers, ${period}`, `จ่ายไวที่สุด ${period}`) });
+  msg.contents.footer = { type: 'box', layout: 'vertical', paddingAll: '12px', paddingTop: '0px', contents: [linkButton(L(lang, 'See the bills', 'ดูบิล'), groupUrl(groupId))] };
+  return msg;
+}
+
+// Welcome card on join and "help": the octopus hero band, "Muek is here",
+// one line, "How it works". The welcome card is the group's menu.
+function welcomeCard({ groupId, lang = 'th' }) {
+  const base = String(process.env.PUBLIC_BASE_URL || '').replace(/\/+$/, '');
+  const hero = base ? { type: 'box', layout: 'vertical', backgroundColor: '#C0B49C', paddingAll: '20px', alignItems: 'center', contents: [{ type: 'image', url: `${base}/liff/img/muek-icon-640.png`, size: '96px', aspectRatio: '1:1', aspectMode: 'fit' }] } : undefined;
+  const msg = bubble({ icon: 'users', context: 'Muek', title: say('group.joined.title', lang), sub: say('group.joined.line', lang), hero, alt: `${say('group.joined.title', lang)}. ${say('group.joined.line', lang)}` });
+  msg.contents.body.contents[0].contents.shift(); // the octopus is the face: no tile
+  msg.contents.footer = { type: 'box', layout: 'vertical', paddingAll: '12px', paddingTop: '0px', contents: [linkButton(say('group.joined.how', lang), groupId ? groupUrl(groupId) : help())] };
+  return msg;
+}
+
+// Host, 1:1: someone sent a slip -> "Check the slip".
+function slipSentCard({ bill, payerName, amount, lang = langOf(bill.description) }) {
+  const title = L(lang, `${payerName} sent a slip · ${baht(amount)}`, `${payerName} ส่งสลิป · ${baht(amount)}`);
+  const msg = bubble({ icon: 'slip', context: bill.description || L(lang, 'Shared bill', 'บิลรวม'), title, alt: title });
+  msg.contents.footer = { type: 'box', layout: 'vertical', paddingAll: '12px', paddingTop: '0px', contents: [darkButton(L(lang, 'Check the slip', 'ตรวจสลิป'), billUrl(bill.id))] };
+  return msg;
+}
+
+// Payer, 1:1: slip not confirmed (no names), one line, "Send the slip again".
+function slipRejectedCard({ bill, lang = langOf(bill.description) }) {
+  const title = L(lang, 'Slip not confirmed', 'สลิปยังไม่ผ่าน');
+  const msg = bubble({ icon: 'alert', context: bill.description || L(lang, 'Shared bill', 'บิลรวม'), title, sub: L(lang, 'Check the amount on the slip, then send it again.', 'เช็กยอดในสลิป แล้วส่งใหม่อีกครั้ง'), alt: title });
+  msg.contents.footer = { type: 'box', layout: 'vertical', paddingAll: '12px', paddingTop: '0px', contents: [darkButton(L(lang, 'Send the slip again', 'ส่งสลิปอีกครั้ง'), billUrl(bill.id))] };
+  return msg;
+}
+
+// Tag message (textV2 mentions): up to 3 people, then "and n more".
 // ids: [line_user_id]. -> message or null when nobody to mention.
-function mentionMessage(ids, suffix) {
-  const list = [...new Set(ids)].slice(0, 20);
+function mentionMessage(ids, suffix, { max = MAX_OWING, lang = 'en' } = {}) {
+  const all = [...new Set(ids)];
+  const list = all.slice(0, max);
   if (!list.length) return null;
   const substitution = {};
   list.forEach((id, i) => { substitution[`m${i}`] = { type: 'mention', mentionee: { type: 'user', userId: id } }; });
-  return { type: 'textV2', text: `${list.map((_, i) => `{m${i}}`).join(' ')} ${suffix}`, substitution };
+  const more = all.length > list.length ? ` ${say('group.more', lang, { n: all.length - list.length })}` : '';
+  return { type: 'textV2', text: `${list.map((_, i) => `{m${i}}`).join(' ')}${more} ${suffix}`, substitution };
 }
 
 module.exports = {
-  billCard, paidText, fullyPaidCard, cancelledCard, reminderCard, leaderboardCard, mentionMessage,
+  billCard, paidText, fullyPaidCard, cancelledCard, reminderCard, leaderboardCard, welcomeCard, slipSentCard, slipRejectedCard, mentionMessage,
   billUrl, groupUrl, ordinal, COLORS: C,
 };

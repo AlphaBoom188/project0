@@ -2,7 +2,8 @@ const { getBangkokYmd } = require('../services/bangkokDay');
 const { runOnce } = require('../services/opsAgent');
 const cron = require('node-cron');
 const supabase = require('../config/supabase');
-const { pushText } = require('../services/lineMessagingClient');
+const { pushMessages } = require('../services/lineMessagingClient');
+const { billDueCard } = require('../services/chatCards');
 const { getUserPreferences } = require('../services/userPreferences');
 const { remindersDueToday } = require('../services/payWindow');
 
@@ -40,7 +41,12 @@ async function sendPayWindowReminders({ lineUserId, now = new Date() } = {}) {
       if (reminders.length === 0) continue;
       const { notificationsEnabled } = await getUserPreferences(rule.line_user_id);
       if (!notificationsEnabled) continue;
-      for (const reminder of reminders) await pushText(rule.line_user_id, reminderText(rule, reminder));
+      // One bill-due card per push (Mark paid · Remind tomorrow); the most
+      // pressing one when there are two. A bill the user set up: not capped.
+      const reminder = reminders.find((r) => r.kind !== 'due') || reminders[0];
+      const lang = await require('../services/userLanguage').get(rule.line_user_id);
+      const daysOverdue = reminder.kind === 'due' ? 0 : Math.max(1, Math.round((new Date(`${getBangkokYmd(now)}T00:00:00Z`) - new Date(`${reminder.end}T00:00:00Z`)) / 86400000));
+      await pushMessages(rule.line_user_id, [billDueCard({ lang, rule, kind: reminder.kind === 'due' ? 'due' : 'overdue', windowLabel: require('../services/chatCards').shortRange(reminder.start, reminder.end, lang), daysOverdue })]);
     } catch (err) {
       console.error('[pay-window] failed for rule', rule.id, err.message);
     }

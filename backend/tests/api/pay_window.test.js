@@ -7,7 +7,7 @@ const pushed = [];
 const clientPath = require.resolve(`${BACKEND}/services/lineMessagingClient.js`);
 require.cache[clientPath] = {
   id: clientPath, filename: clientPath, loaded: true,
-  exports: { async replyText() {}, async replyConfirmationCard() {}, async getImageBuffer() {}, async pushText(to, text) { pushed.push({ to, text }); } },
+  exports: { async replyText() {}, async replyConfirmationCard() {}, async getImageBuffer() {}, async pushText(to, text) { pushed.push({ to, text }); }, async pushMessages(to, messages) { pushed.push({ to, text: messages[0].altText, messages }); } },
 };
 const { payStatus, remindersDueToday, periodFor } = require(`${BACKEND}/services/payWindow.js`);
 const { sendPayWindowReminders } = require(`${BACKEND}/jobs/payWindowReminders.js`);
@@ -56,10 +56,10 @@ async function cleanup() {
 
   pushed.length = 0;
   await sendPayWindowReminders({ lineUserId: U, now: at('2026-11-01') });
-  assert(pushed.length === 1 && pushed[0].text === 'Reminder: "Rent" (15000.00) is due between Nov 1 and Nov 5. Mark it paid in the app once it\'s done.', `job sends the due reminder (got ${JSON.stringify(pushed)})`);
+  assert(pushed.length === 1 && /1–5 พ\.ย\./.test(pushed[0].text) && /Rent/.test(pushed[0].text) && /฿15,000/.test(pushed[0].text) && pushed[0].messages[0].quickReply.items.map((i) => i.action.data || '').some((d) => d.startsWith('act=paid&id=')), `job sends the due card with Mark paid (got ${JSON.stringify(pushed.map((p) => p.text))})`);
   pushed.length = 0;
   await sendPayWindowReminders({ lineUserId: U, now: at('2026-11-06') });
-  assert(pushed.length === 1 && pushed[0].text === 'Overdue: "Rent" (15000.00) was due by Nov 5 and isn\'t marked paid yet.', `job sends the overdue reminder (got ${JSON.stringify(pushed)})`);
+  assert(pushed.length === 1 && /เลยกำหนด 1 วัน/.test(pushed[0].text) && /Rent/.test(pushed[0].text), `job sends the overdue card (got ${JSON.stringify(pushed.map((p) => p.text))})`);
   await db.from('recurring_transactions').update({ paid_period: '2026-11-01' }).eq('id', rent.id);
   pushed.length = 0;
   await sendPayWindowReminders({ lineUserId: U, now: at('2026-11-06') });

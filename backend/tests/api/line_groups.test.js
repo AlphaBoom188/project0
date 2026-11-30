@@ -77,7 +77,7 @@ async function cleanup() {
 
   // --- Bot added ---
   let out = await fire({ type: 'join', source: { type: 'group', groupId: G } });
-  assert(out.length === 1 && out[0].startsWith('Hi! I collect shared bills'), 'join -> the help intro');
+  assert(out.length === 1 && /^\[flex\] Muek มาแล้ว/.test(out[0]) && JSON.stringify(lastMessages[0]).includes('muek-icon-640.png') && !lastMessages[0].quickReply, `join -> the welcome card with the octopus, no quick replies (got ${JSON.stringify(out)})`);
   const { data: group } = await db.from('line_groups').select('*').eq('group_id', G).single();
   assert(group.name === 'Test Trip' && group.source_type === 'group' && group.is_active, 'group row with its LINE name');
 
@@ -94,12 +94,12 @@ async function cleanup() {
 
   // --- A bill for everyone ---
   out = await say(A, '+ข้าว 600');
-  assert(out[0] === '[flex] ข้าว ฿600 requested by Ann', `a bill card (got ${JSON.stringify(out)})`);
-  assert(out[1] === '[mention] {m0} {m1} please pay Ann your share. Tap Pay on the card.', 'then a mention line for those who owe');
+  assert(out[0] === '[flex] ข้าว ฿600 · Ann จ่ายไปก่อน', `a bill card (got ${JSON.stringify(out)})`);
+  assert(out[1] === '[mention] {m0} {m1} ส่วนของคุณใน ข้าว อยู่ในการ์ดด้านบน', `then one tag line for those who owe (got ${out[1]})`);
   const ids = Object.values(lastMessages[1].substitution).map((x) => x.mentionee.userId).sort();
   assert(eq(ids, [B, C].sort()), 'the mentions are Bo and Cee (not Ann)');
   const cardJson = JSON.stringify(lastMessages[0]);
-  assert(cardJson.includes('?groupbill=') && cardJson.includes('"text":"Host"'), 'the card links to the bill and marks Ann as host');
+  assert(cardJson.includes('?groupbill=') && cardJson.includes('ข้าว · ฿600') && cardJson.includes('คนละ ฿200') && !lastMessages[0].quickReply, 'the card links to the bill, shows the total in the title and each share, no quick replies');
   const { data: e1 } = await db.from('group_expenses').select('*, group_expense_shares(*)').eq('group_id', G).single();
   assert(Number(e1.amount) === 600 && e1.payer_line_user_id === A && e1.status === 'open' && e1.group_expense_shares.length === 3, 'one open bill, three shares');
   const ownerShare = e1.group_expense_shares.find((x) => x.line_user_id === A);
@@ -116,22 +116,21 @@ async function cleanup() {
   // --- @mention narrows the bill ---
   let text = '+taxi 90 @Bo';
   out = await say(C, text, [mention(text, '@Bo', B)]);
-  assert(out[0] === '[flex] taxi ฿90 requested by Cee' && out[1].startsWith('[mention] {m0} please pay Cee'), 'mentioning Bo: a bill between Cee and Bo only');
+  assert(out[0] === '[flex] taxi ฿90 · Cee paid' && out[1].startsWith('[mention] {m0} your share of taxi'), `mentioning Bo: a bill between Cee and Bo only (got ${JSON.stringify(out)})`);
   text = '+กาแฟ 30 @Ann';
   out = await say(B, text, [mention(text, '@Ann', null)]);
-  assert(out[0] === '[flex] กาแฟ ฿30 requested by Bo', `a mention without userId matched by name (got ${JSON.stringify(out[0])})`);
+  assert(out[0] === '[flex] กาแฟ ฿30 · Bo จ่ายไปก่อน', `a mention without userId matched by name (got ${JSON.stringify(out[0])})`);
 
   // --- Reminder digest ---
   out = await say(C, 'bills');
-  assert(out[0] === "[flex] Don't forget to pay: 3 open bills", `bills -> the reminder card (got ${JSON.stringify(out)})`);
+  assert(out[0] === "[flex] Don't forget to pay: 3 open bills" || out[0] === '[flex] บิลที่ยังเปิดอยู่ 3 รายการ', `bills -> the still-open card (got ${JSON.stringify(out)})`);
   const remindJson = JSON.stringify(lastMessages[0]);
-  assert(remindJson.includes('฿245') && remindJson.includes('฿200') && remindJson.includes('฿15'), 'Bo owes 245 (200 + 45), Cee 200, Ann 15');
+  assert(remindJson.includes('฿400') && remindJson.includes('฿45') && remindJson.includes('฿15') && /(2 owe|ค้าง 2 คน)/.test(remindJson), 'one line per open bill: ข้าว 2 owe ฿400, taxi ฿45, กาแฟ ฿15');
   assert(out[1] && out[1].startsWith('[mention]') && Object.keys(lastMessages[1].substitution).length === 3, 'with a mention for everyone who owes');
 
   // --- Undo cancels your last open bill ---
   out = await say(B, 'undo');
-  assert(out[0] === '[flex] Collection cancelled: กาแฟ', `undo -> a cancelled card (got ${JSON.stringify(out)})`);
-  assert(JSON.stringify(lastMessages[0]).includes('Cancelled by Bo'), 'cancelled by Bo');
+  assert(/กาแฟ ฿30 ยกเลิกแล้ว ไม่มีใครต้องจ่ายแล้ว/.test(out[0]), `undo with no payers -> one plain line (got ${JSON.stringify(out)})`);
   assert((await personal(A)).length === 1 && (await personal(B)).length === 2, 'cancelling also removes the personal-ledger copies');
   assert((await db.from('group_expenses').select('status').eq('group_id', G).eq('description', 'กาแฟ').single()).data.status === 'cancelled', 'the bill is kept as cancelled');
   out = await say(B, 'undo');
@@ -142,10 +141,10 @@ async function cleanup() {
   // Mentioning the bot works like "+".
   text = '@ExpenseBot กาแฟ 60';
   out = await say(A, text, [mention(text, '@ExpenseBot', null, { isSelf: true })]);
-  assert(out[0] === '[flex] กาแฟ ฿60 requested by Ann', '@mentioning the bot starts a bill');
+  assert(out[0] === '[flex] กาแฟ ฿60 · Ann จ่ายไปก่อน', '@mentioning the bot starts a bill');
   await say(A, 'undo');
   out = await say(A, '+dinner');
-  assert(out[0] && out[0].startsWith('Add an amount'), '"+" without an amount gets a hint');
+  assert(out[0] && out[0].startsWith('Add an amount, like “+dinner 600”'), '"+" without an amount gets a one-line hint with an example');
 
   // --- Paid in the app, then the board ---
   const ledgerBill = await ledger.getBill(e1.id);
@@ -156,7 +155,7 @@ async function cleanup() {
   assert(!(await ledger.markSharePaid(res1.bill, C, 'marked')).ok, 'paying twice is a no-op');
   out = await say(B, 'rank');
   const boardJson = JSON.stringify(lastMessages[0]);
-  assert(out[0].startsWith('[flex] Fastest payers, ') && (boardJson.includes('Ann (1 bill)') || boardJson.includes('Cee (1 bill)')) && boardJson.includes('"text":"Bo"'), `rank -> the fastest-payers card (got ${JSON.stringify(out)})`);
+  assert(out[0].startsWith('[flex] Fastest payers, ') && /top host: (Ann|Cee)/.test(boardJson) && boardJson.includes('"text":"Bo"') && boardJson.includes('1 ×1') && !/slowest|\d{1,2}:\d{2}/i.test(boardJson), `rank -> medals and counts, top host, no times (got ${JSON.stringify(out)})`);
   out = await say(C, 'จ่ายแล้ว');
   assert(out[0].startsWith('To pay a bill, tap Pay'), '"จ่ายแล้ว" explains how to pay in the app');
 
@@ -180,7 +179,7 @@ async function cleanup() {
   await fire({ type: 'memberLeft', source: { type: 'group', groupId: G }, left: { members: [{ type: 'user', userId: B }] } });
   out = await say(A, '+ข้าว 20');
   const ids2 = Object.values(lastMessages[1].substitution).map((x) => x.mentionee.userId);
-  assert(out[0] === '[flex] ข้าว ฿20 requested by Ann' && eq(ids2, [C]), 'a member who left is not on new bills');
+  assert(out[0] === '[flex] ข้าว ฿20 · Ann จ่ายไปก่อน' && eq(ids2, [C]), 'a member who left is not on new bills');
   out = await say(B, 'join');
   assert(out[0] === 'Bo joined. New bills here will include you.' && (await ledger.listMembers(G)).length === 3, 'join brings a member back');
 
@@ -190,16 +189,16 @@ async function cleanup() {
   await say(A, 'hi', null, R);
   await say(C, 'hi', null, R);
   out = await say(C, '+taxi 100', null, R);
-  assert(out[0] === '[flex] taxi ฿100 requested by Cee' && (await db.from('line_groups').select('source_type').eq('group_id', R).single()).data.source_type === 'room', 'rooms work like groups');
+  assert(out[0] === '[flex] taxi ฿100 · Cee paid' && (await db.from('line_groups').select('source_type').eq('group_id', R).single()).data.source_type === 'room', 'rooms work like groups');
   // --- 19:00 reminder job (scoped to this room) ---
   const { sendGroupBillReminders } = require(`${BACKEND}/jobs/groupBillReminders.js`);
   pushes = [];
   let job = await sendGroupBillReminders({ groupId: R });
   assert(job.groups === 0 && pushes.length === 0, 'a bill posted just now is not nagged about tonight');
   job = await sendGroupBillReminders({ groupId: R, now: new Date(Date.now() + 21 * 3600 * 1000) });
-  assert(job.groups === 1 && pushes.length === 1 && pushes[0].to === R && pushes[0].messages[0].altText === "Don't forget to pay: 1 open bill" && pushes[0].messages[1].type === 'textV2', `20h later: one digest pushed to the room (got ${JSON.stringify(pushes.map((p) => p.to))})`);
+  assert(job.groups === 1 && pushes.length === 1 && pushes[0].to === R && /Don't forget to pay: 1 open bill|บิลที่ยังเปิดอยู่ 1/.test(pushes[0].messages[0].altText) && pushes[0].messages[1].type === 'textV2', `20h later: one digest pushed to the room (got ${JSON.stringify(pushes.map((p) => p.to))})`);
   out = await say(A, '+solo 10', null, R2);
-  assert(out[0] && out[0].includes('only you have joined so far'), 'a bill with nobody else: recorded, nobody owes');
+  assert(out[0] && /know anyone here yet/.test(out[0]), 'a bill with nobody else: says who needs to join first');
 
   // --- Bot removed ---
   await fire({ type: 'leave', source: { type: 'group', groupId: G } });
