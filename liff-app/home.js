@@ -387,3 +387,46 @@ for (const tab of Object.keys(SUMMARY_TABS)) {
   };
 }
 document.getElementById('tax-docs')?.addEventListener('change', () => { if (currentTab === 'tax') updateSummaryDock(); });
+
+// ---- Tasks + menu (handoff 2.4): Reminder (primary), To-do, Bill to pay, Note ----
+function openTasksAddMenu() {
+  openActionSheet({
+    title: 'Add to Tasks',
+    actions: [
+      { icon: 'bell', title: 'Reminder', hint: 'At a time, once or repeating', run: () => openTaskModal(null) },
+      { icon: 'list', title: 'To-do', hint: 'No time, stays on your list', run: () => {
+        openTaskModal(null);
+        if (typeof setTaskPreset === 'function') setTaskPreset('todo');
+        else { t.dateInput.value = ''; t.timeInput.value = ''; }
+      } },
+      { icon: 'banknote', title: 'Bill to pay', hint: 'Monthly at 09:00, marked Important', run: () => {
+        openTaskModal(null);
+        t.title.value = 'Pay ';
+        t.timeInput.value = '09:00';
+        if (!t.dateInput.value) t.dateInput.value = bangkokYmd();
+        t.repeat.value = 'monthly';
+        setRepeatMode('repeat');
+        setImportance(1);
+        setTimeout(() => { t.title.focus(); t.title.setSelectionRange(4, 4); }, 60);
+      } },
+      { icon: 'file-text', title: 'Note', hint: 'Saved to today', run: () => openNoteModal(null) },
+    ],
+  });
+}
+
+// ---- Offline bar (board MuekStates) ----
+// A bar at the top while the phone is offline; what's on screen stays, and
+// anything that needs the network says so when tapped (apiRequest errors).
+const offlineBar = document.createElement('div');
+offlineBar.id = 'offline-bar';
+offlineBar.className = 'offline-bar';
+offlineBar.setAttribute('role', 'status');
+offlineBar.hidden = navigator.onLine !== false;
+offlineBar.textContent = 'You’re offline. What you see may be out of date; saving needs a connection.';
+document.body.prepend(offlineBar);
+window.addEventListener('offline', () => { offlineBar.hidden = false; });
+window.addEventListener('online', () => {
+  offlineBar.hidden = true;
+  getCache.clear();
+  TAB_LOADERS[currentTab]().catch(() => {});
+});

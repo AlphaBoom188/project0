@@ -5476,7 +5476,7 @@ for (const b of document.querySelectorAll('[data-open-settings]')) b.addEventLis
 document.getElementById('help-close')?.addEventListener('click', () => { document.getElementById('help-modal').hidden = true; });
 
 el.fabAdd.addEventListener('click', () => {
-  if (currentTab === 'tasks') openTaskModal();
+  if (currentTab === 'tasks') openTasksAddMenu(); // home.js: Reminder, To-do, Bill to pay, Note
   else if (currentTab === 'tax') openTaxIncomeModal();
   else openAddMenu(); // v6 two-layer: choose what to add first (actions.js)
 });

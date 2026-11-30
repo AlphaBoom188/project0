@@ -5202,7 +5202,7 @@ body:not([data-tab]) .tab-content { padding-bottom: calc(176px + env(safe-area-i
 .allocate-sheet .alloc-stays { margin: var(--space-2) 0 var(--space-3); color: var(--muted-foreground); }
 .allocate-sheet .alloc-stays.amount-over { color: var(--destructive); }
 /* Summary bar (Budgets, Invest, Tax): same capsule as the Home dock. */
-body.has-summary .summary-dock:not([hidden]) {
+body.has-summary:is([data-tab="budgets"], [data-tab="networth"], [data-tab="tax"]) .summary-dock:not([hidden]) {
   position: fixed; left: var(--space-3); right: var(--space-3); bottom: calc(76px + 12px + env(safe-area-inset-bottom)); z-index: 14;
   display: flex; align-items: center; height: 60px; padding: 0 70px 0 var(--space-4); border-radius: 30px; background: var(--card); box-shadow: var(--shadow-dock);
 }
@@ -5210,5 +5210,6 @@ body.has-summary[data-tab="networth"] .summary-dock:not([hidden]) { padding-righ
 .summary-dock-main { flex: 1; min-width: 0; min-height: 48px; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; border: none; background: none; color: var(--foreground); font: inherit; text-align: left; }
 .summary-dock-label { font-size: 12px; color: var(--muted-foreground); }
 .summary-dock-value { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-body.has-summary #fab-add { right: calc(var(--space-3) + 6px); bottom: calc(76px + 12px + 6px + env(safe-area-inset-bottom)); width: 48px; height: 48px; min-height: 48px; border-radius: 24px; box-shadow: none; }
-body.has-summary .tab-content { padding-bottom: calc(176px + env(safe-area-inset-bottom)); }
+body.has-summary:is([data-tab="budgets"], [data-tab="tax"]) #fab-add { right: calc(var(--space-3) + 6px); bottom: calc(76px + 12px + 6px + env(safe-area-inset-bottom)); width: 48px; height: 48px; min-height: 48px; border-radius: 24px; box-shadow: none; }
+body.has-summary:is([data-tab="budgets"], [data-tab="networth"], [data-tab="tax"]) .tab-content { padding-bottom: calc(176px + env(safe-area-inset-bottom)); }
+.offline-bar { position: sticky; top: 0; z-index: 30; padding: var(--space-2) var(--space-4); background: var(--foreground); color: var(--background); font-size: 14px; text-align: center; }
