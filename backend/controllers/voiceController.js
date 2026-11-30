@@ -7,6 +7,39 @@ const { parseExpenseText } = require('../services/textExpenseParser');
 const MAX_AUDIO_BYTES = 3 * 1024 * 1024;
 
 const voiceController = {
+  // POST /api/voice/:line_user_id/parse-text { text, type? } -- Home quick add:
+  // the typed line read like a chat message (local parser first, then the
+  // model), returned as rows for "How I read this". Writes nothing. Income
+  // words ("refund", "sold", "Ann 500" with type=income) give an income line;
+  // "remind ..." / "เตือน ..." is flagged as a reminder for the Tasks sheet.
+  async parseText(req, res) {
+    try {
+      const { line_user_id } = req.params;
+      const text = String((req.body && req.body.text) || '').trim().slice(0, 200);
+      const forceType = req.body && req.body.type === 'income' ? 'income' : null;
+      if (!text) return res.status(400).json({ error: 'text is required' });
+      if (/^(remind|เตือน|อย่าลืม)/i.test(text)) return res.json({ success: true, kind: 'reminder', text });
+      const { localParse, categorize } = require('../services/textExpenseParser');
+      let parsed;
+      const local = localParse(text) || (forceType ? (() => { const m = text.match(/^(.+?)\s*฿?\s*(\d[\d,]*(?:\.\d{1,2})?)\s*(?:บาท|baht)?$/i); return m ? { amount: Number(m[2].replace(/,/g, '')), description: m[1].trim(), type: 'income' } : null; })() : null);
+      if (local) {
+        const type = forceType || local.type;
+        const cat = await categorize(line_user_id, local.description, type);
+        parsed = { type, amount: local.amount, description: local.description, category_id: cat.id, category_name: cat.name, source: 'local' };
+      } else {
+        const p = await parseExpenseText(line_user_id, text);
+        if (!p.isExpense) return res.json({ success: true, kind: 'none' });
+        parsed = { type: forceType || p.type, amount: p.amount, description: p.description, category_id: p.suggestedCategoryId, category_name: p.suggestedCategoryName, source: p.source };
+      }
+      res.json({ success: true, kind: 'entry', entry: parsed });
+    } catch (error) {
+      if (error && error.name === 'AiOffError') return res.status(503).json({ error: 'Reading text is off right now. Fill the fields by hand.' });
+      console.error('Error in parse text:', error.message);
+      res.status(500).json({ error: error.message });
+    }
+  },
+
+
   // POST /api/voice/:line_user_id/parse
   // Body: { audio_base64, mime_type } -- a recording from the LIFF mic button.
   // Transcribes it (Typhoon, else OpenAI) and parses the transcript with the

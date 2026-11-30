@@ -131,6 +131,7 @@ app.use('/api/tax', taxRoutes);
 app.use('/api/reports', reportRoutes);
 app.use('/api/goals', goalRoutes);
 app.use('/api/slips', slipRoutes);
+app.use('/api/search', require('./routes/searchRoutes'));
 
 // Production serves a pinned release copy (LIFF_DIR, set only in the launchd
 // agent; `npm run release`, scripts/release.js), so work in progress in

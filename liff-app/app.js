@@ -1046,6 +1046,7 @@ function switchTab(tabName) {
   el.tabContent.scrollTop = 0;
   window.scrollTo(0, 0);
   currentTab = tabName;
+  document.body.dataset.tab = tabName; // the Home dock shows on Home only (CSS)
   TAB_LOADERS[tabName]().catch((error) => showError(error.message));
   el.fabAdd.hidden = NO_FAB_TABS.has(tabName);
   el.fabAdd.setAttribute('aria-label', tabName === 'tasks' ? 'Add reminder or note' : tabName === 'tax' ? 'Add income for tax' : 'Add');
@@ -1054,6 +1055,7 @@ function switchTab(tabName) {
 // ---- Dashboard tab ----
 
 function renderSummary(transactions, periodLabel) {
+  el.periodLabel.dataset.range = periodLabel.replace(/^This cycle · /, '');
   el.periodLabel.textContent = periodLabel;
   const moneyKicker = document.getElementById('money-kicker');
   if (moneyKicker) moneyKicker.textContent = periodLabel;
@@ -1231,18 +1233,28 @@ async function renderHomeBudgets(seq, endISO) {
   }
   const rows = report.categories || [];
   const budget = rows.reduce((sum, r) => sum + (r.budget || 0), 0);
-  const daysLeft = Math.max(0, Math.ceil((new Date(endISO) - Date.now()) / 86400000));
+  const daysLeft = Math.max(1, Math.ceil((new Date(endISO) - Date.now()) / 86400000));
+  // Redesign hero (handoff 2.3): "Left to spend · {cycle}", the big amount,
+  // "{spent} spent of {budget} · about {per day} a day", Ember bar. Without a
+  // budget: "Spent this cycle" and a nudge to set one.
+  const spent = report.expense;
+  const range = el.periodLabel.dataset.range || '';
   if (!budget) {
-    sub.textContent = 'No budget set yet';
+    el.periodLabel.textContent = `Spent this cycle${range ? ` · ${range}` : ''}`;
+    el.summaryExpense.textContent = formatBaht(spent);
+    sub.textContent = 'Set a budget to see what’s left';
     bar.hidden = true;
   } else {
-    const spent = report.expense;
-    sub.textContent = `of ${formatBaht(budget)} budget · ${daysLeft} day${daysLeft === 1 ? '' : 's'} left`;
+    const left = budget - spent;
+    el.periodLabel.textContent = `${left < 0 ? 'Over budget' : 'Left to spend'}${range ? ` · ${range}` : ''}`;
+    el.summaryExpense.textContent = formatBaht(Math.abs(left));
+    el.summaryExpense.classList.toggle('amount-over', left < 0);
+    sub.textContent = left > 0 ? `${formatBaht(spent)} spent of ${formatBaht(budget)} · about ${formatBaht(Math.floor(left / daysLeft))} a day` : `${formatBaht(spent)} spent of ${formatBaht(budget)}`;
     bar.hidden = false;
     bar.classList.toggle('is-over', spent > budget);
     bar.firstElementChild.style.width = `${Math.min(100, Math.round((spent / budget) * 100))}%`;
   }
-  const watch = rows.filter((r) => r.budget && r.pct >= 80).sort((a, b) => b.pct - a.pct).slice(0, 3);
+  const watch = rows.filter((r) => r.budget && r.pct >= 90).sort((a, b) => b.pct - a.pct).slice(0, 3);
   document.getElementById('home-watch').hidden = watch.length === 0;
   // v6: real buttons (they looked like Money's category rows but did nothing): the budget sheet.
   document.getElementById('home-watch-list').innerHTML = watch.map((r) => {
@@ -1256,38 +1268,12 @@ async function renderHomeBudgets(seq, endISO) {
   }).join('');
 }
 
-// First week (fewer than 7 days with entries): the Get set up checklist,
-// Scan / Speak / Import tiles, and a note instead of the pulse.
+// First week (fewer than 7 days with entries): the Get set up card (home.js
+// renderSetup: 5 steps, hideable).
 async function renderFirstWeek(seq, txns) {
   const days = new Set(txns.map((t) => bangkokYmd(new Date(t.transaction_date))));
   const firstWeek = days.size < 7;
-  document.getElementById('home-setup').hidden = !firstWeek;
-  document.getElementById('add-bill-button').hidden = firstWeek;
-  document.getElementById('home-import').hidden = !firstWeek;
-  document.getElementById('home-pulse').hidden = firstWeek;
-  document.getElementById('home-pulse-note').hidden = !firstWeek;
-  if (!firstWeek) return;
-  const [report, accounts, groups] = await Promise.all([
-    homeCycleReport,
-    cachedGet(`/accounts/${lineUserId}`).then((r) => r.accounts || []).catch(() => []),
-    cachedGet(`/groups/${lineUserId}`).then((r) => r.groups || []).catch(() => []),
-  ]);
-  if (seq !== homeLoadSeq) return;
-  const steps = [
-    { key: 'entry', title: 'Log your first entry', meta: 'Type, scan a receipt or speak', done: txns.length > 0, go: () => openAddExpenseModal().catch((e) => showError(e.message)) },
-    { key: 'budget', title: 'Set a monthly budget', meta: 'On a category under Money', done: Boolean(report && report.categories.some((r) => r.budget)), go: () => switchTab('budgets') },
-    { key: 'accounts', title: 'Add your accounts', meta: 'Bank, card, e-wallet or cash', done: accounts.length > 0, go: () => switchTab('networth') },
-    { key: 'group', title: 'Add the bot to a LINE group', meta: 'Split bills with friends', done: groups.length > 0, go: () => { document.getElementById('help-modal').hidden = false; } },
-  ];
-  const doneCount = steps.filter((x) => x.done).length;
-  document.getElementById('home-setup-count').textContent = `${doneCount} of ${steps.length}`;
-  document.getElementById('home-setup-bar').style.width = `${(doneCount / steps.length) * 100}%`;
-  const list = document.getElementById('home-setup-list');
-  list.innerHTML = steps.map((x) => `<li><button type="button" class="row setup-row${x.done ? ' is-done' : ''}" data-step="${x.key}"${x.done ? ' disabled' : ''}>
-    <span class="setup-check" aria-hidden="true">${x.done ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>' : ''}</span>
-    <span class="row-main"><span class="row-title">${escapeHtml(x.title)}</span><span class="row-meta">${x.done ? 'Done' : escapeHtml(x.meta)}</span></span>
-  </button></li>`).join('');
-  list.querySelectorAll('[data-step]').forEach((b) => b.addEventListener('click', () => steps.find((x) => x.key === b.dataset.step).go()));
+  if (typeof renderSetup === 'function') await renderSetup(seq, txns, firstWeek);
 }
 
 // Tax row: 1 Oct - 31 Mar (filing season for the year just ending).
@@ -1775,7 +1761,7 @@ function readDeepLink() {
   let params = new URLSearchParams(window.location.search);
   const state = params.get('liff.state');
   if (state) params = new URLSearchParams(state.replace(/^[^?]*\?/, ''));
-  deepLink = { bill: params.get('groupbill'), group: params.get('group'), tab: params.get('tab'), report: params.get('report'), action: params.get('action'), open: params.get('open') };
+  deepLink = { bill: params.get('groupbill'), group: params.get('group'), tab: params.get('tab'), report: params.get('report'), action: params.get('action'), open: params.get('open'), entry: params.get('entry'), amount: params.get('amount'), desc: params.get('desc') };
 }
 
 // Rich menu cells (backend/config/richmenu.js): ?action= and ?open=. Unknown values are ignored.
@@ -1794,6 +1780,20 @@ function openDeepLink() {
   else if (!deepLink.tab && Object.hasOwn(DEEP_LINK_ACTIONS, deepLink.action)) DEEP_LINK_ACTIONS[deepLink.action]();
   if (deepLink.tab === 'more' && deepLink.open === 'groups') document.getElementById('more-groups').click();
 
+  // From the bot's cards: Edit on a Saved card (?entry=<id>) and Other… on
+  // "Which category?" (?action=add&amount=&desc=, the Add sheet filled in).
+  if (deepLink.entry && /^[0-9a-f-]{36}$/i.test(deepLink.entry)) {
+    switchTab('transactions');
+    apiRequest(`/transactions/${lineUserId}/${deepLink.entry}`).then((r) => openEntrySheet(r.transaction || r)).catch(() => showToast({ title: 'That entry is gone', kind: 'warn' }));
+  }
+  if (deepLink.action === 'add' && deepLink.amount && Number(deepLink.amount) > 0) {
+    const fill = () => {
+      el.fieldAmount.value = Number(deepLink.amount);
+      if (deepLink.desc) el.fieldDescription.value = String(deepLink.desc).slice(0, 100);
+    };
+    setTimeout(fill, 0);
+    setTimeout(fill, 600); // after the sheet's own reset and category load
+  }
   if (deepLink.bill && /^[0-9a-f-]{36}$/i.test(deepLink.bill)) openGroupBill(deepLink.bill);
   else if (deepLink.group && /^[CR][0-9a-f]{32}$/.test(deepLink.group)) openGroupDetail(deepLink.group);
 }
@@ -5399,6 +5399,8 @@ async function init() {
 
     el.loading.hidden = true;
     el.app.hidden = false;
+    document.getElementById('home-dock').hidden = false;
+    document.body.dataset.tab = currentTab;
     openDeepLink();
   } catch (error) {
     el.loading.hidden = true;
