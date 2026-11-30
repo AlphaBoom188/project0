@@ -130,10 +130,11 @@ const amounts = async () => ((await db.from('transactions').select('amount').eq(
   assert(await visible('#action-sheet') && (await options())[1] === 'See entries', 'a Money category row opens its budget sheet');
   await page.click('#action-sheet-cancel');
 
-  // --- + on Tasks still opens the reminder sheet ---
+  // --- + on Tasks: its own choices (Reminder first), never the money menu ---
   await page.evaluate(() => switchTab('tasks'));
   await page.click('#fab-add');
-  assert(await visible('#task-modal') && await page.isHidden('#add-menu-modal'), '+ on Tasks still opens the reminder sheet');
+  assert(await visible('#action-sheet') && (await options())[0] === 'Reminder' && await page.isHidden('#add-menu-modal'), '+ on Tasks offers Reminder, To-do, Bill to pay, Note');
+  await page.click('#action-sheet-list .row:first-child');
 
   assert(errors.length === 0, `no page JS errors (got ${JSON.stringify(errors)})`);
   await browser.close();

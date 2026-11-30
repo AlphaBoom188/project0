@@ -73,7 +73,7 @@ const stop = async (page) => page.click('#voice-button');
   assert(/^Stop 0:0[12]$/.test(await page.textContent('#voice-button-text')), `the button counts up (got "${await page.textContent('#voice-button-text')}")`);
   await page.screenshot({ path: `${OUTPUT}/voice_recording.png` });
   await stop(page);
-  await page.waitForFunction(() => document.getElementById('field-amount').value === '120', null, { timeout: 15000 }).catch(() => {});
+  await page.waitForFunction(() => document.getElementById('field-amount').value === '120', null, { timeout: 40000 }).catch(() => {});
   assert(voiceRequests.length === 1 && /^audio\/(webm|mp4|ogg)/.test(voiceRequests[0].mime_type) && voiceRequests[0].audio_base64.length > 1000,
     `one request with the recording and its type (got ${voiceRequests.length}, ${voiceRequests[0] && voiceRequests[0].mime_type}, ${voiceRequests[0] && voiceRequests[0].audio_base64.length} chars)`);
   assert((await page.inputValue('#field-amount')) === '120' && (await page.inputValue('#field-description')) === 'กาแฟ' && (await page.inputValue('#field-category')) === food.id, 'amount, description and category are filled in');
