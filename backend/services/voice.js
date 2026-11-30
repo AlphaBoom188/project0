@@ -99,7 +99,7 @@ const COPY = {
   'digest.left': { th: 'เหลือใช้ {left} ในรอบนี้', en: '{left} left to spend this cycle' },
   'digest.open': { th: 'ดูประวัติ', en: 'Open history' },
   'tip.repeat': { th: '{name} มีอะไรที่จ่ายทุกเดือนไหม บอกครั้งเดียวพอ เช่น “ทุกวันที่ 5 จ่ายค่าบัตร 3,000” แล้ว Muek จะเตือนให้ทุกเดือน', en: '{name}, anything you pay every month? Say it once, like “card bill 3,000 every 5th”, and Muek will remind you each month.' },
-  'tip.receipt': { th: '{name} ส่งรูปใบเสร็จมาได้เลย Muek จะอ่านยอดแล้วบันทึกให้ ถ้าอ่านไม่ออกจะบอก', en: '{name}, you can send a photo of a receipt. Muek reads the total and saves it, and says so if it can’t.' },
+  'tip.receipt': { th: '{name} ส่งรูปใบเสร็จมาได้เลย Muek จะอ่านยอดแล้วบันทึกให้ ถ้าอ่านไม่ออกพิมพ์แทนได้ เช่น “บิ๊กซี 864”', en: '{name}, send a photo of a receipt and Muek saves the total. If it can’t read it, type it, like “Big C 864”.' },
   'tip.group': { th: 'ชวน Muek เข้ากลุ่มเพื่อนหรือกลุ่มงานได้ พิมพ์ “+ข้าว 600” แล้ว Muek จะหารและตามเก็บเงินให้', en: 'Add Muek to a friends or work group. Send “+dinner 600” and Muek splits it and tracks who paid.' },
   'logged.context': { th: 'บันทึกให้แล้ว · {time}', en: 'Logged for you · {time}' },
   'logged.monthly': { th: 'รายเดือน', en: 'monthly' },

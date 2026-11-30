@@ -194,4 +194,36 @@ function goalCard({ lang, goal, monthly, saved, target }) {
   return withQuick(msg, [goal.account_id ? null : { label: say('qr.added_it', lang), data: `act=goaladd&id=${goal.id}&a=${monthly}` }, { label: say('qr.skip_month', lang), data: 'act=goalskip', display: say('qr.skip_month', lang) }].filter(Boolean));
 }
 
-module.exports = { shortRange, savedCard, whichCategoryCard, confirmCard, couldntReadCard, welcomeCard, summaryCard, digestCard, nudgeCard, loggedCard, billDueCard, eventBudgetCard, budgetPushCard, goalCard, dayLabel, hhmm, when, iconUrl };
+// Morning briefing 07:30: three rows at most; Open today · Add reminder.
+function briefingCard({ lang, parts }) {
+  const { timed = [], allDay = [], overdue = [], todos = [], bills = [] } = parts;
+  const today = [...allDay.map((t) => ({ label: lang === 'en' ? 'All day' : 'ทั้งวัน', title: t })), ...[...timed].sort((a, b) => new Date(a.at) - new Date(b.at)).map((t) => ({ label: hhmm(t.at), title: t.title }))];
+  const rows = [];
+  if (today.length) rows.push(row(`${today[0].label} · ${today[0].title}`, today.length > 1 ? (lang === 'en' ? `+${today.length - 1} more` : `อีก ${today.length - 1}`) : ''));
+  if (bills.length) rows.push(row(lang === 'en' ? 'Bills due today' : 'บิลครบกำหนดวันนี้', String(bills.length)));
+  if (overdue.length) rows.push(row(lang === 'en' ? 'Still open' : 'ยังค้างอยู่', String(overdue.length)));
+  if (todos.length) rows.push(row(lang === 'en' ? 'To-dos' : 'สิ่งที่ต้องทำ', String(todos.length)));
+  const title = lang === 'en' ? `${today.length} today` : `วันนี้ ${today.length} รายการ`;
+  const msg = bubble({ icon: 'sun', context: `${lang === 'en' ? 'Good morning' : 'อรุณสวัสดิ์'} · ${dayLabel(new Date(), lang)}`, title, body: rows.slice(0, 3), alt: `${lang === 'en' ? 'Good morning' : 'อรุณสวัสดิ์'}: ${title}` });
+  const open = liffUrl('tab=tasks');
+  return withQuick(msg, [open && { label: say('qr.open_today', lang), uri: open }, open && { label: say('qr.add_reminder', lang), uri: liffUrl('tab=tasks&action=add') }].filter(Boolean));
+}
+
+// Monthly report: what was saved, the three categories that matter (over
+// budget first, then the biggest) with bars (over in red), one button.
+function reportCard({ lang, report }) {
+  const cats = [...(report.categories || [])].sort((a, b) => ((b.pct || 0) > 100) - ((a.pct || 0) > 100) || b.spent - a.spent).slice(0, 3);
+  const body = [];
+  for (const c of cats) {
+    body.push(row(c.name, c.budget ? `${baht(c.spent)} / ${baht(c.budget)}` : baht(c.spent), { color: c.pct > 100 ? C.down : C.text, weight: c.pct > 100 ? 'bold' : 'regular' }));
+    if (c.budget) body.push(bar(c.pct || 0, { over: c.pct > 100 }));
+  }
+  const saved = report.net;
+  const title = saved >= 0 ? (lang === 'en' ? `${baht(saved)} saved` : `เก็บได้ ${baht(saved)}`) : (lang === 'en' ? `${baht(-saved)} more out than in` : `ใช้เกินรายรับ ${baht(-saved)}`);
+  const msg = bubble({ icon: 'chart', context: report.label, title, sub: report.savingsRate !== null && report.savingsRate !== undefined ? (lang === 'en' ? `Savings rate ${report.savingsRate}%` : `อัตราการออม ${report.savingsRate}%`) : null, body, alt: `${report.label}: ${title}` });
+  const open = liffUrl('report=last');
+  if (open) msg.contents.footer = { type: 'box', layout: 'vertical', paddingAll: '12px', paddingTop: '0px', contents: [{ type: 'button', style: 'primary', color: C.text, height: 'sm', action: { type: 'uri', label: lang === 'en' ? 'Open report' : 'เปิดรายงาน', uri: open } }] };
+  return msg;
+}
+
+module.exports = { briefingCard, reportCard, shortRange, savedCard, whichCategoryCard, confirmCard, couldntReadCard, welcomeCard, summaryCard, digestCard, nudgeCard, loggedCard, billDueCard, eventBudgetCard, budgetPushCard, goalCard, dayLabel, hhmm, when, iconUrl };

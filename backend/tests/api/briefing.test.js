@@ -49,7 +49,7 @@ const at = (h, mi, dayOffset = 0) => { const d = new Date(Date.now() + 7 * 36000
 
     // --- Job ---
     let out = await sendMorningBriefings({ lineUserId: U });
-    assert(out.sent === 1 && pushes.length === 1 && pushes[0].to === U && pushes[0].messages[0].text.startsWith('Good morning.'), 'job pushes the briefing');
+    assert(out.sent === 1 && pushes.length === 1 && pushes[0].to === U && pushes[0].messages[0].type === 'flex' && /Good morning|อรุณสวัสดิ์/.test(pushes[0].messages[0].altText) && pushes[0].messages[0].quickReply.items.length <= 3, 'job pushes the briefing card');
     assert(!process.env.LIFF_ID || pushes[0].messages[0].quickReply.items[0].action.uri.endsWith('?tab=tasks'), 'Open Tasks quick reply links to the Tasks tab');
     await db.from('users').update({ notifications_enabled: false }).eq('line_user_id', U);
     out = await sendMorningBriefings({ lineUserId: U });

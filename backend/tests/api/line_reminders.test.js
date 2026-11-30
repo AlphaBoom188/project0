@@ -124,7 +124,7 @@ async function cleanup() {
     await db.from('reminders').update({ remind_at: new Date(Date.now() - 60000).toISOString(), next_fire_at: new Date(Date.now() - 60000).toISOString() }).eq('id', meeting.id);
     await dispatchDueReminders({ ids: [meeting.id] });
     const push = pushes[pushes.length - 1];
-    assert(push.to === A && push.messages[0].text === 'Reminder: ประชุม', 'pushed to the person');
+    assert(push.to === A && push.messages[0].type === 'flex' && push.messages[0].altText === 'Reminder: ประชุม', 'the reminder card is pushed to the person');
     const doneData = push.messages[0].quickReply.items[0].action.data;
     out = await tap(B, doneData);
     assert(out[0] === 'Only the people this reminder is for can do that.', "someone else can't tick it");
@@ -155,13 +155,13 @@ async function cleanup() {
     await db.from('reminders').update({ next_fire_at: new Date(Date.now() - 1000).toISOString() }).eq('id', grp[0].id);
     await dispatchDueReminders({ ids: [grp[0].id] });
     const gp = pushes[pushes.length - 1];
-    assert(gp.to === G && gp.messages[0].type === 'textV2' && gp.messages[0].text === '{m0} Reminder: ส่งงาน' && gp.messages[0].substitution.m0.mentionee.userId === B, 'group push @mentions Bo');
+    assert(gp.to === G && gp.messages[0].type === 'flex' && !gp.messages[0].quickReply && gp.messages[1].type === 'textV2' && gp.messages[1].text === '{m0} Reminder: ส่งงาน' && gp.messages[1].substitution.m0.mentionee.userId === B && !gp.messages[1].quickReply, 'group push: the card (no quick replies), then a tag for Bo');
     const gsrc = (u) => ({ type: 'group', groupId: G, userId: u });
-    out = await tap(C, gp.messages[0].quickReply.items[0].action.data, gsrc(C));
+    out = await tap(C, gp.messages[0].contents.footer.contents[0].action.data, gsrc(C));
     assert(out[0] === 'Only the people this reminder is for can do that.', "Cee (not mentioned) can't tick it");
     out = await tap(B, `rem=cancel&id=${grp[0].id}`, gsrc(B));
     assert(out[0] === 'Only the person who set this reminder can cancel it.', 'only the creator cancels');
-    out = await tap(B, gp.messages[0].quickReply.items[0].action.data, gsrc(B));
+    out = await tap(B, gp.messages[0].contents.footer.contents[0].action.data, gsrc(B));
     assert(out[0] === 'Done: ส่งงาน.', 'Bo ticks it in the group');
     out = await tap(A, `rem=cancel&id=${grp[0].id}`, gsrc(A));
     assert(out[0] === 'Cancelled: ส่งงาน.' && (await db.from('reminders').select('id').eq('group_id', G)).data.length === 0, 'creator cancels -> deleted');

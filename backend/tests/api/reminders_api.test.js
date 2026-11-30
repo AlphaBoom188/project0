@@ -81,7 +81,7 @@ const inMin = (n) => new Date(Date.now() + n * 60000).toISOString();
     let out = await dispatchDueReminders({ lineUserId: U });
     assert(out.sent === 1 && pushes.length === 1 && pushes[0].to === U, `due reminder pushed once (got ${JSON.stringify(out)})`);
     const msg = pushes[0].messages[0];
-    assert(msg.text.startsWith('Reminder: Call the bank\nAsk about the fee') && msg.quickReply.items.map((i) => i.action.label).join('|') === 'Done|Snooze 15 min|Stop reminding', 'push text and Done/Snooze/Stop quick replies');
+    assert(msg.type === 'flex' && msg.altText === 'Reminder: Call the bank' && JSON.stringify(msg).includes('Ask about the fee') && msg.quickReply.items.map((i) => i.action.label).join('|') === 'Done|Snooze 15 min|Stop reminding', 'the reminder card (title, details) with Done/Snooze/Stop quick replies');
     let row = (await db.from('reminders').select('fire_count, next_fire_at, remind_at').eq('id', bank.id).single()).data;
     assert(row.fire_count === 1 && Math.abs(new Date(row.next_fire_at) - new Date(row.remind_at) - 30 * 60000) < 1000, 'important: next push is the +30 min follow-up');
     out = await dispatchDueReminders({ lineUserId: U });
@@ -89,7 +89,7 @@ const inMin = (n) => new Date(Date.now() + n * 60000).toISOString();
     // Two processes racing for the same row: only one push
     await db.from('reminders').update({ next_fire_at: inMin(-1) }).eq('id', bank.id);
     const [a, b] = await Promise.all([dispatchDueReminders({ lineUserId: U }), dispatchDueReminders({ lineUserId: U })]);
-    assert(a.sent + b.sent === 1 && pushes.length === 2 && pushes[1].messages[0].text.includes("isn't marked done yet"), `two runs at once push once (got ${a.sent}+${b.sent}), as a follow-up`);
+    assert(a.sent + b.sent === 1 && pushes.length === 2 && /(next reminder at|จะเตือนอีกครั้งตอน) \d{2}:\d{2}/.test(pushes[1].messages[0].text), `two runs at once push once (got ${a.sent}+${b.sent}), as a follow-up that says when the next one comes`);
 
     // --- Delete ---
     assert((await call('DELETE', `/reminders/${U}/${milk.id}`)).status === 200, 'delete');

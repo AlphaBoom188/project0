@@ -16,15 +16,13 @@ async function sendMorningBriefings({ lineUserId, now = new Date() } = {}) {
     console.error('job: morning briefing failed to list users:', error.message);
     return { sent: 0 };
   }
-  const liffUrl = process.env.LIFF_ID ? `https://liff.line.me/${process.env.LIFF_ID}?tab=tasks` : null;
   let sent = 0;
   for (const { line_user_id: id } of users) {
     try {
-      const { text } = await loadBriefing(id, now);
-      if (!text) continue;
-      const message = { type: 'text', text };
-      if (liffUrl) message.quickReply = { items: [{ type: 'action', action: { type: 'uri', label: 'Open Tasks', uri: liffUrl } }] };
-      await pushMessages(id, [message]);
+      const { text, parts } = await loadBriefing(id, now);
+      if (!text) continue; // only on days with something to say
+      const lang = await require('../services/userLanguage').get(id);
+      await pushMessages(id, [require('../services/chatCards').briefingCard({ lang, parts })]);
       sent += 1;
     } catch (err) {
       console.warn(`[briefing] push failed (${err.message})`);

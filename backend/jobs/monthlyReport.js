@@ -18,16 +18,15 @@ async function sendMonthlyReports({ lineUserId, now = new Date(), force = false 
     return { sent: 0 };
   }
   const today = getBangkokYmd(now);
-  const liffUrl = process.env.LIFF_ID ? `https://liff.line.me/${process.env.LIFF_ID}?report=last` : null;
   let sent = 0;
   for (const u of users) {
     if (!force && getBangkokYmd(cycleRange(u.billing_cycle_start_day, 0, now).start) !== today) continue;
     try {
       const report = await loadReport(u.line_user_id, { offset: -1, now });
       if (report.count < 3) continue;
-      const message = { type: 'text', text: `Your money report\n${reportText(report)}` };
-      if (liffUrl) message.quickReply = { items: [{ type: 'action', action: { type: 'uri', label: 'Open report', uri: liffUrl } }] };
-      await pushMessages(u.line_user_id, [message]);
+      if (!(await require('../services/pushPolicy').allowUnrequested(u.line_user_id, { now }))) continue;
+      const lang = await require('../services/userLanguage').get(u.line_user_id);
+      await pushMessages(u.line_user_id, [require('../services/chatCards').reportCard({ lang, report })]);
       sent += 1;
     } catch (err) {
       console.warn(`[report] push failed (${err.message})`);

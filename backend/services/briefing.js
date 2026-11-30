@@ -71,7 +71,7 @@ async function loadBriefing(lineUserId, now = new Date(), { withCalendar = true 
   } catch (error) {
     console.warn(`[briefing] bills skipped (${error.message})`);
   }
-  return { text: buildBriefing({ now, timed, allDay, overdue, todos, bills }), counts: { timed: timed.length, allDay: allDay.length, overdue: overdue.length, todos: todos.length, bills: bills.length } };
+  return { text: buildBriefing({ now, timed, allDay, overdue, todos, bills }), parts: { timed, allDay, overdue, todos, bills }, counts: { timed: timed.length, allDay: allDay.length, overdue: overdue.length, todos: todos.length, bills: bills.length } };
 }
 
 module.exports = { buildBriefing, loadBriefing };

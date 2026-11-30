@@ -57,6 +57,8 @@ const { startTaxRulesCheckJob } = require('./jobs/taxRulesCheck');
 const { startMorningBriefingJob } = require('./jobs/morningBriefing');
 const { startMonthlyReportJob } = require('./jobs/monthlyReport');
 const { startNightlyBackupJob } = require('./jobs/nightlyBackup');
+const { startAiUsageJob } = require('./jobs/aiUsage');
+const { startOnboardingTipsJob } = require('./jobs/onboardingTips');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -176,6 +178,8 @@ const server = app.listen(PORT, () => {
   startMorningBriefingJob();
   startMonthlyReportJob();
   startNightlyBackupJob();
+  startAiUsageJob();
+  startOnboardingTipsJob();
   if (process.env.OPS_AGENT !== 'off') {
     // Watchdog: every 5 minutes, one run per slot.
     cron.schedule('*/5 * * * *', () => {

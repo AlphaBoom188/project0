@@ -89,9 +89,10 @@ const daysAgo = (n) => new Date(Date.now() - n * 86400000).toISOString().replace
     assert((await call('GET', `/reports/${U}/monthly?offset=1`)).status === 400 && (await call('GET', `/reports/${U}/monthly?offset=x`)).status === 400, 'offset validated');
 
     // --- Job (forced, scoped) and chat ---
-    const out = await sendMonthlyReports({ lineUserId: U, force: true });
+    const eightAm = new Date(`${new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date())}T08:00:00+07:00`); // the job's hour: outside quiet hours
+    const out = await sendMonthlyReports({ lineUserId: U, force: true, now: eightAm });
     const lastCount = (await call('GET', `/reports/${U}/monthly`)).body.report.count;
-    assert(lastCount >= 3 ? out.sent === 1 && pushes[0].messages[0].text.startsWith('Your money report') : out.sent === 0, `job sends when the period had 3+ entries (count ${lastCount}, sent ${out.sent})`);
+    assert(lastCount >= 3 ? out.sent === 1 && pushes[0].messages[0].type === 'flex' && /saved|เก็บได้|more out|ใช้เกิน/.test(pushes[0].messages[0].altText) : out.sent === 0, `job sends when the period had 3+ entries (count ${lastCount}, sent ${out.sent})`);
     assert((await sendMonthlyReports({ lineUserId: U })).sent === 0 || new Date().getUTCDate() === 1, 'not the cycle start day -> nothing');
   } finally {
     await db.from('reminders').delete().eq('line_user_id', U);
