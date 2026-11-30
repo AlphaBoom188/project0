@@ -1,7 +1,10 @@
-const OpenAI = require('openai');
 const { fetchExpenseCategories, matchCategoryByName } = require('./categoryMatch');
 
-const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY, timeout: 15000 });
+const { chat, parseJson } = require('./aiCall');
+const { DATA_NOT_INSTRUCTIONS } = require('./guardrails');
+
+// The model's answer per user and description, so a repeat costs nothing.
+const llmCache = new Map();
 
 // Keyword -> category name hints, checked before spending an LLM call. These match
 // against the user's actual preset category names (migration 004), so they only
@@ -28,23 +31,25 @@ function keywordMatch(categories, description) {
   return null;
 }
 
-async function llmMatch(categories, description) {
+async function llmMatch(categories, description, lineUserId = null) {
   const categoryNames = categories.map((c) => c.name);
   if (categoryNames.length === 0) return null;
-
+  const key = `${lineUserId}|${description.toLowerCase()}`;
+  if (llmCache.has(key)) return matchCategoryByName(categories, llmCache.get(key));
   try {
-    const completion = await openai.chat.completions.create({
-      model: 'gpt-4o-mini',
-      response_format: { type: 'json_object' },
+    const completion = await chat({
+      feature: 'categorize',
+      lineUserId,
+      maxTokens: 30,
       messages: [
-        {
-          role: 'user',
-          content: `An expense was logged with this description: "${description}"
-Return ONLY a JSON object: {"category": "<the single best match from this list: [${categoryNames.join(', ')}], or null if none fit well>"}`,
-        },
+        { role: 'system', content: `Pick the best expense category for a description. Return JSON only: {"category": one name from the list, or null}. ${DATA_NOT_INSTRUCTIONS}` },
+        { role: 'user', content: `Categories: ${categoryNames.join(', ')}\nDescription: ${description}` },
       ],
+      timeout: 15000,
     });
-    const parsed = JSON.parse(completion.choices[0].message.content);
+    const parsed = parseJson(completion) || {};
+    if (llmCache.size > 5000) llmCache.clear();
+    llmCache.set(key, parsed.category || null);
     return matchCategoryByName(categories, parsed.category);
   } catch (error) {
     console.error('Error in autoCategorize LLM fallback:', error.message);
@@ -62,10 +67,10 @@ async function autoCategorize(lineUserId, description) {
   const keywordResult = keywordMatch(categories, description);
   if (keywordResult) return keywordResult;
 
-  const llmResult = await llmMatch(categories, description);
+  const llmResult = await llmMatch(categories, description, lineUserId);
   if (llmResult) return llmResult;
 
   return matchCategoryByName(categories, 'Others');
 }
 
-module.exports = { autoCategorize };
+module.exports = { autoCategorize, keywordMatch };

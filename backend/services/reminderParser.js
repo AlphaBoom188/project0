@@ -1,11 +1,11 @@
 // Free text ("พรุ่งนี้ 9 โมง เตือนประชุม", "remind me to pay rent every month
 // on the 1st") -> a candidate reminder, with gpt-4o-mini. The model only
 // extracts fields; reminderMath turns date + time into an instant (Bangkok).
-const OpenAI = require('openai');
 const { getBangkokYmd } = require('./bangkokDay');
 const m = require('./reminderMath');
 
-const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY, timeout: 20000 });
+const { chat, parseJson } = require('./aiCall');
+const { DATA_NOT_INSTRUCTIONS } = require('./guardrails');
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 // Messages that look like a reminder or to-do. Anything else goes to the
@@ -32,12 +32,8 @@ No time and no date means a to-do without a time.`;
 
 // -> { isReminder, title, remindAt (Date|null), repeat, importance, category }
 async function parseReminderText(text, now = new Date()) {
-  const completion = await openai.chat.completions.create({
-    model: 'gpt-4o-mini',
-    response_format: { type: 'json_object' },
-    messages: [{ role: 'user', content: buildPrompt(text, now) }],
-  });
-  const x = JSON.parse(completion.choices[0].message.content || '{}');
+  const completion = await chat({ feature: 'reminder_parse', maxTokens: 200, messages: [{ role: 'system', content: DATA_NOT_INSTRUCTIONS }, { role: 'user', content: buildPrompt(text, now) }] });
+  const x = parseJson(completion) || {};
   return interpret(x, now);
 }
 

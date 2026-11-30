@@ -35,7 +35,7 @@ let seed;
   await page.click('#more-groups');
   await page.waitForSelector('#groups-page-list .group-row', { timeout: 15000 });
   assert((await shown(page)) === 'tab-groups', 'More > LINE groups opens the Groups page');
-  assert(await page.evaluate(() => document.querySelector('.nav-tab.active')?.dataset.tab) === 'more' && await page.isHidden('#fab-add'), 'nav shows More; no Add button');
+  assert(await page.evaluate(() => document.querySelector('.nav-tab.active')?.dataset.tab) === 'account' && await page.isHidden('#fab-add'), 'nav shows Account; no Add button');
   const hero = await page.evaluate(() => ({ amount: document.getElementById('groups-hero-amount').textContent, sub: document.getElementById('groups-hero-sub').textContent, owe: document.getElementById('groups-owe').textContent, owed: document.getElementById('groups-owed').textContent }));
   assert(hero.amount === '−฿155' && hero.owe === '฿200' && hero.owed === '฿45' && hero.sub.startsWith('You owe overall · 2 open bills'), `hero: net, you owe, owed to you (got ${JSON.stringify(hero)})`);
   const rows = await page.$$eval('#groups-page-list .group-row', (rs) => rs.map((r) => r.querySelector('.category-name').textContent));

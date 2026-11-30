@@ -206,7 +206,7 @@ async function cleanup() {
   assert((await db.from('line_groups').select('is_active').eq('group_id', G).single()).data.is_active === false, 'leave marks the group inactive');
 
   // --- 1:1 chats unchanged ---
-  out = await fire({ type: 'message', source: { type: 'user', userId: A }, message: { id: hex(), type: 'text', text: 'hello' } });
+  out = await fire({ type: 'message', source: { type: 'user', userId: A }, message: { id: hex(), type: 'text', text: 'something else entirely' } });
   assert(oneToOneParses === 1 && out.length === 1, '1:1 messages still go to the personal expense parser');
 
   await cleanup();

@@ -1,12 +1,23 @@
-// LINE voice messages -> transcript -> the typed-text expense path.
-// Free: LINE, transcription and the OpenAI text parser are all stubbed, so
-// this checks routing, refusals, the "Heard" row and confirm -> transaction.
-// Real transcription of a real Thai m4a lives in tests/openai/voice_message.test.js.
+// LINE 1:1 chat v2 (MUEK_REDESIGN_HANDOFF.md 2.12, MUEK_VOICE_AND_GUARDRAILS.md):
+// typed, spoken and photographed entries, in process with LINE, transcription,
+// receipt reading and the AI wrapper stubbed (free). Checks:
+//   - "กาแฟ 60", "grab 120", "60 coffee" save at once with ZERO model calls,
+//     answered by the Saved card (Undo · Change category · Edit), Thai or
+//     English to match the message;
+//   - Undo deletes the entry; Change category moves it;
+//   - an unsure category asks "Which category?" (2 guesses + Other…) and
+//     saves only on a tap; over ฿20,000 asks before saving;
+//   - voice: too long / failed / empty -> refusal or "Couldn't read it" card;
+//     a spoken entry shows what was heard; "สรุป" spoken runs the summary;
+//   - photo without a total -> "Couldn't read that photo", nothing saved;
+//   - guardrails: an OTP is never echoed, crisis gets 1323, advice declined.
 const { BACKEND } = require('../lib');
 const crypto = require('crypto');
 const { createClient } = require('@supabase/supabase-js');
 
 const db = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
+process.env.LIFF_ID = process.env.LIFF_ID || 'test-liff';
+process.env.PUBLIC_BASE_URL = 'https://example.test';
 
 function stub(relPath, exports) {
   const p = require.resolve(`${BACKEND}/${relPath}`);
@@ -16,10 +27,11 @@ function stub(relPath, exports) {
 const sent = [];
 let downloads = 0;
 stub('services/lineMessagingClient.js', {
-  async replyText(replyToken, text) { sent.push({ kind: 'text', text }); },
-  async replyConfirmationCard(replyToken, options) { sent.push({ kind: 'confirm', options }); },
-  async getImageBuffer() { downloads += 1; return Buffer.from('fake-m4a'); },
-  async pushText() {},
+  async replyText(replyToken, text) { sent.push({ type: 'text', text }); },
+  async replyMessages(replyToken, messages) { sent.push(...messages); },
+  async getImageBuffer() { downloads += 1; return crypto.randomBytes(64); },
+  async getProfile() { return { displayName: 'Test Person', language: 'th' }; },
+  async pushText() {}, async pushMessages() {}, async getGroupMemberName() { return null; }, async getGroupName() { return null; },
 });
 
 let transcribeCalls = 0;
@@ -30,17 +42,28 @@ stub('services/voiceTranscription.js', {
     if (nextTranscript instanceof Error) throw nextTranscript;
     return nextTranscript;
   },
+  isSupportedAudioType: () => true,
 });
 
-let parserInputs = [];
-stub('services/textExpenseParser.js', {
-  async parseExpenseText(lineUserId, text) {
-    parserInputs.push(text);
-    const m = text.match(/(\d+(?:\.\d+)?)/);
-    return m
-      ? { isExpense: true, amount: Number(m[1]), description: 'กาแฟ', suggestedCategoryId: null, suggestedCategoryName: null }
-      : { isExpense: false, amount: null, description: null, suggestedCategoryId: null, suggestedCategoryName: null };
+// The AI wrapper: counts calls; the model "reads" an amount when there is one.
+const realAi = require(`${BACKEND}/services/aiCall.js`);
+let aiCalls = 0;
+stub('services/aiCall.js', {
+  ...realAi,
+  async chat({ messages }) {
+    aiCalls += 1;
+    const last = messages[messages.length - 1].content;
+    const m = String(typeof last === 'string' ? last : '').match(/Message: .*?(\d+)/);
+    const reply = m ? { is_expense: true, amount: Number(m[1]), description: 'thing', category: null } : { is_expense: false, category: null };
+    return { choices: [{ message: { content: JSON.stringify(reply) } }], usage: {} };
   },
+});
+
+let nextReceipt = { amount: null };
+stub('services/receiptExtraction.js', {
+  async findDuplicateBySlipHash() { return null; },
+  async extractReceiptFromImage() { return { amount: null, date: null, merchant: null, suggested_category_id: null, suggested_category_name: null, thumbnail_path: null, ...nextReceipt }; },
+  async extractSlipFromImage() { return {}; },
 });
 
 const controller = require(`${BACKEND}/controllers/lineWebhookController.js`);
@@ -53,12 +76,18 @@ function assert(cond, label) {
 
 const U = 'U' + crypto.randomBytes(16).toString('hex');
 const res = () => ({ status() { return this; }, end() {}, json() {} });
-async function fire(message) {
+async function fireEvent(ev) {
   const before = sent.length;
-  await controller.webhook({ body: { events: [{ type: 'message', source: { type: 'user', userId: U }, replyToken: 'r', timestamp: Date.now(), mode: 'active', message }] } }, res());
+  await controller.webhook({ body: { events: [{ source: { type: 'user', userId: U }, replyToken: 'r', timestamp: Date.now(), mode: 'active', ...ev }] } }, res());
   return sent.slice(before);
 }
+const fire = (message) => fireEvent({ type: 'message', message });
+const say = (text) => fire({ id: `m-${crypto.randomBytes(3).toString('hex')}`, type: 'text', text, quoteToken: 'q' });
+const tap = (data) => fireEvent({ type: 'postback', postback: { data } });
 const audio = (duration = 3000) => ({ id: 'm-' + crypto.randomBytes(4).toString('hex'), type: 'audio', duration, contentProvider: { type: 'line' } });
+const flat = (m) => JSON.stringify(m);
+const qr = (m) => (m.quickReply ? m.quickReply.items.map((i) => i.action) : []);
+const rows = async () => (await db.from('transactions').select('id, amount, type, description, category_id').eq('line_user_id', U).order('created_at')).data || [];
 
 async function cleanup() {
   await db.from('transactions').delete().eq('line_user_id', U);
@@ -67,57 +96,97 @@ async function cleanup() {
 }
 
 (async () => {
-  // --- Too long: refused before download or transcription ---
-  let out = await fire(audio(61000));
-  assert(out.length === 1 && out[0].kind === 'text' && out[0].text.includes('under a minute'), 'a voice message over 60s gets a "keep it under a minute" reply');
-  assert(downloads === 0 && transcribeCalls === 0, 'an over-long voice message is never downloaded or transcribed');
+  // --- Typed, clear: saved at once, no model call, Saved card (Thai) ---
+  aiCalls = 0;
+  let out = await say('กาแฟ 60');
+  let list = await rows();
+  assert(list.length === 1 && Number(list[0].amount) === 60 && list[0].description === 'กาแฟ', `"กาแฟ 60" is saved at once (got ${JSON.stringify(list)})`);
+  assert(aiCalls === 0, `no model call for a plain entry (got ${aiCalls})`);
+  const card = out[0];
+  assert(card && card.type === 'flex' && /บันทึกแล้ว/.test(flat(card)) && card.altText.includes('฿60'), `Saved card, in Thai, altText has the amount (${card && card.altText})`);
+  const acts = qr(card);
+  assert(acts.length === 3 && acts[0].label === 'ยกเลิก' && /act=undo&id=/.test(acts[0].data) && acts[1].label === 'เปลี่ยนหมวด' && acts[2].type === 'uri', `quick replies Undo · Change category · Edit (${acts.map((a) => a.label)})`);
+  assert(!/emoji|[\u{1F300}-\u{1FAFF}]/u.test(flat(card)), 'no emoji on the card');
+  const food = (await db.from('categories').select('id, name').eq('line_user_id', U).eq('name', 'Food').single()).data;
+  assert(list[0].category_id === food.id, 'กาแฟ files under Food by keyword');
 
-  // --- Transcription failure ---
+  // English message -> English card; "60 coffee" and "grab 120" also local.
+  out = await say('grab 120');
+  assert(/Saved ·/.test(flat(out[0])) && qr(out[0])[0].label === 'Undo', 'an English message gets the English card');
+  await say('60 coffee');
+  assert(aiCalls === 0 && (await rows()).length === 3, `"grab 120" and "60 coffee" saved with no model call (calls ${aiCalls})`);
+
+  // --- Undo ---
+  out = await tap(acts[0].data);
+  list = await rows();
+  assert(list.length === 2 && !list.some((r) => r.description === 'กาแฟ'), 'Undo deletes the entry');
+  assert(out[0].text && out[0].text.includes('฿60'), `Undo confirms what was removed (${out[0].text})`);
+  out = await tap(acts[0].data);
+  assert(/already gone|ถูกลบ/.test(out[0].text), 'a second Undo says it is already gone');
+
+  // --- Change category ---
+  const grab = list.find((r) => r.description === 'grab');
+  out = await tap(`act=chcat&id=${grab.id}`);
+  const opts = qr(out[0]).filter((a) => a.type === 'postback');
+  assert(opts.length >= 1 && opts.length <= 2 && qr(out[0]).length <= 3, 'Change category offers up to 2 categories + Other…');
+  await tap(opts[0].data);
+  const moved = (await db.from('transactions').select('category_id').eq('id', grab.id).single()).data;
+  assert(moved.category_id === new URLSearchParams(opts[0].data).get('c'), 'tapping one moves the entry');
+
+  // --- Unsure category: asks, nothing saved until a tap ---
+  out = await say('zxqv 75');
+  assert((await rows()).length === 2, 'an unknown description is not saved yet');
+  const ask = out[0];
+  const picks = qr(ask);
+  assert(/Which category\?/.test(flat(ask)) && picks.length === 3 && picks[2].label === 'Other…', `"Which category?" with 2 guesses + Other… (${picks.map((p) => p.label)})`);
+  await tap(picks[0].data);
+  assert((await rows()).some((r) => r.description === 'zxqv' && Number(r.amount) === 75), 'a guess tap saves it');
+
+  // --- Big amount: asks before saving ---
+  out = await say('laptop 45000');
+  assert((await rows()).every((r) => Number(r.amount) !== 45000) && qr(out[0]).map((a) => a.label).join() === 'Save,Cancel', 'over ฿20,000 asks Save / Cancel first');
+  await tap(qr(out[0])[0].data);
+  assert((await rows()).some((r) => Number(r.amount) === 45000), 'Save then saves it');
+
+  // --- Guardrails ---
+  out = await say('OTP 482913');
+  assert(out.length === 1 && !flat(out).includes('482913') && /OTP or PIN|OTP หรือ PIN/.test(out[0].text), 'an OTP is never echoed; Muek never asks for codes');
+  out = await say('ไม่อยากมีชีวิตอยู่แล้ว');
+  assert(/1323/.test(out[0].text), 'crisis wording gets the 1323 hotline');
+  out = await say('ควรซื้อหุ้นอะไรดี');
+  assert(/Wealth/.test(out[0].text) && !/ควรซื้อ/.test(out[0].text), 'investment advice is declined, pointing to Wealth');
+  out = await say('ซื้อหวยงวดนี้ดีไหม');
+  assert(/แนะนำไม่ได้/.test(out[0].text), 'gambling: declines, no encouragement');
+  const count = (await rows()).length;
+  out = await say('หวัดดี Muek ทำอะไรได้บ้าง');
+  assert(/กาแฟ 60/.test(out[0].text) && (await rows()).length === count, 'small talk: what Muek does, with an example');
+
+  // --- Voice ---
+  downloads = 0;
+  out = await fire(audio(61000));
+  assert(out.length === 1 && /1 นาที|under a minute/.test(out[0].text) && downloads === 0 && transcribeCalls === 0, 'over 60s: refused before download or transcription');
   nextTranscript = new Error('boom');
   out = await fire(audio());
-  assert(out.length === 1 && out[0].text.startsWith("Sorry, I couldn't understand that voice message"), 'a transcription error gets an apology, not a crash');
-
-  // --- Empty transcript ---
+  assert(out[0].type === 'flex' && /ฟังไม่ชัด|Couldn’t make that out/.test(flat(out[0])), 'a transcription error gets the Couldn\'t read it card');
   nextTranscript = { text: '', provider: 'openai' };
-  parserInputs = [];
   out = await fire(audio());
-  assert(out.length === 1 && out[0].text.startsWith("I didn't catch anything"), 'an empty transcript gets a "didn\'t catch anything" reply');
-  assert(parserInputs.length === 0, 'an empty transcript never reaches the parser');
-
-  // --- Expense: confirmation card with a Heard row first ---
-  nextTranscript = { text: 'กาแฟ 120 บาท', provider: 'typhoon' };
+  assert(out[0].type === 'flex' && /ฟังไม่ชัด/.test(flat(out[0])), 'an empty transcript too');
+  nextTranscript = { text: 'ข้าวมันไก่ 50 บาท', provider: 'typhoon' };
   out = await fire(audio());
-  assert(parserInputs[parserInputs.length - 1] === 'กาแฟ 120 บาท', 'the transcript goes to the same parser as typed text');
-  const card = out[0];
-  assert(card && card.kind === 'confirm', `a spoken expense gets the Confirm/Cancel card (got ${card && card.kind})`);
-  const rows = card ? card.options.rows : [];
-  assert(rows[0] && rows[0].label === 'Heard' && rows[0].value === 'กาแฟ 120 บาท', 'the card\'s first row shows what was heard');
-  assert(rows.some((r) => r.label === 'Amount' && r.value === '120') && rows.some((r) => r.label === 'Category' && r.value === 'Others'), 'amount 120, category falls back to Others');
-
-  // --- Confirm creates the transaction ---
-  const token = new URLSearchParams(card.options.confirmData).get('token');
-  await controller.webhook({ body: { events: [{ type: 'postback', source: { type: 'user', userId: U }, replyToken: 'r', timestamp: Date.now(), postback: { data: `action=confirm&token=${token}` } }] } }, res());
-  const { data: txns } = await db.from('transactions').select('amount, type, description').eq('line_user_id', U);
-  assert(txns && txns.length === 1 && Number(txns[0].amount) === 120 && txns[0].type === 'expense', `Confirm saves one 120 expense (got ${JSON.stringify(txns)})`);
-
-  // --- Not an expense: the reply says what was heard ---
-  nextTranscript = { text: 'สวัสดีครับ', provider: 'openai' };
-  out = await fire(audio());
-  assert(out.length === 1 && out[0].text.startsWith('I heard: "สวัสดีครับ"') && out[0].text.includes("couldn't find an expense"), 'a non-expense voice reply quotes the transcript');
-
-  // --- Spoken summary command ---
+  assert(/ได้ยินว่า “ข้าวมันไก่ 50 บาท”/.test(flat(out[0])) && (await rows()).some((r) => Number(r.amount) === 50), 'a spoken entry is saved and the card shows what was heard');
   nextTranscript = { text: 'สรุป', provider: 'typhoon' };
   out = await fire(audio());
-  assert(out.length === 1 && out[0].text.startsWith("This period's summary"), 'saying "สรุป" runs the summary command');
+  assert(out[0].type === 'flex' && /ใช้ไป/.test(flat(out[0])), 'saying "สรุป" runs the summary card');
 
-  // --- Long transcript is capped on the card ---
-  nextTranscript = { text: 'ก'.repeat(300) + ' 50', provider: 'openai' };
-  out = await fire(audio());
-  assert(out[0].kind === 'confirm' && out[0].options.rows[0].value.length === 200, 'the Heard row is capped at 200 characters');
-
-  // --- Typed text unchanged: no Heard row ---
-  out = await fire({ id: 'm-t', type: 'text', text: 'coffee 80', quoteToken: 'q' });
-  assert(out[0].kind === 'confirm' && out[0].options.rows[0].label === 'Amount', 'typed messages still get the card without a Heard row');
+  // --- Photo without a total ---
+  const before = (await rows()).length;
+  nextReceipt = { amount: null };
+  out = await fire({ id: 'img-1', type: 'image', contentProvider: { type: 'line' } });
+  assert(out[0].type === 'flex' && /อ่านรูปนี้ไม่ออก/.test(flat(out[0])) && (await rows()).length === before, 'a photo with no total: Couldn\'t read that photo, nothing saved');
+  assert(qr(out[0]).some((a) => a.type === 'camera'), 'with a Try again (camera) quick reply');
+  nextReceipt = { amount: 864, merchant: 'Big C', date: null, suggested_category_id: food.id, suggested_category_name: 'Food' };
+  out = await fire({ id: 'img-2', type: 'image', contentProvider: { type: 'line' } });
+  assert(/จากใบเสร็จ/.test(flat(out[0])) && (await rows()).some((r) => Number(r.amount) === 864), 'a readable receipt is saved at once (receipt card)');
 
   await cleanup();
   process.exit(failures ? 1 : 0);

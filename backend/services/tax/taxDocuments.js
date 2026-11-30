@@ -4,14 +4,14 @@
 // are signed (1 hour) on every read. Document contents are never logged.
 const crypto = require('crypto');
 const sharp = require('sharp');
-const OpenAI = require('openai');
 const supabase = require('../../config/supabase');
 
 const BUCKET = 'tax-documents';
 const KINDS = ['50tawi', 'insurance', 'fund', 'donation', 'other'];
 const COLUMNS = 'id, kind, income_id, claim_key, storage_path, file_name, extracted, created_at';
 const MAX_BASE64 = 9 * 1024 * 1024; // under express.json's 10mb
-const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY, timeout: 45000 });
+const { chat, parseJson } = require('../aiCall');
+const { DATA_NOT_INSTRUCTIONS } = require('../guardrails');
 
 class DocumentError extends Error {}
 
@@ -119,12 +119,13 @@ async function read50Tawi(imageBase64) {
 "social_security" (number or null: เงินสมทบจ่ายเข้ากองทุนประกันสังคม),
 "provident_fund" (number or null: เงินสะสมจ่ายเข้ากองทุนสำรองเลี้ยงชีพ),
 "tax_year_be" (number: the Buddhist-era year the income was paid, or null).`;
-  const completion = await openai.chat.completions.create({
-    model: 'gpt-4o-mini',
-    response_format: { type: 'json_object' },
-    messages: [{ role: 'user', content: [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${jpeg.toString('base64')}` } }] }],
+  const completion = await chat({
+    feature: 'tax_50tawi',
+    maxTokens: 400,
+    timeout: 45000,
+    messages: [{ role: 'system', content: DATA_NOT_INSTRUCTIONS }, { role: 'user', content: [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${jpeg.toString('base64')}` } }] }],
   });
-  return interpret50Tawi(JSON.parse(completion.choices[0].message.content || '{}'));
+  return interpret50Tawi(parseJson(completion) || {});
 }
 
 module.exports = { BUCKET, KINDS, DocumentError, kindForClaim, saveDocument, listDocuments, getDocument, linkDocument, deleteDocument, read50Tawi, interpret50Tawi };

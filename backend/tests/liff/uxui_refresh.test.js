@@ -93,18 +93,21 @@ const toastText = (page) => page.textContent('#toast');
     await page.click('#settings-back');
     assert(await page.isVisible('#tab-more'), 'Settings back goes to More');
 
-    // --- Money switch memory ---
-    await openTab(page, 'budgets');
-    await page.click('#tab-budgets .money-switch [data-money="networth"]');
-    assert(await page.isVisible('#tab-networth'), 'the switch opens Wealth');
+    // --- Financial / Wealth switch memory (header switch) ---
+    await openTab(page, 'transactions');
+    await page.click('#tab-transactions .view-switch');
+    assert(await page.isVisible('#tab-budgets'), 'the History header switch opens Budgets');
     await openTab(page, 'home');
-    await page.click('.nav-tab[data-tab="money"]');
-    assert(await page.isVisible('#tab-networth'), 'Money reopens the last view (Wealth)');
+    await page.click('.nav-tab[data-tab="financial"]');
+    assert(await page.isVisible('#tab-budgets'), 'Financial reopens the last view (Budgets)');
     await page.reload();
     await page.waitForSelector('#app:not([hidden])', { timeout: 20000 });
-    await page.click('.nav-tab[data-tab="money"]');
-    assert(await page.isVisible('#tab-networth') && (await page.evaluate(() => localStorage.getItem('moneyView'))) === 'networth', 'remembered across reloads (localStorage moneyView)');
-    await page.click('#tab-networth .money-switch [data-money="budgets"]');
+    await page.click('.nav-tab[data-tab="financial"]');
+    assert(await page.isVisible('#tab-budgets') && (await page.evaluate(() => localStorage.getItem('moneyView'))) === 'budgets', 'remembered across reloads (localStorage moneyView)');
+    await page.click('.nav-tab[data-tab="wealth"]');
+    await page.click('#tab-networth .view-switch');
+    assert(await page.isVisible('#tab-tax') && (await page.evaluate(() => localStorage.getItem('wealthView'))) === 'tax', 'Wealth switches Invest -> Tax and remembers it');
+    await openTab(page, 'budgets');
 
     // --- Repeat-payment card: Not a repeat -> toast, then the dashed card ---
     await page.waitForSelector('#repeat-list [data-repeat="spotify"]', { timeout: 15000 });

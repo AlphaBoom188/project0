@@ -102,10 +102,10 @@ const descs = (page) => page.$$eval('#txn-full-list .transaction-description', (
 
   // ---- Radius tokens ----
   const radii = await page.evaluate(() => ({ card: getComputedStyle(document.querySelector('#home-watch-list .row-list, .card')).borderRadius, hero: getComputedStyle(document.querySelector('#home-hero')).borderRadius, space: getComputedStyle(document.documentElement).getPropertyValue('--space-page').trim() }));
-  assert(radii.card === '12px' && radii.hero === '20px', `cards use --radius-xl 12px; the v6 hero is 20px (got ${radii.card}, ${radii.hero})`);
+  assert(radii.card === '16px' && radii.hero === '0px', `grouped cards use radius 16; the hero sits on the band, square (got ${radii.card}, ${radii.hero})`);
 
   // ---- Account filter sheet ----
-  await page.click('.nav-tab[data-tab="transactions"]');
+  await page.click('.nav-tab[data-tab="financial"]');
   await page.click('.range-pill[data-range="all"]');
   await page.waitForFunction(() => document.querySelectorAll('#txn-full-list .transaction-row').length === 8, null, { timeout: 8000 }).catch(() => {});
   assert((await page.textContent('#txn-account-button')) === 'All accounts', 'filter button starts as All accounts');
@@ -120,7 +120,7 @@ const descs = (page) => page.$$eval('#txn-full-list .transaction-description', (
   const names = await page.$$eval('.account-filter-name', (els) => els.map((e) => e.textContent).sort());
   assert(JSON.stringify(names) === '["Kbank","Wallet Cash"]', `sheet lists the user's accounts (got ${JSON.stringify(names)})`);
   const sheetRadius = await page.evaluate(() => getComputedStyle(document.querySelector('#account-filter-modal .modal-content')).borderTopLeftRadius);
-  assert(sheetRadius === '16px', `sheets use a 16px top radius (v5 refresh) (got ${sheetRadius})`);
+  assert(sheetRadius === '20px', `sheets use a 20px top radius (redesign) (got ${sheetRadius})`);
   await page.screenshot({ path: `${SHOTS}/b3_account_sheet.png` });
   // dismissing via backdrop changes nothing
   await page.check(`#account-filter-list input[value="${cash.id}"]`);

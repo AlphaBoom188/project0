@@ -28,10 +28,8 @@ const TYPHOON_MODEL = 'typhoon-asr-realtime';
 const OPENAI_MODEL = 'gpt-4o-mini-transcribe';
 
 let typhoon = null;
-let openai = null;
 const typhoonClient = () =>
   (typhoon ||= new OpenAI({ apiKey: process.env.TYPHOON_API_KEY, baseURL: TYPHOON_BASE_URL, timeout: 20000, maxRetries: 0 }));
-const openaiClient = () => (openai ||= new OpenAI({ apiKey: process.env.OPENAI_API_KEY, timeout: 20000, maxRetries: 1 }));
 
 // MIME type -> the file extension the transcription APIs expect.
 const EXTENSIONS = {
@@ -80,7 +78,8 @@ async function typhoonInput(buffer, mimeType) {
   return wav ? { buffer: wav, mimeType: 'audio/wav' } : null;
 }
 
-async function transcribeVoice(buffer, { mimeType = 'audio/mp4' } = {}) {
+async function transcribeVoice(buffer, { mimeType = 'audio/mp4', lineUserId = null, seconds = 0 } = {}) {
+  if (require('./aiCall').aiOff()) throw new (require('./aiCall').AiOffError)('off');
   const input = process.env.TYPHOON_API_KEY ? await typhoonInput(buffer, mimeType) : null;
   if (input) {
     try {
@@ -91,7 +90,10 @@ async function transcribeVoice(buffer, { mimeType = 'audio/mp4' } = {}) {
       console.warn(`[voice] Typhoon failed (${error.status || ''} ${error.message}); falling back to OpenAI`);
     }
   }
-  const text = await transcribeWith(openaiClient(), OPENAI_MODEL, buffer, mimeType, { language: 'th' });
+  const type = baseType(mimeType);
+  const file = await toFile(buffer, `voice.${EXTENSIONS[type] || 'm4a'}`, { type: type || 'audio/mp4' });
+  const result = await require('./aiCall').transcribe({ feature: 'voice', lineUserId, file, model: OPENAI_MODEL, extra: { language: 'th' }, timeout: 20000, seconds });
+  const text = (result.text || '').trim();
   return { text, provider: 'openai' };
 }
 

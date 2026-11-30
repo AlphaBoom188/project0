@@ -1,6 +1,6 @@
 const supabase = require('../config/supabase');
 const { getUserPreferences } = require('./userPreferences');
-const { pushText } = require('./lineMessagingClient');
+const { pushMessages } = require('./lineMessagingClient');
 const { bangkokParts, bangkokMidnight } = require('./bangkokDay');
 
 // Event/occasion budgets (migration 012) alert twice: a heads-up at 80% and
@@ -81,9 +81,14 @@ async function pushEventBudgetAlertsIfEnabled(lineUserId, alerts) {
   try {
     const { notificationsEnabled } = await getUserPreferences(lineUserId);
     if (!notificationsEnabled) return;
-    for (const alert of alerts) {
-      await pushText(lineUserId, `${alert.level === 'over' ? '⚠️ ' : ''}${alert.message}`);
-    }
+    // One card per push (the worst alert), unrequested: quiet hours and the
+    // 2-a-day cap apply (services/pushPolicy.js).
+    const alert = alerts.find((a) => a.level === 'over') || alerts[0];
+    if (!alert) return;
+    if (!(await require('./pushPolicy').allowUnrequested(lineUserId))) return;
+    const lang = await require('./userLanguage').get(lineUserId);
+    const card = require('./chatCards').eventBudgetCard({ lang, name: alert.title, spent: alert.totalSpent, budget: alert.budgetAmount, level: alert.level });
+    await pushMessages(lineUserId, [card]);
   } catch (error) {
     console.error('Error pushing event budget alert:', error.message);
   }

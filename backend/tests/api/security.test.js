@@ -57,14 +57,14 @@ const cleanup = async () => { for (const u of [U, RL, BOT]) for (const t of ['tr
   const stub = (rel, exports) => { const p = require.resolve(`${BACKEND}/${rel}`); require.cache[p] = { id: p, filename: p, loaded: true, exports }; };
   const replies = [];
   let parses = 0;
-  stub('services/lineMessagingClient.js', { async replyText(_, t) { replies.push(t); }, async replyConfirmationCard() { replies.push('[card]'); }, async getImageBuffer() { return Buffer.alloc(0); }, async pushText() {}, async getGroupMemberName() { return null; }, async getGroupName() { return null; } });
+  stub('services/lineMessagingClient.js', { async replyText(_, t) { replies.push(t); }, async replyMessages(_, m) { replies.push(...m.map((x) => x.text || x.altText)); }, async getProfile() { return null; }, async replyConfirmationCard() { replies.push('[card]'); }, async getImageBuffer() { return Buffer.alloc(0); }, async pushText() {}, async getGroupMemberName() { return null; }, async getGroupName() { return null; } });
   stub('services/textExpenseParser.js', { async parseExpenseText() { parses += 1; return { isExpense: false }; } });
   const controller = require(`${BACKEND}/controllers/lineWebhookController.js`);
   const res = { status() { return this; }, end() {}, json() {} };
   for (let i = 0; i < 61; i += 1) {
     await controller.webhook({ body: { events: [{ type: 'message', replyToken: 'r', source: { type: 'user', userId: BOT }, message: { id: `m${i}`, type: 'text', text: `hello ${i}` } }] } }, res);
   }
-  assert(parses === 60 && replies[60].startsWith("You're sending a lot right now"), `the bot parses 60 messages, then asks the user to wait (parsed ${parses})`);
+  assert(parses === 60 && /sending a lot right now/.test(replies[60]), `the bot parses 60 messages, then asks the user to wait (parsed ${parses})`);
 
   // --- 5. Statement text caps ---
   const t0 = Date.now();

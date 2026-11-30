@@ -1,0 +1,190 @@
+// The 1:1 chat cards (board LineAssetsV2 + LineGroup "1:1 messages"), built
+// from services/lineCards.js with copy from services/voice.js. Each builder
+// returns one LINE message object (with quick replies where the board has
+// them). Pure: no database, no network; tests/api/chat_cards.test.js.
+const { C, text, muted, bar, row, bubble, withQuick, budgetLine, liffUrl, iconUrl } = require('./lineCards');
+const { say, baht } = require('./voice');
+
+const bkk = (d = new Date()) => new Date(new Date(d).getTime() + 7 * 3600000);
+const hhmm = (d) => bkk(d).toISOString().slice(11, 16);
+const DAYS = { en: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], th: ['อา.', 'จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.'] };
+const MONTHS = { en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'], th: ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'] };
+function dayLabel(d, lang) {
+  const b = bkk(d);
+  const l = lang === 'en' ? 'en' : 'th';
+  return `${DAYS[l][b.getUTCDay()]} ${b.getUTCDate()} ${MONTHS[l][b.getUTCMonth()]}`;
+}
+const isToday = (d) => bkk(d).toISOString().slice(0, 10) === bkk().toISOString().slice(0, 10);
+// "08:42" today, else "Sat 28 Nov" (dates and times only in the context line).
+const when = (d, lang) => (isToday(d) ? hhmm(d) : dayLabel(d, lang));
+
+const cap = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
+const acct = (a) => (a ? `${a.account_name}${a.last4 ? ` ••${a.last4}` : ''}` : null);
+
+// Budget line data from categoryBudgetStatus + this entry.
+function budgetBody(status, lang) {
+  if (!status) return [];
+  const pct = status.budget > 0 ? (status.spent / status.budget) * 100 : 0;
+  const over = status.spent > status.budget;
+  const near = !over && pct >= 80;
+  const line = near || over ? say('saved.near', lang, { pct: Math.round(pct), budget: baht(status.budget) }) : say('saved.budget', lang, { spent: baht(status.spent), budget: baht(status.budget) });
+  const highlight = over ? say('saved.over', lang, { over: baht(status.spent - status.budget) }) : say('saved.left', lang, { left: baht(status.budget - status.spent) });
+  return { body: budgetLine({ line, pct, near, over, highlight }), near, over };
+}
+
+// 1. Saved (also receipts and voice). t = the created transaction row (with
+// categories / from_account when selected); status = categoryBudgetStatus.
+function savedCard({ t, lang, status = null, heard = null, receipt = false, heroUrl = null }) {
+  const title = cap(t.description) || t.categories?.name || (t.type === 'income' ? 'Income' : 'Expense');
+  const amount = t.type === 'income' ? `+${baht(t.amount)}` : baht(t.amount);
+  const sub = [t.categories?.name, acct(t.from_account || t.to_account)].filter(Boolean).join(' · ');
+  const context = `${say('saved.context', lang, { time: when(t.transaction_date || t.created_at || new Date(), lang) })}${receipt ? ` · ${say('saved.receipt', lang)}` : ''}`;
+  const b = budgetBody(status, lang);
+  const body = [];
+  if (heard) body.push(muted(say('saved.heard', lang, { heard: heard.slice(0, 120) }), { margin: 'md' }));
+  if (b.body) body.push(...b.body);
+  const msg = bubble({ icon: 'check', done: true, context, title, amount, sub, body, heroUrl, alt: say('saved.alt', lang, { title, amount }) });
+  const edit = liffUrl(`entry=${t.id}`);
+  const quick = b.near || b.over
+    ? [{ label: say('qr.undo', lang), data: `act=undo&id=${t.id}` }, { label: say('qr.open_budgets', lang), uri: liffUrl('tab=budgets') }]
+    : [{ label: say('qr.undo', lang), data: `act=undo&id=${t.id}` }, t.type === 'expense' && { label: say('qr.change_category', lang), data: `act=chcat&id=${t.id}` }, edit && { label: say('qr.edit', lang), uri: edit }];
+  return withQuick(msg, quick.filter((q) => q && (q.data || q.uri)));
+}
+
+// 2. Not sure: which category? (2 best guesses + Other…, nothing saved yet).
+function whichCategoryCard({ token, lang, entry, guesses }) {
+  const title = cap(entry.description) || 'Expense';
+  const msg = bubble({
+    icon: 'pie', context: say('notsaved.context', lang, { time: hhmm(new Date()) }), title: say('ask.category', lang),
+    sub: `${title} · ${baht(entry.amount)}`, alt: `${say('ask.category', lang)} ${title} ${baht(entry.amount)}`,
+  });
+  const other = liffUrl(`action=add&amount=${encodeURIComponent(entry.amount)}&desc=${encodeURIComponent(entry.description || '')}`);
+  return withQuick(msg, [
+    ...guesses.slice(0, 2).map((g) => ({ label: g.name, data: `act=pick&token=${token}&c=${g.id}`, display: g.name })),
+    other ? { label: say('qr.other', lang), uri: other } : { label: say('qr.other', lang), data: `act=pick&token=${token}&c=other` },
+  ]);
+}
+
+// Ask before saving (over ฿20,000, a date far from today).
+function confirmCard({ token, lang, entry, reason, categoryName }) {
+  const title = cap(entry.description) || 'Expense';
+  const msg = bubble({
+    icon: 'alert', context: say('notsaved.context', lang, { time: hhmm(new Date()) }), title: say('ask.confirm', lang),
+    sub: say(reason === 'date' ? 'ask.confirm.date' : 'ask.confirm.big', lang),
+    body: [row(title, baht(entry.amount), { weight: 'bold' }), categoryName && row(lang === 'en' ? 'Category' : 'หมวด', categoryName), entry.transactionDate && !isToday(entry.transactionDate) && row(lang === 'en' ? 'Date' : 'วันที่', dayLabel(entry.transactionDate, lang))].filter(Boolean),
+    alt: `${say('ask.confirm', lang)} ${title} ${baht(entry.amount)}`,
+  });
+  return withQuick(msg, [{ label: say('qr.save', lang), data: `action=confirm&token=${token}` }, { label: say('qr.cancel', lang), data: `action=cancel&token=${token}` }]);
+}
+
+// 5. Couldn't read it (photo or voice): why, the way out, nothing saved.
+function couldntReadCard({ lang, kind = 'photo' }) {
+  const title = say(kind === 'voice' ? 'err.voice.title' : 'err.photo.title', lang);
+  const msg = bubble({ icon: 'alert', context: say('notsaved.context', lang, { time: hhmm(new Date()) }), title, sub: say(kind === 'voice' ? 'err.voice' : 'err.photo', lang), alt: `${title}. ${say('qr.try_again', lang)}` });
+  return withQuick(msg, [kind === 'photo' ? { label: say('qr.try_again', lang), camera: true } : null, { label: say('qr.type_instead', lang), data: 'act=typehint', display: say('qr.type_instead', lang) }].filter(Boolean));
+}
+
+// Welcome (follow): octopus hero band, one line, Open Muek, a quick reply example.
+function welcomeCard({ lang, name }) {
+  const base = String(process.env.PUBLIC_BASE_URL || '').replace(/\/+$/, '');
+  const hero = base ? {
+    type: 'box', layout: 'vertical', backgroundColor: '#C0B49C', paddingAll: '20px', alignItems: 'center',
+    contents: [{ type: 'image', url: `${base}/liff/img/muek-icon-640.png`, size: '96px', aspectRatio: '1:1', aspectMode: 'fit' }],
+  } : undefined;
+  const title = name ? say('welcome.title', lang, { name }) : say('welcome.title.noname', lang);
+  const open = liffUrl();
+  const msg = bubble({
+    icon: 'check', context: 'Muek', title, sub: say('welcome.line', lang), hero, alt: title,
+    button: open ? { type: 'button', style: 'primary', color: C.text, height: 'sm', action: { type: 'uri', label: say('welcome.open', lang), uri: open } } : undefined,
+  });
+  // The tile isn't needed on the welcome: the octopus is the face.
+  msg.contents.body.contents[0].contents.shift();
+  return withQuick(msg, [{ label: say('welcome.example', lang), text: say('welcome.example', lang) }]);
+}
+
+// "summary" reply: ฿x spent, Income / Budgets / Left to spend, bills line.
+function summaryCard({ lang, range, spent, income, budget, bills }) {
+  const left = budget ? budget - spent : null;
+  const body = [
+    row(say('summary.income', lang), `+${baht(income)}`, { color: C.income }),
+    row(say('summary.budgets', lang), budget ? baht(budget) : say('summary.none', lang)),
+    left !== null && row(say('summary.left', lang), left < 0 ? `−${baht(-left)}` : baht(left), { color: left < 0 ? C.down : C.text, weight: left < 0 ? 'bold' : 'regular' }),
+    budget ? bar((spent / budget) * 100, { over: spent > budget }) : null,
+    bills ? muted(bills, { margin: 'md' }) : null,
+  ].filter(Boolean);
+  const msg = bubble({ icon: 'chart', context: say('summary.context', lang, { range }), title: say('summary.title', lang, { spent: baht(spent) }), body, alt: say('summary.title', lang, { spent: baht(spent) }) });
+  const open = liffUrl('tab=transactions');
+  return withQuick(msg, open ? [{ label: say('summary.open', lang), uri: open }] : []);
+}
+
+// Day summary 21:00: "You spent ฿540", up to 3 category rows, left this cycle.
+function digestCard({ lang, name, spent, categories, leftThisCycle }) {
+  const body = categories.slice(0, 3).map((c) => row(c.name, baht(c.amount)));
+  if (leftThisCycle !== null && leftThisCycle !== undefined) body.push(muted(say('digest.left', lang, { left: baht(Math.max(0, leftThisCycle)) }), { margin: 'md' }));
+  const msg = bubble({ icon: 'sun', context: say('digest.context', lang, { name: name ? `${name} · ` : '', date: dayLabel(new Date(), lang) }), title: say('digest.title', lang, { spent: baht(spent) }), body, alt: say('digest.title', lang, { spent: baht(spent) }) });
+  const open = liffUrl('tab=transactions');
+  return withQuick(msg, open ? [{ label: say('digest.open', lang), uri: open }] : []);
+}
+
+// Nudge 20:00: one-tap entries (the user's 2 most frequent) + Nothing today.
+function nudgeCard({ lang, frequent }) {
+  const msg = bubble({ icon: 'wallet', context: dayLabel(new Date(), lang), title: say('nudge.title', lang), sub: say('nudge.line', lang), alt: say('nudge.title', lang) });
+  return withQuick(msg, [
+    ...frequent.slice(0, 2).map((f) => ({ label: `${cap(f.description)} ${baht(f.amount)}`.slice(0, 20), text: `${f.description} ${f.amount}` })),
+    { label: say('nudge.nothing', lang), data: 'act=nothing', display: say('nudge.nothing', lang) },
+  ]);
+}
+
+// Logged for you 00:05 (recurring rule): Ember check, Undo · Edit · Stop repeating.
+function loggedCard({ lang, t, rule }) {
+  const title = cap(t.description) || t.categories?.name || 'Expense';
+  const amount = t.type === 'income' ? `+${baht(t.amount)}` : baht(t.amount);
+  const sub = [t.categories?.name, acct(t.from_account || t.to_account), say('logged.monthly', lang)].filter(Boolean).join(' · ');
+  const msg = bubble({ icon: 'repeat', done: true, context: say('logged.context', lang, { time: hhmm(new Date()) }), title, amount, sub, alt: `${title} ${amount}` });
+  const edit = liffUrl(`tab=budgets&rule=${rule.id}`);
+  return withQuick(msg, [
+    { label: say('qr.undo', lang), data: `act=undo&id=${t.id}` },
+    edit && { label: say('qr.edit', lang), uri: edit },
+    { label: say('qr.stop_repeating', lang), data: `act=stoprule&id=${rule.id}` },
+  ].filter(Boolean));
+}
+
+// Bill due / overdue 09:00 (pay windows): Mark paid · Remind tomorrow.
+function billDueCard({ lang, rule, kind, windowLabel, daysOverdue }) {
+  const context = kind === 'overdue' ? (daysOverdue === 1 ? say('billdue.overdue1', lang) : say('billdue.overdue', lang, { days: daysOverdue })) : say('billdue.today', lang, { window: windowLabel });
+  const title = cap(rule.description) || 'Bill';
+  const msg = bubble({ icon: 'calendar', context, title, amount: baht(rule.amount), alt: `${context}: ${title} ${baht(rule.amount)}` });
+  return withQuick(msg, [{ label: say('qr.mark_paid', lang), data: `act=paid&id=${rule.id}` }, { label: say('qr.remind_tomorrow', lang), data: 'act=later', display: say('qr.remind_tomorrow', lang) }]);
+}
+
+// Event budget push (entries outside the chat): name · 80% used, bar.
+function eventBudgetCard({ lang, name, spent, budget, level }) {
+  const pct = budget > 0 ? Math.round((spent / budget) * 100) : 100;
+  const over = level === 'over' || spent >= budget;
+  const title = over ? say('event.used', lang, { name }) : say('event.title', lang, { name, pct });
+  const highlight = over ? say('saved.over', lang, { over: baht(Math.max(0, spent - budget)) }) : say('saved.left', lang, { left: baht(budget - spent) });
+  const msg = bubble({ icon: 'target', context: dayLabel(new Date(), lang), title, body: budgetLine({ line: say('saved.budget', lang, { spent: baht(spent), budget: baht(budget) }), pct, near: !over, over, highlight }), alt: title });
+  const open = liffUrl('tab=budgets');
+  return withQuick(msg, open ? [{ label: say('qr.open_budgets', lang), uri: open }] : []);
+}
+
+// Category budget push (entries outside the chat).
+function budgetPushCard({ lang, category, spent, budget }) {
+  const pct = budget > 0 ? Math.round((spent / budget) * 100) : 100;
+  const over = spent > budget;
+  const title = say('budget.title', lang, { category, pct });
+  const highlight = over ? say('saved.over', lang, { over: baht(spent - budget) }) : say('saved.left', lang, { left: baht(budget - spent) });
+  const msg = bubble({ icon: 'target', context: dayLabel(new Date(), lang), title, body: budgetLine({ line: say('saved.budget', lang, { spent: baht(spent), budget: baht(budget) }), pct, near: !over, over, highlight }), alt: title });
+  const open = liffUrl('tab=budgets');
+  return withQuick(msg, open ? [{ label: say('qr.open_budgets', lang), uri: open }] : []);
+}
+
+// Savings goal reminder: progress bar; Added it (manual goals) · Skip this month.
+function goalCard({ lang, goal, monthly, saved, target }) {
+  const title = say('goal.title', lang, { amount: baht(monthly), name: goal.name });
+  const pct = target > 0 ? (saved / target) * 100 : 0;
+  const msg = bubble({ icon: 'target', context: dayLabel(new Date(), lang), title, body: [muted(`${baht(saved)} / ${baht(target)}`, { margin: 'md', size: 'sm' }), bar(pct)], alt: title });
+  return withQuick(msg, [goal.account_id ? null : { label: say('qr.added_it', lang), data: `act=goaladd&id=${goal.id}&a=${monthly}` }, { label: say('qr.skip_month', lang), data: 'act=goalskip', display: say('qr.skip_month', lang) }].filter(Boolean));
+}
+
+module.exports = { savedCard, whichCategoryCard, confirmCard, couldntReadCard, welcomeCard, summaryCard, digestCard, nudgeCard, loggedCard, billDueCard, eventBudgetCard, budgetPushCard, goalCard, dayLabel, hhmm, when, iconUrl };

@@ -39,7 +39,7 @@ async function openApp(browser, { expireOnce = false } = {}) {
   assert(apiCalls.some((c) => c.method === 'POST' && c.url.endsWith('/api/users')), 'including the first POST /api/users');
 
   // CSV download: signed link first, then a navigation carrying exp + sig.
-  await page.click('.nav-tab[data-tab="transactions"]');
+  await page.click('.nav-tab[data-tab="financial"]');
   await page.waitForTimeout(500);
   const [nav] = await Promise.all([
     page.waitForRequest((r) => r.url().includes(`/transactions/${U}/export?`), { timeout: 15000 }),

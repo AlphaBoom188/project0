@@ -29,7 +29,7 @@ fs.writeFileSync(CSV, 'Date;Category;Amount;Note\n25/10/2026;Food;-120;Coffee\n2
     await page.waitForSelector('#app:not([hidden])', { timeout: 15000 });
 
     // --- CSV import ---
-    await page.click('.nav-tab[data-tab="transactions"]');
+    await page.click('.nav-tab[data-tab="financial"]');
     await page.click('#txn-data-button'); await page.click('#import-csv-button');
     await page.waitForSelector('#csv-modal:not([hidden])');
     await page.setInputFiles('#csv-file', CSV);

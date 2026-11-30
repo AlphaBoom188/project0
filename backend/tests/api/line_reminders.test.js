@@ -96,7 +96,7 @@ async function cleanup() {
     await dm(A, 'อย่าลืมจ่ายค่าเน็ตทุกเดือน');
     assert(cards[0].rows.some((r) => r.label === 'Repeat' && r.value === 'Every month'), 'repeating reminder card');
     out = await tap(A, cards[0].cancelData);
-    assert(out[0] === 'Okay, discarded.' && (await rows(A)).length === 1, 'cancel -> nothing saved');
+    assert(/Okay, not saved|ไม่บันทึกแล้ว|discarded/.test(out[0]) && (await rows(A)).length === 1, 'cancel -> nothing saved');
 
     await dm(A, 'todo ซื้อนม');
     assert(cards[0].title === 'Add this to your to-do list?' && cards[0].rows.find((r) => r.label === 'When').value === 'No time', 'to-do card');

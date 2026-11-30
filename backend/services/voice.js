@@ -1,0 +1,158 @@
+// Muek's voice (MUEK_VOICE_AND_GUARDRAILS.md section 4): every message the bot
+// writes, in Thai and English, from one place, so the tone is one person's
+// and every string is testable (tests/api/voice.test.js).
+//
+// Persona: calm, brief, exact with numbers, warm without performing. Thai is
+// polite everyday Thai with no ครับ/ค่ะ (decision D2), softened with นะ / ได้เลย
+// / ไหม; English is sentence case, contractions, no exclamation marks. No
+// emoji anywhere. Error and tip lines always carry an example to copy.
+//
+//   say('err.text', 'th')                    -> string
+//   say('saved.context', 'en', { time: '08:42' })
+//   langOf('กาแฟ 60') -> 'th'; langOf('coffee 60') -> 'en'
+
+const THAI = /[฀-๿]/;
+const langOf = (text) => (THAI.test(String(text || '')) ? 'th' : 'en');
+const normLang = (lang) => (lang === 'en' ? 'en' : 'th');
+
+const COPY = {
+  // ---- Saving (1:1) ----
+  'saved.context': { th: 'บันทึกแล้ว · {time}', en: 'Saved · {time}' },
+  'saved.alt': { th: 'บันทึกแล้ว {title} {amount}', en: 'Saved {title} {amount}' },
+  'saved.heard': { th: 'ได้ยินว่า “{heard}”', en: 'Heard “{heard}”' },
+  'saved.budget': { th: '{spent} จาก {budget}', en: '{spent} of {budget}' },
+  'saved.near': { th: '{pct}% ของ {budget} รอบนี้', en: '{pct}% of {budget} this cycle' },
+  'saved.left': { th: 'เหลือ {left}', en: '{left} left' },
+  'saved.over': { th: 'เกินงบ {over}', en: '{over} over' },
+  'saved.receipt': { th: 'จากใบเสร็จ', en: 'From a receipt' },
+  'qr.undo': { th: 'ยกเลิก', en: 'Undo' },
+  'qr.change_category': { th: 'เปลี่ยนหมวด', en: 'Change category' },
+  'qr.edit': { th: 'แก้ไข', en: 'Edit' },
+  'qr.open_budgets': { th: 'ดูงบ', en: 'Open budgets' },
+  'qr.other': { th: 'อื่นๆ…', en: 'Other…' },
+  'qr.try_again': { th: 'ลองใหม่', en: 'Try again' },
+  'qr.type_instead': { th: 'พิมพ์แทน', en: 'Type it instead' },
+  'qr.save': { th: 'บันทึก', en: 'Save' },
+  'qr.cancel': { th: 'ไม่บันทึก', en: 'Cancel' },
+  'undo.done': { th: 'ยกเลิกแล้ว: {title} {amount}', en: 'Undone: {title} {amount}' },
+  'undo.gone': { th: 'รายการนี้ถูกลบหรือยกเลิกไปแล้ว', en: 'That entry is already gone.' },
+  'category.changed': { th: 'ย้ายไปหมวด {category} แล้ว', en: 'Moved to {category}' },
+  'ask.category': { th: 'หมวดไหนดี', en: 'Which category?' },
+  'ask.category.sub': { th: '{title} {amount} · ยังไม่ได้บันทึก', en: '{title} {amount} · not saved yet' },
+  'ask.confirm': { th: 'บันทึกรายการนี้ไหม', en: 'Save this one?' },
+  'ask.confirm.big': { th: 'ยอดสูงกว่าปกติ เช็กก่อนบันทึกนะ', en: 'That’s a large amount, so check it before I save.' },
+  'ask.confirm.date': { th: 'วันที่ห่างจากวันนี้เกิน 7 วัน เช็กก่อนบันทึกนะ', en: 'The date is more than 7 days from today, so check it before I save.' },
+  'ask.expired': { th: 'รายการนี้หมดเวลาแล้ว ส่งมาใหม่ได้เลย เช่น “กาแฟ 60”', en: 'That one timed out. Send it again, like “coffee 60”.' },
+  'cancelled': { th: 'ไม่บันทึกแล้ว', en: 'Okay, not saved.' },
+  'dup.receipt': { th: 'ใบเสร็จนี้บันทึกไว้แล้ว', en: 'That receipt is already saved.' },
+  'no.category': { th: 'ยังไม่มีหมวดให้บันทึก เปิด Muek แล้วเพิ่มหมวดก่อนนะ', en: 'There’s no category to file this under yet. Open Muek and add one first.' },
+  'category.gone': { th: 'หมวดนี้ถูกลบไปแล้ว ส่งมาใหม่อีกครั้งนะ เช่น “กาแฟ 60”', en: 'That category no longer exists. Send it again, like “coffee 60”.' },
+
+  // ---- Couldn't read it ----
+  'err.text': { th: 'ยังไม่เข้าใจข้อความนี้ ถ้าเป็นค่าใช้จ่าย พิมพ์ชื่อกับจำนวนเงิน เช่น “กาแฟ 60” หรือพิมพ์ “สรุป” เพื่อดูยอดรอบนี้', en: 'I couldn’t find an expense in that. Type a name and an amount, like “coffee 60”, or “summary” for this cycle.' },
+  'err.photo.title': { th: 'อ่านรูปนี้ไม่ออก', en: 'Couldn’t read that photo' },
+  'err.photo': { th: 'ไม่เห็นยอดเงินในรูป ลองถ่ายใหม่ในที่สว่าง หรือพิมพ์มาแทน เช่น “บิ๊กซี 864”', en: 'I couldn’t find a total in it. Try again in better light, or type it, like “Big C 864”.' },
+  'err.voice.title': { th: 'ฟังไม่ชัด', en: 'Couldn’t make that out' },
+  'err.voice': { th: 'ลองพูดใหม่ เช่น “กาแฟ 60 บาท” หรือพิมพ์มาแทนก็ได้', en: 'Try again, like “coffee 60 baht”, or type it.' },
+  'err.voice.long': { th: 'ข้อความเสียงยาวเกินไป พูดให้สั้นกว่า 1 นาที เช่น “กาแฟ 60 บาท”', en: 'That voice message is too long. Keep it under a minute, like “coffee 60 baht”.' },
+  'notsaved.context': { th: 'ยังไม่ได้บันทึก · {time}', en: 'Not saved · {time}' },
+  'rate.limited': { th: 'ส่งมาเยอะมากในช่วงนี้ รอสักครู่แล้วลองใหม่นะ', en: 'You’re sending a lot right now. Wait a few minutes and try again.' },
+  'ai.off': { th: 'ตอนนี้อ่านรูปและเสียงไม่ได้ชั่วคราว พิมพ์มาแทนได้เลย เช่น “กาแฟ 60”', en: 'I can’t read photos or voice right now. Type it instead, like “coffee 60”.' },
+
+  // ---- Guardrails ----
+  'guard.secret': { th: 'ไม่ต้องส่งรหัสให้ Muek นะ Muek ไม่เคยขอรหัส OTP หรือ PIN', en: 'Don’t send me codes. Muek never asks for an OTP or PIN.' },
+  'guard.crisis': { th: 'ขอบคุณที่บอกนะ ถ้ารู้สึกไม่ไหว โทรสายด่วนสุขภาพจิต 1323 ได้ตลอด 24 ชั่วโมง หรือคุยกับคนที่ไว้ใจ', en: 'Thank you for telling me. If it feels like too much, call the mental health hotline 1323, any time, or talk to someone you trust.' },
+  'guard.stress': { th: 'ฟังดูหนักอยู่นะ ถ้าอยากดู พิมพ์ “สรุป” จะเห็นว่าเงินรอบนี้ไปทางไหนบ้าง', en: 'That sounds hard. If it helps, type “summary” to see where this cycle’s money went.' },
+  'guard.invest': { th: 'แนะนำหุ้นหรือการลงทุนไม่ได้ แต่ดูพอร์ตกับผลตอบแทนของตัวเองได้ในแท็บ Wealth', en: 'I can’t give investment advice, but you can see your own portfolio and returns in the Wealth tab.' },
+  'guard.gamble': { th: 'เรื่องนี้ Muek แนะนำไม่ได้ ถ้าซื้อแล้วอยากจด พิมพ์ได้เลย เช่น “ลอตเตอรี่ 80”', en: 'I can’t advise on that. If you bought one and want to log it, type it, like “lottery 80”.' },
+  'guard.advice': { th: 'เรื่องนี้ Muek แนะนำไม่ได้ ดูตัวเลขของตัวเองได้ในแอป เช่นภาษีประมาณการในแท็บ Wealth', en: 'I can’t advise on that. You can see your own figures in the app, like the tax estimate in Wealth.' },
+  'offtopic': { th: 'อันนี้ Muek ช่วยไม่ได้ Muek ช่วยเรื่องเงินกับการเตือนความจำ เช่น “กาแฟ 60” หรือ “พรุ่งนี้ 9 โมง เตือนประชุม”', en: 'That’s outside what I can do. I help with money and reminders, like “coffee 60” or “remind me tomorrow 9am meeting”.' },
+  'hello': { th: 'Muek ช่วยจดรายจ่ายกับเตือนความจำ ลองพิมพ์ “กาแฟ 60” หรือ “พรุ่งนี้ 9 โมง เตือนประชุม”', en: 'I log spending and set reminders. Try “coffee 60” or “remind me tomorrow 9am meeting”.' },
+
+  // ---- Welcome and summary ----
+  'welcome.title': { th: 'หวัดดี {name} Muek เอง', en: 'Hi {name}, I’m Muek' },
+  'welcome.title.noname': { th: 'หวัดดี Muek เอง', en: 'Hi, I’m Muek' },
+  'welcome.line': { th: 'พิมพ์สิ่งที่จ่าย เช่น “กาแฟ 60”', en: 'Type what you spent, like “coffee 60”' },
+  'welcome.open': { th: 'เปิด Muek', en: 'Open Muek' },
+  'welcome.example': { th: 'กาแฟ 60', en: 'coffee 60' },
+  'summary.title': { th: 'ใช้ไป {spent}', en: '{spent} spent' },
+  'summary.context': { th: 'รอบนี้ · {range}', en: 'This cycle · {range}' },
+  'summary.income': { th: 'รายรับ', en: 'Income' },
+  'summary.budgets': { th: 'งบ', en: 'Budgets' },
+  'summary.left': { th: 'เหลือใช้', en: 'Left to spend' },
+  'summary.bills': { th: 'บิลใน 7 วัน', en: 'Bills in 7 days' },
+  'summary.open': { th: 'เปิดการเงิน', en: 'Open Financial' },
+  'summary.none': { th: 'ไม่มีงบ', en: 'No budget set' },
+
+  // ---- Reminders ----
+  'rem.context': { th: 'เตือน · {time}', en: 'Reminder · {time}' },
+  'rem.followup': { th: 'ยังไม่ได้กดเสร็จ: {title} · จะเตือนอีกครั้งตอน {next}', en: 'Still open: {title} · next reminder at {next}' },
+  'rem.last': { th: 'เตือนครั้งสุดท้าย: {title} · หลังจากนี้จะไม่เตือนแล้ว', en: 'Last reminder: {title} · I won’t remind you again' },
+
+  // ---- Pushes ----
+  'nudge.title': { th: 'บันทึกค่าใช้จ่ายวันนี้ไหม', en: 'Add today’s spending?' },
+  'nudge.line': { th: 'แตะรายการที่บันทึกบ่อย หรือพิมพ์มาก็ได้', en: 'Tap one you usually log, or type it' },
+  'nudge.nothing': { th: 'วันนี้ไม่มี', en: 'Nothing today' },
+  'nudge.nothing.ack': { th: 'รับทราบ วันนี้ไม่มีรายจ่าย', en: 'Got it, nothing today.' },
+  'digest.title': { th: 'วันนี้ใช้ไป {spent}', en: 'You spent {spent}' },
+  'digest.context': { th: '{name}สรุปวันนี้ · {date}', en: '{name}Today · {date}' },
+  'digest.left': { th: 'เหลือใช้ {left} ในรอบนี้', en: '{left} left to spend this cycle' },
+  'digest.open': { th: 'ดูประวัติ', en: 'Open history' },
+  'tip.repeat': { th: '{name} มีอะไรที่จ่ายทุกเดือนไหม บอกครั้งเดียวพอ เช่น “ทุกวันที่ 5 จ่ายค่าบัตร 3,000” แล้ว Muek จะเตือนให้ทุกเดือน', en: '{name}, anything you pay every month? Say it once, like “card bill 3,000 every 5th”, and Muek will remind you each month.' },
+  'tip.receipt': { th: '{name} ส่งรูปใบเสร็จมาได้เลย Muek จะอ่านยอดแล้วบันทึกให้ ถ้าอ่านไม่ออกจะบอก', en: '{name}, you can send a photo of a receipt. Muek reads the total and saves it, and says so if it can’t.' },
+  'tip.group': { th: 'ชวน Muek เข้ากลุ่มเพื่อนหรือกลุ่มงานได้ พิมพ์ “+ข้าว 600” แล้ว Muek จะหารและตามเก็บเงินให้', en: 'Add Muek to a friends or work group. Send “+dinner 600” and Muek splits it and tracks who paid.' },
+  'logged.context': { th: 'บันทึกให้แล้ว · {time}', en: 'Logged for you · {time}' },
+  'logged.monthly': { th: 'รายเดือน', en: 'monthly' },
+  'qr.stop_repeating': { th: 'หยุดบันทึกซ้ำ', en: 'Stop repeating' },
+  'billdue.today': { th: 'ครบกำหนดวันนี้ · ช่วง {window}', en: 'Due today · window {window}' },
+  'billdue.overdue': { th: 'เลยกำหนด {days} วัน', en: 'Overdue {days} days' },
+  'billdue.overdue1': { th: 'เลยกำหนด 1 วัน', en: 'Overdue 1 day' },
+  'qr.mark_paid': { th: 'จ่ายแล้ว', en: 'Mark paid' },
+  'qr.remind_tomorrow': { th: 'เตือนพรุ่งนี้', en: 'Remind tomorrow' },
+  'billdue.paid': { th: 'บันทึกว่าจ่าย {title} แล้ว', en: 'Marked {title} paid' },
+  'billdue.later': { th: 'จะเตือนอีกครั้งพรุ่งนี้', en: 'I’ll remind you tomorrow.' },
+  'event.title': { th: '{name} · ใช้ไป {pct}%', en: '{name} · {pct}% used' },
+  'event.used': { th: '{name} · ใช้ครบงบแล้ว', en: '{name} · budget used up' },
+  'budget.title': { th: 'งบ{category} · ใช้ไป {pct}%', en: '{category} budget · {pct}% used' },
+  'goal.title': { th: 'เก็บ {amount} สำหรับ {name}', en: 'Put aside {amount} for {name}' },
+  'qr.added_it': { th: 'เก็บแล้ว', en: 'Added it' },
+  'qr.skip_month': { th: 'ข้ามเดือนนี้', en: 'Skip this month' },
+  'goal.added': { th: 'เพิ่ม {amount} ใน {name} แล้ว', en: 'Added {amount} to {name}' },
+  'goal.skipped': { th: 'ข้ามเดือนนี้แล้ว', en: 'Skipped this month.' },
+  'qr.open_today': { th: 'เปิดวันนี้', en: 'Open today' },
+  'qr.add_reminder': { th: 'เพิ่มเตือน', en: 'Add reminder' },
+  'qr.open_history': { th: 'ดูประวัติ', en: 'Open history' },
+
+  // ---- Groups ----
+  'group.joined.title': { th: 'Muek มาแล้ว', en: 'Muek is here' },
+  'group.joined.line': { th: 'จ่ายแทนทุกคน? ส่ง “+ข้าว 600”', en: 'Paid for everyone? Send “+dinner 600”' },
+  'group.joined.how': { th: 'ใช้งานยังไง', en: 'How it works' },
+  'group.digest.tag': { th: '{tags} ยังมีบิลค้างในกลุ่มนี้', en: '{tags} you still owe on a bill here' },
+  'group.newbill.tag': { th: '{tags} ส่วนของคุณใน {title} อยู่ในการ์ดด้านบน', en: '{tags} your share of {title} is in the card above' },
+  'group.more': { th: 'และอีก {n} คน', en: 'and {n} more' },
+  'group.no_amount': { th: 'ใส่จำนวนเงินด้วย เช่น “+ข้าว 600”', en: 'Add an amount, like “+dinner 600”' },
+  'group.nobody': { th: 'ยังไม่มีใครในกลุ่มที่ Muek รู้จัก ให้ทุกคนพิมพ์อะไรก็ได้หนึ่งครั้งก่อน แล้วส่ง “+ข้าว 600” ใหม่', en: 'I don’t know anyone here yet. Ask everyone to send any message once, then send “+dinner 600” again.' },
+  'group.undo.none': { th: '{title} {amount} ยกเลิกแล้ว ไม่มีใครต้องจ่ายแล้ว', en: '{title} {amount} cancelled. Nobody owes for it now.' },
+  'group.paid': { th: '{name} จ่าย {amount} สำหรับ {title} แล้ว · จ่ายแล้ว {paid} จาก {total}', en: '{name} paid {amount} for {title} · {paid} of {total} paid' },
+};
+
+function fill(template, vars) {
+  return template.replace(/\{(\w+)\}/g, (_, k) => (vars[k] === undefined || vars[k] === null ? '' : String(vars[k])));
+}
+
+function say(key, lang, vars = {}) {
+  const entry = COPY[key];
+  if (!entry) throw new Error(`voice: unknown copy key ${key}`);
+  return fill(entry[normLang(lang)], vars).replace(/\s{2,}/g, ' ').trim();
+}
+
+// Amount as ฿1,240 (two decimals only when needed), U+2212 for negatives.
+function baht(value) {
+  const v = Number(value) || 0;
+  const cents = Math.round(Math.abs(v) * 100);
+  const digits = cents % 100 === 0 ? 0 : 2;
+  const body = (cents / 100).toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  return `${v < 0 ? '−' : ''}฿${body}`;
+}
+
+module.exports = { say, langOf, normLang, baht, COPY };

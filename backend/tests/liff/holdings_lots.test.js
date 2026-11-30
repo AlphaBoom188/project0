@@ -109,7 +109,7 @@ async function cleanup() {
   await page.click('#close-holding-detail');
 
   // Transactions tab: the Investments filter lists lots, grouped by trade date.
-  await page.click('.nav-tab[data-tab="transactions"]');
+  await page.click('.nav-tab[data-tab="financial"]');
   await page.selectOption('#txn-filter-type', 'investments');
   await page.click('.range-pill[data-range="all"]');
   await page.waitForFunction(() => document.querySelectorAll('#txn-full-list .lot-badge').length === 3, null, { timeout: 10000 }).catch(() => {});

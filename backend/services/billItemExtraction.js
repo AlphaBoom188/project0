@@ -1,6 +1,5 @@
-const OpenAI = require('openai');
-
-const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY, timeout: 20000 });
+const { chat, parseJson } = require('./aiCall');
+const { DATA_NOT_INSTRUCTIONS, validAmount, cleanText } = require('./guardrails');
 
 // Separate from services/receiptExtraction.js on purpose: that path extracts a
 // single total+category for recording one expense. This path extracts
@@ -16,33 +15,30 @@ async function extractReceiptItems(imageBase64) {
 "total" (number, the receipt's total amount, or null if unreadable).
 Do not include any explanation or markdown, only the raw JSON object.`;
 
-  const completion = await openai.chat.completions.create({
-    model: 'gpt-4o-mini',
-    response_format: { type: 'json_object' },
+  const completion = await chat({
+    feature: 'bill_items',
+    maxTokens: 800,
+    timeout: 30000,
     messages: [
-      {
-        role: 'user',
-        content: [
-          { type: 'text', text: prompt },
-          { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${imageBase64}` } },
-        ],
-      },
+      { role: 'system', content: DATA_NOT_INSTRUCTIONS },
+      { role: 'user', content: [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${imageBase64}` } }] },
     ],
   });
 
-  const extracted = JSON.parse(completion.choices[0].message.content);
+  const extracted = parseJson(completion) || {};
   const items = Array.isArray(extracted.items)
     ? extracted.items
-        .filter((item) => item && typeof item.amount === 'number' && item.name)
-        .map((item) => ({ name: String(item.name), amount: item.amount }))
+        .filter((item) => item && validAmount(item.amount) !== null && cleanText(item.name))
+        .slice(0, 100)
+        .map((item) => ({ name: cleanText(item.name), amount: validAmount(item.amount) }))
     : [];
 
   return {
-    merchant: extracted.merchant || null,
+    merchant: cleanText(extracted.merchant, 60),
     items,
     tax: typeof extracted.tax === 'number' ? extracted.tax : 0,
     service_charge: typeof extracted.service_charge === 'number' ? extracted.service_charge : 0,
-    total: typeof extracted.total === 'number' ? extracted.total : null,
+    total: validAmount(extracted.total),
   };
 }
 

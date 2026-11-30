@@ -5409,8 +5409,8 @@ async function init() {
 for (const button of el.navTabs) {
   button.addEventListener('click', () => switchTab(button.dataset.tab));
 }
-for (const button of document.querySelectorAll('.money-switch [data-money]')) {
-  button.addEventListener('click', () => switchTab(button.dataset.money));
+for (const button of document.querySelectorAll('[data-switch-to]')) {
+  button.addEventListener('click', () => switchTab(button.dataset.switchTo));
 }
 
 // More panel. Export/Import go through History's controls until the
@@ -5650,3 +5650,53 @@ el.connectGoogleButton.addEventListener('click', handleConnectGoogle);
 el.disconnectGoogle.addEventListener('click', handleConnectGoogle);
 
 init();
+
+// ---- Hide amounts (the eye in headers; MUEK_REDESIGN_HANDOFF.md 2.5) ----
+// While on, every ฿ amount shown in the app text reads ฿••••, on every tab
+// and in sheets. Text nodes are rewritten (inputs are left alone) and a
+// MutationObserver masks whatever renders later. Turning it off re-renders
+// the open tab from cache. Saved per phone (localStorage hideAmounts);
+// "Hide amounts on open" in Account starts each visit hidden.
+const AMOUNT_RE = /[+−-]?฿\s?\d[\d,]*(\.\d+)?/g;
+let amountsHidden = false;
+let amountObserver = null;
+function maskAmountsIn(root) {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const hits = [];
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    if (n.parentElement && n.parentElement.closest('script, style, textarea')) continue;
+    AMOUNT_RE.lastIndex = 0;
+    if (AMOUNT_RE.test(n.nodeValue)) hits.push(n);
+  }
+  for (const n of hits) n.nodeValue = n.nodeValue.replace(AMOUNT_RE, '฿••••');
+}
+function setAmountsHidden(on, { save = true } = {}) {
+  amountsHidden = on;
+  document.documentElement.toggleAttribute('data-amounts-hidden', on);
+  for (const b of document.querySelectorAll('[data-hide-amounts]')) {
+    b.setAttribute('aria-pressed', String(on));
+    b.setAttribute('aria-label', on ? 'Show amounts' : 'Hide amounts');
+  }
+  if (save) { try { localStorage.setItem('hideAmounts', on ? '1' : '0'); } catch { /* private mode */ } }
+  if (on) {
+    maskAmountsIn(document.body);
+    if (!amountObserver) {
+      amountObserver = new MutationObserver((records) => {
+        if (!amountsHidden) return;
+        for (const r of records) {
+          if (r.type === 'characterData') { if (AMOUNT_RE.test(r.target.nodeValue)) maskAmountsIn(r.target.parentElement || document.body); AMOUNT_RE.lastIndex = 0; }
+          for (const node of r.addedNodes) maskAmountsIn(node.nodeType === 1 ? node : node.parentElement || document.body);
+        }
+      });
+    }
+    amountObserver.observe(document.body, { childList: true, subtree: true, characterData: true });
+  } else {
+    if (amountObserver) amountObserver.disconnect();
+    TAB_LOADERS[currentTab]().catch(() => {});
+    if (currentTab !== 'home') loadHomeTab().catch(() => {});
+  }
+}
+for (const b of document.querySelectorAll('[data-hide-amounts]')) b.addEventListener('click', () => setAmountsHidden(!amountsHidden));
+try {
+  if (localStorage.getItem('hideOnOpen') === '1' || localStorage.getItem('hideAmounts') === '1') setAmountsHidden(true, { save: false });
+} catch { /* private mode */ }

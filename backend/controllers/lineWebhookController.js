@@ -9,16 +9,32 @@ const { handleGroupEvent } = require('./lineGroupHandler');
 const reminders = require('./lineReminderHandler');
 const { handleMenuPostback } = require('./lineMenuHandler');
 const { allow, LIMITS } = require('../services/rateLimit');
-
-const RATE_LIMITED_REPLY = "You're sending a lot right now. Please wait a few minutes and try again.";
-// Bot paths that call OpenAI share the REST endpoints' per-user budgets (services/rateLimit.js).
-const overLimit = (kind, lineUserId) => !allow(kind, lineUserId, LIMITS[kind].max, LIMITS[kind].windowMs);
 const { createTransaction, InvalidCategoryError, DuplicateSlipError } = require('../services/transactionCreate');
+const { undoTransaction } = require('../services/transactionUndo');
+const { categoryBudgetStatus } = require('../services/budgetAlert');
 const { signThumbnailPath } = require('../services/signedUrl');
 const pending = require('../services/pendingConfirmations');
-const { replyText, replyConfirmationCard, getImageBuffer } = require('../services/lineMessagingClient');
+const { replyText, replyMessages, getImageBuffer, getProfile } = require('../services/lineMessagingClient');
+const { say, langOf, normLang, baht } = require('../services/voice');
+const cards = require('../services/chatCards');
+const { classifyText, GUARD_COPY, needsConfirm } = require('../services/guardrails');
+const { AiOffError } = require('../services/aiCall');
+const { isUuid } = require('../services/uuid');
+const userLang = require('../services/userLanguage');
 
-const SUMMARY_COMMANDS = new Set(['summary', 'สรุป']);
+// 1:1 chat (MUEK_REDESIGN_HANDOFF.md 2.12, MUEK_VOICE_AND_GUARDRAILS.md):
+//   - guardrails first (codes, crisis, advice, small talk), one line each;
+//   - a clear entry is SAVED at once and answered with the Saved card (budget
+//     line, Undo · Change category · Edit); no Save/Cancel step;
+//   - unsure category -> "Which category?" (2 best guesses + Other…), nothing
+//     saved until a tap; over ฿20,000 or a date more than 7 days away -> ask;
+//   - an unreadable photo or voice note -> the "Couldn't read it" card;
+//   - every answer uses the reply token (replies don't count against the
+//     quota) and the language of the user's message (users.reply_language).
+// Never log message text, transcripts or receipt contents.
+
+const overLimit = (kind, lineUserId) => !allow(kind, lineUserId, LIMITS[kind].max, LIMITS[kind].windowMs);
+const SUMMARY_COMMANDS = new Set(['summary', 'สรุป', 'สรุปยอด']);
 
 function log(...args) {
   console.log('[line-webhook]', ...args);
@@ -44,10 +60,8 @@ function getBillingCycleRange(billingCycleStartDay, now = new Date()) {
   return { startISO: bangkokMidnight(year, month, day).toISOString(), endISO: bangkokMidnight(year, month + 1, day).toISOString() };
 }
 
-// follow only fires the first time someone adds the bot as a friend -- if this Official
-// Account was already friended before the webhook existed, follow never fires again, and
-// the user would otherwise have no row (and thus no categories) when they message the bot.
-// Idempotent: a no-op update for a user who already exists.
+// follow only fires the first time someone adds the bot; a user friended
+// before the webhook existed has no row yet. Idempotent.
 async function ensureUserExists(lineUserId) {
   const { data: existing } = await supabase.from('users').select('line_user_id').eq('line_user_id', lineUserId).maybeSingle();
   if (existing) return;
@@ -55,70 +69,63 @@ async function ensureUserExists(lineUserId) {
   await upsertUser({ lineUserId, displayName: null, pictureUrl: null });
 }
 
-// Falls back to the user's "Others" preset category when nothing matched during parsing,
-// so the confirm flow never dead-ends just because the AI couldn't pick a category.
-async function resolveCategory(lineUserId, suggestedCategoryId, suggestedCategoryName) {
-  if (suggestedCategoryId) {
-    return { id: suggestedCategoryId, name: suggestedCategoryName };
+async function reply(event, messages) {
+  const list = (Array.isArray(messages) ? messages : [messages]).map((m) => (typeof m === 'string' ? { type: 'text', text: m } : m));
+  await replyMessages(event.replyToken, list);
+}
+
+// The user's two most used expense categories (for "Which category?").
+async function topCategories(lineUserId, exclude = []) {
+  const cats = await fetchExpenseCategories(lineUserId);
+  const since = new Date(Date.now() - 90 * 86400000).toISOString();
+  const { data } = await supabase.from('transactions').select('category_id').eq('line_user_id', lineUserId).eq('type', 'expense').gte('transaction_date', since).limit(500);
+  const counts = new Map();
+  for (const r of data || []) counts.set(r.category_id, (counts.get(r.category_id) || 0) + 1);
+  const ranked = cats.filter((c) => !exclude.includes(c.id) && c.name !== 'Others').sort((a, b) => (counts.get(b.id) || 0) - (counts.get(a.id) || 0));
+  return ranked;
+}
+
+async function fallbackCategory(lineUserId, type) {
+  if (type === 'income') {
+    const { data } = await supabase.from('categories').select('id, name').eq('line_user_id', lineUserId).eq('type', 'income').limit(1);
+    return data && data[0];
   }
-  const categories = await fetchExpenseCategories(lineUserId);
-  const fallback = matchCategoryByName(categories, 'Others');
-  return fallback ? { id: fallback.id, name: fallback.name } : null;
+  return matchCategoryByName(await fetchExpenseCategories(lineUserId), 'Others');
 }
 
 async function handleFollow(event) {
   const lineUserId = event.source?.userId;
   if (!lineUserId) return;
   log('follow: start', lineUserId);
-
-  await upsertUser({ lineUserId, displayName: null, pictureUrl: null });
-  log('follow: user upserted', lineUserId);
-
-  await replyText(
-    event.replyToken,
-    "Thanks for adding me! Send a photo of a receipt, or just text me something like \"coffee 120\", and I'll log it as an expense. I can remind you too: \"พรุ่งนี้ 9 โมง เตือนประชุม\". Text \"summary\" anytime for your current period's totals, or \"reminders\" for what's coming up."
-  );
-  log('follow: reply sent', lineUserId);
+  const profile = await getProfile(lineUserId);
+  await upsertUser({ lineUserId, displayName: profile?.displayName || null, pictureUrl: profile?.pictureUrl || null });
+  const lang = profile?.language && /^th/.test(profile.language) ? 'th' : profile?.language ? 'en' : 'th';
+  userLang.remember(lineUserId, lang);
+  await reply(event, cards.welcomeCard({ lang, name: profile?.displayName ? profile.displayName.split(/\s+/)[0] : null }));
+  log('follow: welcome sent', lineUserId);
 }
 
-async function handleSummaryCommand(event, lineUserId) {
-  const { data: user } = await supabase
-    .from('users')
-    .select('billing_cycle_start_day')
-    .eq('line_user_id', lineUserId)
-    .single();
-
+async function handleSummaryCommand(event, lineUserId, lang = null) {
+  lang = normLang(lang || (await userLang.get(lineUserId)));
+  const { data: user } = await supabase.from('users').select('billing_cycle_start_day').eq('line_user_id', lineUserId).single();
   const { startISO, endISO } = getBillingCycleRange(user?.billing_cycle_start_day);
-
-  const { data: transactions, error } = await supabase
-    .from('transactions')
-    .select('amount, type')
-    .eq('line_user_id', lineUserId)
-    .gte('transaction_date', startISO)
-    .lt('transaction_date', endISO);
-
+  const [{ data: transactions, error }, { data: cats }] = await Promise.all([
+    supabase.from('transactions').select('amount, type').eq('line_user_id', lineUserId).gte('transaction_date', startISO).lt('transaction_date', endISO),
+    supabase.from('categories').select('budget_amount, budget_period').eq('line_user_id', lineUserId).eq('type', 'expense'),
+  ]);
   if (error) throw error;
-
-  const totals = (transactions || []).reduce(
-    (acc, t) => {
-      acc[t.type] += parseFloat(t.amount);
-      return acc;
-    },
-    { income: 0, expense: 0 }
-  );
-
-  const net = totals.income - totals.expense;
+  const totals = (transactions || []).reduce((acc, t) => { acc[t.type] = (acc[t.type] || 0) + parseFloat(t.amount); return acc; }, { income: 0, expense: 0 });
+  const budget = (cats || []).filter((c) => c.budget_period === 'monthly' && c.budget_amount).reduce((s, c) => s + Number(c.budget_amount), 0);
   let bills = null;
   try {
     const subs = require('../services/subscriptions');
     bills = subs.due7Line(await subs.loadOverview(lineUserId));
   } catch (err) {
-    console.warn(`[summary] bills line skipped (${err.message})`); // extra line: never block the summary
+    console.warn(`[summary] bills line skipped (${err.message})`); // never block the summary
   }
-  await replyText(
-    event.replyToken,
-    `This period's summary:\nIncome: ${totals.income.toFixed(2)}\nExpense: ${totals.expense.toFixed(2)}\nNet: ${net.toFixed(2)}${bills ? `\n${bills}` : ''}`
-  );
+  const endShown = new Date(new Date(endISO).getTime() - 86400000);
+  const range = `${cards.dayLabel(startISO, lang)} – ${cards.dayLabel(endShown, lang)}`;
+  await reply(event, cards.summaryCard({ lang, range, spent: totals.expense, income: totals.income, budget: budget || null, bills }));
 }
 
 async function handleTextMessage(event) {
@@ -126,173 +133,144 @@ async function handleTextMessage(event) {
   const text = event.message.text?.trim() || '';
   if (!lineUserId) return;
   log('text: start', lineUserId, `${text.length} chars`); // never the message itself: logs persist on disk
-  return handleExpenseText(event, lineUserId, text);
+  const lang = langOf(text);
+  userLang.remember(lineUserId, lang);
+  return handleEntryText(event, lineUserId, text, { lang });
 }
 
-// Voice messages over this length get a polite refusal instead of a
-// transcription call -- an expense is a few words, and this caps cost.
 const MAX_VOICE_MS = 60 * 1000;
 
-// A LINE voice message (m4a): transcribe it (Typhoon, else OpenAI), then treat
-// the transcript exactly like a typed message -- same summary command, same
-// parser, same Confirm/Cancel card, with a "Heard" row so a misheard amount is
-// obvious before anything is saved.
+// A LINE voice message: transcribe it (Typhoon, else OpenAI), then treat the
+// transcript like a typed message; the Saved card shows what was heard.
 async function handleAudioMessage(event) {
   const lineUserId = event.source?.userId;
   if (!lineUserId) return;
+  const lang = normLang(await userLang.get(lineUserId));
   const durationMs = event.message.duration || 0;
   log('audio: start', lineUserId, `${durationMs}ms`);
-
-  if (overLimit('voice', lineUserId)) {
-    await replyText(event.replyToken, RATE_LIMITED_REPLY);
-    return;
-  }
-  if (durationMs > MAX_VOICE_MS) {
-    await replyText(event.replyToken, 'That voice message is a bit long. Please keep it under a minute, e.g. "กาแฟ 120 บาท".');
-    return;
-  }
+  if (overLimit('voice', lineUserId)) return reply(event, say('rate.limited', lang));
+  if (durationMs > MAX_VOICE_MS) return reply(event, say('err.voice.long', lang));
 
   let transcript;
   try {
     const audio = await getImageBuffer(event.message.id); // generic content download, despite the name
-    const result = await transcribeVoice(audio);
-    transcript = result.text;
-    log('audio: transcribed', lineUserId, result.provider, `${(transcript || '').length} chars`);
+    const result = await transcribeVoice(audio, { lineUserId, seconds: durationMs / 1000 });
+    transcript = (result.text || '').trim();
+    log('audio: transcribed', lineUserId, result.provider, `${transcript.length} chars`);
   } catch (error) {
+    if (error instanceof AiOffError) return reply(event, say('ai.off', lang));
     console.error('[line-webhook] audio: transcription failed:', error.message);
-    await replyText(event.replyToken, "Sorry, I couldn't understand that voice message. Please try again or type it, e.g. \"coffee 120\".");
-    return;
+    return reply(event, cards.couldntReadCard({ lang, kind: 'voice' }));
   }
-
-  if (!transcript) {
-    await replyText(event.replyToken, "I didn't catch anything in that voice message. Try saying something like \"กาแฟ 120 บาท\".");
-    return;
-  }
-  return handleExpenseText(event, lineUserId, transcript, { heard: transcript.slice(0, 200) });
+  if (!transcript) return reply(event, cards.couldntReadCard({ lang, kind: 'voice' }));
+  return handleEntryText(event, lineUserId, transcript, { heard: transcript.slice(0, 200), lang: langOf(transcript) || lang });
 }
 
-// Shared by typed and voice messages. `heard` (voice only) adds the transcript
-// to the replies so the user can see what was understood.
-async function handleExpenseText(event, lineUserId, text, { heard = null } = {}) {
-  if (SUMMARY_COMMANDS.has(text.toLowerCase())) {
-    return handleSummaryCommand(event, lineUserId);
+// Shared by typed and voice messages.
+async function handleEntryText(event, lineUserId, text, { heard = null, lang = 'th' } = {}) {
+  const guard = classifyText(text);
+  if (guard) {
+    log('text: guard', lineUserId, guard); // the kind only, never the text
+    return reply(event, say(GUARD_COPY[guard], lang));
   }
+  if (SUMMARY_COMMANDS.has(text.toLowerCase())) return handleSummaryCommand(event, lineUserId, lang);
 
   await ensureUserExists(lineUserId);
-  if (!heard && overLimit('text', lineUserId)) {
-    await replyText(event.replyToken, RATE_LIMITED_REPLY);
-    return;
-  }
-  // Reminders, to-dos and notes first (controllers/lineReminderHandler.js);
-  // anything that isn't one carries on as an expense.
+  if (!heard && overLimit('text', lineUserId)) return reply(event, say('rate.limited', lang));
+  // Reminders, to-dos and notes first; anything else carries on as an entry.
   if (await reminders.handlePersonalText(event, lineUserId, text, { heard })) return;
-  const parsed = await parseExpenseText(lineUserId, text);
-  log('text: parsed', lineUserId, parsed.isExpense ? 'expense' : 'not an expense');
 
+  let parsed;
+  try {
+    parsed = await parseExpenseText(lineUserId, text);
+  } catch (error) {
+    if (error instanceof AiOffError) return reply(event, say('err.text', lang));
+    throw error;
+  }
+  log('text: parsed', lineUserId, parsed.isExpense ? `${parsed.type} (${parsed.source})` : 'not an entry');
   if (!parsed.isExpense) {
-    await replyText(
-      event.replyToken,
-      (heard ? `I heard: "${heard}"\n` : '') +
-        "Sorry, I couldn't find an expense in that message. Try something like \"coffee 120\", send a receipt photo, or text \"summary\" for your current totals."
-    );
-    log('text: reply sent (not an expense)', lineUserId);
-    return;
+    const persona = await require('../services/personaReply').maybeReply({ lineUserId, text, lang }).catch(() => null);
+    return reply(event, persona || say('err.text', lang));
   }
+  const entry = { lineUserId, type: parsed.type, amount: parsed.amount, description: parsed.description, transactionDate: toTransactionDateISO(null), slipHash: null, heard };
+  return saveOrAsk(event, entry, { categoryId: parsed.suggestedCategoryId, categoryName: parsed.suggestedCategoryName, confident: parsed.confident, lang });
+}
 
-  const category = await resolveCategory(lineUserId, parsed.suggestedCategoryId, parsed.suggestedCategoryName);
-  log('text: category resolved', lineUserId, JSON.stringify(category));
-  if (!category) {
-    await replyText(event.replyToken, "I couldn't find a category to file this under. Please set up categories in the app first.");
-    log('text: reply sent (no category)', lineUserId);
-    return;
+// Saves at once when sure; otherwise asks (category, big amount, far date).
+async function saveOrAsk(event, entry, { categoryId, categoryName, confident, lang, receiptHero = null }) {
+  const ask = needsConfirm({ amount: entry.amount, transactionDate: entry.transactionDate });
+  if (!categoryId && entry.type === 'expense' && !ask) {
+    const guesses = await topCategories(entry.lineUserId);
+    if (guesses.length >= 1) {
+      const token = pending.create({ ...entry, kind: 'pick', lang });
+      return reply(event, cards.whichCategoryCard({ token, lang, entry, guesses }));
+    }
   }
+  if (!categoryId) {
+    const fb = await fallbackCategory(entry.lineUserId, entry.type);
+    if (!fb) return reply(event, say('no.category', lang));
+    categoryId = fb.id;
+    categoryName = fb.name;
+  }
+  if (ask) {
+    const token = pending.create({ ...entry, categoryId, kind: 'confirm', lang, receiptHero });
+    return reply(event, cards.confirmCard({ token, lang, entry, reason: ask, categoryName }));
+  }
+  return saveEntry(event, { ...entry, categoryId }, { lang, receiptHero, confident });
+}
 
-  const transactionDate = toTransactionDateISO(null);
-  const token = pending.create({
-    lineUserId,
-    categoryId: category.id,
-    amount: parsed.amount,
-    description: parsed.description,
-    transactionDate,
-    slipHash: null,
-  });
-  log('text: pending created', lineUserId, token);
-
-  await replyConfirmationCard(event.replyToken, {
-    title: 'Log this expense?',
-    rows: [
-      ...(heard ? [{ label: 'Heard', value: heard }] : []),
-      { label: 'Amount', value: String(parsed.amount) },
-      { label: 'For', value: parsed.description || '(no description)' },
-      { label: 'Category', value: category.name },
-    ],
-    confirmData: `action=confirm&token=${token}`,
-    cancelData: `action=cancel&token=${token}`,
-  });
-  log('text: confirmation card sent', lineUserId, token);
+async function saveEntry(event, entry, { lang, receiptHero = null }) {
+  let t;
+  try {
+    t = await createTransaction({
+      lineUserId: entry.lineUserId,
+      categoryId: entry.categoryId,
+      amount: entry.amount,
+      type: entry.type || 'expense',
+      description: entry.description,
+      slipHash: entry.slipHash,
+      thumbnailUrl: entry.thumbnailPath,
+      transactionDate: entry.transactionDate,
+      channel: 'line_chat',
+    });
+  } catch (error) {
+    if (error instanceof DuplicateSlipError) return reply(event, say('dup.receipt', lang));
+    if (error instanceof InvalidCategoryError) return reply(event, say('category.gone', lang));
+    throw error;
+  }
+  const status = t.type === 'expense' ? await categoryBudgetStatus(entry.lineUserId, t.category_id).catch(() => null) : null;
+  log('entry: saved', entry.lineUserId, t.id);
+  return reply(event, cards.savedCard({ t, lang, status, heard: entry.heard, receipt: Boolean(entry.slipHash), heroUrl: receiptHero }));
 }
 
 async function handleImageMessage(event) {
   const lineUserId = event.source?.userId;
   if (!lineUserId) return;
+  const lang = normLang(await userLang.get(lineUserId));
   log('image: start', lineUserId, event.message.id);
-
   await ensureUserExists(lineUserId);
-  if (overLimit('ocr', lineUserId)) {
-    await replyText(event.replyToken, RATE_LIMITED_REPLY);
-    return;
-  }
+  if (overLimit('ocr', lineUserId)) return reply(event, say('rate.limited', lang));
   const imageBuffer = await getImageBuffer(event.message.id);
   log('image: downloaded', lineUserId, `${imageBuffer.length} bytes`);
   const slipHash = crypto.createHash('sha256').update(imageBuffer).digest('hex');
 
-  const existing = await findDuplicateBySlipHash(lineUserId, slipHash);
-  log('image: duplicate check done', lineUserId, existing ? 'DUPLICATE' : 'new');
-  if (existing) {
-    await replyText(event.replyToken, 'This receipt has already been recorded.');
-    log('image: reply sent (duplicate)', lineUserId);
-    return;
+  // Dedupe before any model call (the slip QR key when the LIFF scanned it, else the image hash).
+  if (await findDuplicateBySlipHash(lineUserId, slipHash)) return reply(event, say('dup.receipt', lang));
+
+  let extracted;
+  try {
+    extracted = await extractReceiptFromImage(lineUserId, imageBuffer.toString('base64'));
+  } catch (error) {
+    if (error instanceof AiOffError) return reply(event, say('ai.off', lang));
+    console.error('[line-webhook] image: extraction failed:', error.message);
+    return reply(event, cards.couldntReadCard({ lang, kind: 'photo' }));
   }
+  log('image: extracted', lineUserId, extracted.amount != null ? 'amount found' : 'no amount');
+  if (extracted.amount == null) return reply(event, cards.couldntReadCard({ lang, kind: 'photo' }));
 
-  const imageBase64 = imageBuffer.toString('base64');
-  const extracted = await extractReceiptFromImage(lineUserId, imageBase64);
-  log('image: extracted', lineUserId, extracted && extracted.amount != null ? 'amount found' : 'no amount');
-
-  const category = await resolveCategory(lineUserId, extracted.suggested_category_id, extracted.suggested_category_name);
-  log('image: category resolved', lineUserId, JSON.stringify(category));
-  if (!category) {
-    await replyText(event.replyToken, "I couldn't find a category to file this under. Please set up categories in the app first.");
-    log('image: reply sent (no category)', lineUserId);
-    return;
-  }
-
-  const transactionDate = toTransactionDateISO(extracted.date);
-  const token = pending.create({
-    lineUserId,
-    categoryId: category.id,
-    amount: extracted.amount,
-    description: extracted.merchant,
-    transactionDate,
-    slipHash,
-    thumbnailPath: extracted.thumbnail_path,
-  });
-  log('image: pending created', lineUserId, token);
-
-  const heroImageUrl = await signThumbnailPath(extracted.thumbnail_path);
-
-  await replyConfirmationCard(event.replyToken, {
-    title: 'Log this receipt?',
-    heroImageUrl,
-    rows: [
-      { label: 'Amount', value: extracted.amount != null ? String(extracted.amount) : '(unreadable)' },
-      { label: 'Merchant', value: extracted.merchant || '(unreadable)' },
-      { label: 'Date', value: extracted.date || '(unreadable)' },
-      { label: 'Category', value: category.name },
-    ],
-    confirmData: `action=confirm&token=${token}`,
-    cancelData: `action=cancel&token=${token}`,
-  });
-  log('image: confirmation card sent', lineUserId, token);
+  const heroUrl = await signThumbnailPath(extracted.thumbnail_path).catch(() => null);
+  const entry = { lineUserId, type: 'expense', amount: extracted.amount, description: extracted.merchant, transactionDate: toTransactionDateISO(extracted.date), slipHash, thumbnailPath: extracted.thumbnail_path };
+  return saveOrAsk(event, entry, { categoryId: extracted.suggested_category_id, categoryName: extracted.suggested_category_name, confident: Boolean(extracted.suggested_category_id), lang, receiptHero: heroUrl });
 }
 
 async function handlePostback(event) {
@@ -302,58 +280,106 @@ async function handlePostback(event) {
     return;
   }
   if (params.get('rem')) return reminders.handlePostback(event, params);
+  const lineUserId = event.source?.userId;
+  const lang = normLang(await userLang.get(lineUserId));
+  const act = params.get('act');
+  if (act) return handleCardAction(event, lineUserId, act, params, lang);
+
+  // Confirm / Cancel (asked-before-saving entries and reminders).
   const action = params.get('action');
   const token = params.get('token');
   log('postback: start', action, token);
   if (!token) return;
-
   const data = pending.get(token);
-
   if (action === 'cancel') {
     pending.remove(token);
-    await replyText(event.replyToken, 'Okay, discarded.');
-    return;
+    return reply(event, say('cancelled', data?.lang || lang));
   }
-
   if (action !== 'confirm') return;
-
-  if (!data) {
-    await replyText(event.replyToken, 'This confirmation has expired. Please send it again.');
-    return;
-  }
+  if (!data || data.lineUserId !== lineUserId) return reply(event, say('ask.expired', lang));
   if (data.kind === 'reminder') return reminders.confirmPending(event, token, data);
+  pending.remove(token);
+  return saveEntry(event, data, { lang: data.lang || lang, receiptHero: data.receiptHero });
+}
 
-  try {
-    await createTransaction({
-      lineUserId: data.lineUserId,
-      categoryId: data.categoryId,
-      amount: data.amount,
-      type: 'expense',
-      description: data.description,
-      slipHash: data.slipHash,
-      thumbnailUrl: data.thumbnailPath,
-      transactionDate: data.transactionDate,
-      channel: 'line_chat',
-    });
-    pending.remove(token);
-    await replyText(event.replyToken, `Saved: ${data.amount} — ${data.description || 'expense'}.`);
-  } catch (error) {
-    pending.remove(token);
-    if (error instanceof DuplicateSlipError) {
-      await replyText(event.replyToken, 'This receipt has already been recorded.');
-      return;
+// Quick replies on the cards (act=...). Every id is checked against the tapper.
+async function handleCardAction(event, lineUserId, act, params, lang) {
+  const id = params.get('id');
+  switch (act) {
+    case 'undo': {
+      if (!isUuid(id)) return;
+      const row = await undoTransaction(lineUserId, id);
+      return reply(event, row ? say('undo.done', lang, { title: row.description || '', amount: baht(row.amount) }) : say('undo.gone', lang));
     }
-    if (error instanceof InvalidCategoryError) {
-      await replyText(event.replyToken, "That category no longer exists. Please try again.");
-      return;
+    case 'chcat': {
+      if (!isUuid(id)) return;
+      const { data: t } = await supabase.from('transactions').select('id, category_id, amount, description').eq('id', id).eq('line_user_id', lineUserId).maybeSingle();
+      if (!t) return reply(event, say('undo.gone', lang));
+      const options = (await topCategories(lineUserId, [t.category_id])).slice(0, 2);
+      const edit = require('../services/lineCards').liffUrl(`entry=${t.id}`);
+      const { withQuick } = require('../services/lineCards');
+      return reply(event, withQuick({ type: 'text', text: say('ask.category', lang) }, [
+        ...options.map((c) => ({ label: c.name, data: `act=setcat&id=${t.id}&c=${c.id}`, display: c.name })),
+        edit && { label: say('qr.other', lang), uri: edit },
+      ].filter(Boolean)));
     }
-    throw error;
+    case 'setcat': {
+      const c = params.get('c');
+      if (!isUuid(id) || !isUuid(c)) return;
+      const { data: cat } = await supabase.from('categories').select('id, name').eq('id', c).eq('line_user_id', lineUserId).maybeSingle();
+      if (!cat) return reply(event, say('category.gone', lang));
+      const { data: updated } = await supabase.from('transactions').update({ category_id: cat.id }).eq('id', id).eq('line_user_id', lineUserId).select('id');
+      return reply(event, updated && updated.length ? say('category.changed', lang, { category: cat.name }) : say('undo.gone', lang));
+    }
+    case 'pick': {
+      const token = params.get('token');
+      const data = pending.get(token);
+      if (!data || data.lineUserId !== lineUserId) return reply(event, say('ask.expired', lang));
+      const c = params.get('c');
+      let categoryId = null;
+      if (isUuid(c)) {
+        const { data: cat } = await supabase.from('categories').select('id').eq('id', c).eq('line_user_id', lineUserId).maybeSingle();
+        categoryId = cat && cat.id;
+      }
+      if (!categoryId) categoryId = (await fallbackCategory(lineUserId, 'expense'))?.id;
+      if (!categoryId) return reply(event, say('no.category', lang));
+      pending.remove(token);
+      return saveEntry(event, { ...data, categoryId }, { lang: data.lang || lang });
+    }
+    case 'typehint':
+      return reply(event, say('err.text', lang));
+    case 'nothing':
+      require('../services/pushPolicy').nudgeAnswered(lineUserId).catch(() => {});
+      return reply(event, say('nudge.nothing.ack', lang));
+    case 'later':
+      return reply(event, say('billdue.later', lang));
+    case 'paid': {
+      if (!isUuid(id)) return;
+      const { markRulePaid } = require('../services/payWindow');
+      const rule = await markRulePaid(lineUserId, id).catch(() => null);
+      return reply(event, rule ? say('billdue.paid', lang, { title: rule.description || '' }) : say('undo.gone', lang));
+    }
+    case 'stoprule': {
+      if (!isUuid(id)) return;
+      const { data } = await supabase.from('recurring_transactions').update({ is_active: false }).eq('id', id).eq('line_user_id', lineUserId).select('id, description');
+      return reply(event, data && data.length ? say('undo.done', lang, { title: data[0].description || '', amount: '' }) : say('undo.gone', lang));
+    }
+    case 'goaladd': {
+      const amount = Number(params.get('a'));
+      if (!isUuid(id) || !(amount > 0)) return;
+      const goals = require('../services/savingsGoals');
+      const goal = await goals.addToGoal(lineUserId, id, amount).catch(() => null);
+      return reply(event, goal ? say('goal.added', lang, { amount: baht(amount), name: goal.name }) : say('undo.gone', lang));
+    }
+    case 'goalskip':
+      return reply(event, say('goal.skipped', lang));
+    default:
+      return undefined;
   }
 }
 
 async function handleEvent(event) {
-  // Group and room chats are the split tracker's; never the 1:1 flows below,
-  // which would try to parse (and answer) every message in the chat.
+  // Group and room chats are the split tracker's; never the 1:1 flows below.
   const sourceType = event.source && event.source.type;
   // Reminder buttons (Done / Snooze / Stop / Cancel) work in any chat.
   if (event.type === 'postback' && /(^|&)rem=/.test(event.postback.data || '')) {
@@ -379,7 +405,6 @@ const lineWebhookController = {
   async webhook(req, res) {
     const events = req.body.events || [];
     log('received', events.length, 'event(s):', events.map((e) => e.type).join(', ') || '(none)');
-
     // Errors in one event must not block the others or crash the request.
     await Promise.all(
       events.map((event) =>
@@ -390,7 +415,6 @@ const lineWebhookController = {
           })
       )
     );
-
     res.status(200).end();
     log('responded 200');
   },

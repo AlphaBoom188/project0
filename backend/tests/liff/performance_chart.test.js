@@ -57,7 +57,7 @@ const chartState = (page) => page.evaluate(() => {
   assert(homeText.includes('Investments') && homeText.includes('฿87,500.00') && homeText.includes('+฿100.00'), `Home investments card: total + today's gain (got "${homeText.trim()}")`);
   await page.click('#home-investments-card');
   await page.waitForSelector('#tab-networth:not([hidden])');
-  assert(await page.isVisible('#tab-networth:not([hidden])') && await page.isVisible('.nav-tab[data-tab="money"].active'), 'tapping it switches to Wealth (Money lit)');
+  assert(await page.isVisible('#tab-networth:not([hidden])') && await page.isVisible('.nav-tab[data-tab="wealth"].active'), 'tapping it switches to Invest (Wealth lit)');
 
   // --- Card + chart ---
   await page.waitForSelector('#perf-card:not([hidden])', { timeout: 20000 });

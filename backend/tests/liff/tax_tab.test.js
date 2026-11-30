@@ -27,7 +27,7 @@ const text = (page, sel) => page.textContent(sel).then((t) => t.replace(/\s+/g, 
 
     // --- Nav: five items fit at 360px; Tax lives under More ---
     const nav = await page.$$eval('.nav-tab', (ts) => ts.map((t) => ({ tab: t.dataset.tab, label: t.textContent.trim(), over: t.scrollWidth > t.clientWidth + 1 })));
-    assert(nav.length === 5 && nav[4].tab === 'more' && nav[3].label === 'Money' && nav.every((n) => !n.over), `five items, More last, no overflow at 360px (got ${JSON.stringify(nav.map((n) => n.label))})`);
+    assert(nav.length === 5 && nav[4].tab === 'account' && nav[3].label === 'Wealth' && nav.every((n) => !n.over), `five items, Account last, no overflow at 360px (got ${JSON.stringify(nav.map((n) => n.label))})`);
 
     await openTab(page, 'tax');
     // v5: unclaimed deductions sit behind "Browse all"

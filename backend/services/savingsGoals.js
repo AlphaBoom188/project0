@@ -58,4 +58,16 @@ function validateGoal(body, { partial = false } = {}) {
   return { value: v };
 }
 
-module.exports = { goalStatus, validateGoal, monthsLeft };
+// "Added it" on the goal reminder card (manual goals only), like POST /goals/:u/:id/add.
+async function addToGoal(lineUserId, goalId, amount) {
+  const supabase = require('../config/supabase');
+  const { data: goal } = await supabase.from('savings_goals').select('id, name, saved_amount, target_amount, account_id, achieved_at').eq('id', goalId).eq('line_user_id', lineUserId).maybeSingle();
+  if (!goal || goal.account_id) return null;
+  const saved = Math.max(0, Math.round((Number(goal.saved_amount) + Number(amount)) * 100) / 100);
+  const achieved = saved >= Number(goal.target_amount);
+  const { error } = await supabase.from('savings_goals').update({ saved_amount: saved, achieved_at: achieved ? goal.achieved_at || new Date().toISOString() : null }).eq('id', goal.id).eq('line_user_id', lineUserId);
+  if (error) throw error;
+  return goal;
+}
+
+module.exports = { goalStatus, validateGoal, monthsLeft, addToGoal };

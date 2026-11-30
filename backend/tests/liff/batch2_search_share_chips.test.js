@@ -63,18 +63,19 @@ const descs = (page) => page.$$eval('#txn-full-list .transaction-description', (
   const fabBox = await page.locator('#fab-add').boundingBox();
   const navBox = await page.locator('.bottom-nav').boundingBox();
   assert(fabBox.y + fabBox.height <= navBox.y, `FAB sits above the bottom nav (fab bottom ${fabBox.y + fabBox.height}, nav top ${navBox.y})`);
-  // v5: Add shows on Home/History/Tasks/Tax, never on Money, More or Settings.
-  for (const tab of ['transactions', 'tasks', 'tax']) {
+  // Redesign: Add shows on Home, History, Budgets (the Financial + menu), Tasks
+  // and Tax; never on Invest, Account or Settings.
+  for (const tab of ['transactions', 'budgets', 'tasks', 'tax']) {
     await openTab(page, tab);
     assert(await page.isVisible('#fab-add'), `FAB visible on ${tab}`);
   }
-  for (const tab of ['budgets', 'networth', 'more']) {
+  for (const tab of ['networth', 'more']) {
     await openTab(page, tab);
     assert(!(await page.isVisible('#fab-add')), `FAB hidden on ${tab}`);
   }
   await openTab(page, 'settings');
   assert(await page.isHidden('#fab-add'), 'FAB hidden on Settings');
-  await page.click('.nav-tab[data-tab="transactions"]');
+  await page.click('.nav-tab[data-tab="financial"]');
   await page.click('#fab-add');
   if (await page.isVisible('#add-menu-modal')) await page.click('[data-add="expense"]'); // v6: + opens the add menu on Home/History
   assert(await page.isVisible('#add-expense-modal'), 'FAB opens the Add Expense sheet');

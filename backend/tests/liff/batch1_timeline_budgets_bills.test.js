@@ -66,7 +66,7 @@ async function cleanup() {
   await page.screenshot({ path: `${SHOTS}/1_home.png`, fullPage: true });
 
   // Transactions tab: default = this cycle
-  await page.click('.nav-tab[data-tab="transactions"]');
+  await page.click('.nav-tab[data-tab="financial"]');
   await page.waitForFunction(() => document.querySelector('#txn-period-label').textContent.length > 0);
   await page.waitForSelector('#txn-full-list .transaction-row');
   const label = await page.textContent('#txn-period-label');
@@ -152,7 +152,7 @@ async function cleanup() {
   await openTab(page, 'budgets');
   await page.waitForTimeout(300);
   await page.screenshot({ path: `${SHOTS}/5_budgets_dark.png`, fullPage: true });
-  await page.click('.nav-tab[data-tab="transactions"]');
+  await page.click('.nav-tab[data-tab="financial"]');
   await page.waitForTimeout(500);
   await page.screenshot({ path: `${SHOTS}/6_transactions_dark.png`, fullPage: true });
 

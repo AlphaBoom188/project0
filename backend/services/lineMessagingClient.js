@@ -118,4 +118,14 @@ async function getGroupName(groupId) {
   }
 }
 
-module.exports = { replyText, pushText, replyMessages, pushMessages, replyConfirmationCard, getImageBuffer, getGroupMemberName, getGroupName };
+// A friend's LINE profile (display name, picture); null on any failure.
+async function getProfile(userId) {
+  try {
+    return await withTimeout(client.getProfile(userId), 10000, 'getProfile');
+  } catch (error) {
+    console.warn(`[line] profile unavailable (${error.message})`);
+    return null;
+  }
+}
+
+module.exports = { getProfile, replyText, pushText, replyMessages, pushMessages, replyConfirmationCard, getImageBuffer, getGroupMemberName, getGroupName };

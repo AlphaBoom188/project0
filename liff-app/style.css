@@ -5058,3 +5058,62 @@ input[type="radio"] { accent-color: var(--primary); }
 @media (prefers-reduced-motion: reduce) {
   .listen-mic[aria-pressed="true"]::after { animation: none; opacity: 0.6; transform: scale(1.15); }
 }
+
+/* ==== Redesign (MUEK_REDESIGN_HANDOFF.md 2.2): "Fusion" structure ====
+   Header band (sticky, --head, 72px, overline + Inter Tight title), icon
+   buttons grouped in a 48px capsule, grouped inset cards (radius 16, no
+   borders), hero numbers on the band, nav on the ground. These come last so
+   they win over the v5/v6 rules above. */
+.page-head {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  align-items: center;
+  min-height: 72px;
+  margin: 0 0 var(--space-4);
+  padding: var(--space-2) var(--space-2) var(--space-2) 20px;
+  background: var(--head);
+}
+.page-head:has(+ .hero) { margin-bottom: 0; }
+.page-kicker { font-size: 13px; font-weight: 500; letter-spacing: 0.02em; line-height: 16px; }
+.page-title { font-family: var(--font-title); font-size: 24px; line-height: 30px; font-weight: 600; }
+.page-head-back { padding-left: var(--space-2); }
+.head-capsule {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  height: 48px;
+  border-radius: 24px;
+  background: var(--btn);
+}
+.head-capsule .icon-button { width: 48px; height: 48px; background: none; }
+.page-head > .icon-button,
+.page-head > .avatar-button { background: var(--btn); width: 48px; height: 48px; border-radius: 24px; }
+.page-head-back > .icon-button { background: none; }
+
+/* Hero numbers on the band, not in a card. */
+.page-head + .hero,
+.page-head + * + .hero {
+  margin: 0 0 var(--space-4);
+  padding: var(--space-2) 20px var(--space-6);
+  border-radius: 0;
+  background: var(--head);
+  box-shadow: none;
+  border: none;
+}
+.hero .hero-amount { font-family: var(--font-title); font-weight: 700; letter-spacing: -1px; }
+
+/* Grouped lists: inset cards, radius 16, no borders, inset hairlines. */
+.card { border: none; border-radius: var(--radius-xl); box-shadow: none; }
+.cat-tile { border-radius: 10px; }
+
+/* Nav on the ground, pill for the active tab. */
+.bottom-nav { background: var(--background); border-top: 1px solid var(--border); min-height: 76px; }
+.nav-tab .nav-pill { height: 30px; border-radius: 15px; }
+.nav-tab.active .nav-pill { background: var(--muted); color: var(--foreground); }
+
+/* Sheets: radius 20 with a grab handle. */
+.modal-content { border-top-left-radius: var(--radius-sheet); border-top-right-radius: var(--radius-sheet); }
+
+/* Hide amounts (eye) is done in app.js (maskAmounts): the text is replaced. */
+[data-hide-amounts][aria-pressed="true"] { color: var(--brand-text); }

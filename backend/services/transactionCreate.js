@@ -144,15 +144,18 @@ async function createTransaction({
     balances,
   ]);
 
-  // Routing: 'liff' shows these in-app; every other channel pushes via LINE.
-  // Fire-and-forget: never let a push failure affect the response.
-  if (budgetAlert && channel !== 'liff') {
+  // Routing: 'liff' shows these in-app and 'line_chat' on the bot's Saved card
+  // (the budget line changes; no separate push after a chat entry); every
+  // other channel pushes via LINE. Fire-and-forget: never let a push failure
+  // affect the response.
+  const inline = channel === 'liff' || channel === 'line_chat';
+  if (budgetAlert && !inline) {
     pushBudgetAlertIfEnabled(lineUserId, budgetAlert).catch((err) =>
       console.error('pushBudgetAlertIfEnabled failed:', err.message)
     );
   }
   // Event/occasion buckets for this category + month: same routing rule.
-  if (eventBudgetAlerts.length > 0 && channel !== 'liff') {
+  if (eventBudgetAlerts.length > 0 && !inline) {
     pushEventBudgetAlertsIfEnabled(lineUserId, eventBudgetAlerts).catch((err) =>
       console.error('pushEventBudgetAlertsIfEnabled failed:', err.message)
     );

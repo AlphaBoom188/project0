@@ -8,7 +8,7 @@ const pushed = [];
 const clientPath = require.resolve(`${BACKEND}/services/lineMessagingClient.js`);
 require.cache[clientPath] = {
   id: clientPath, filename: clientPath, loaded: true,
-  exports: { async replyText() {}, async replyConfirmationCard() {}, async getImageBuffer() {}, async pushText(to, text) { pushed.push({ to, text }); } },
+  exports: { async replyText() {}, async replyConfirmationCard() {}, async getImageBuffer() {}, async pushText(to, text) { pushed.push({ to, text }); }, async pushMessages(to, messages) { pushed.push({ to, text: messages[0].altText, messages }); } },
 };
 const { createTransaction } = require(`${BACKEND}/services/transactionCreate.js`);
 
@@ -75,8 +75,13 @@ async function cleanup() {
   await bucket(catA.id, 'Bot Bucket', 100, monthStart(0));
   pushed.length = 0;
   alerts = await spend(catA.id, 120, { channel: 'line_chat' });
-  assert(alerts.length === 1, 'bot channel still returns the alert');
-  assert(pushed.length === 1 && pushed[0].to === U && pushed[0].text === '⚠️ Event budget "Bot Bucket" is used up: 120.00 of 100.00 spent.', `bot channel pushes it to LINE (got ${JSON.stringify(pushed)})`);
+  assert(alerts.length === 1 && pushed.length === 0, 'a chat entry returns the alert for its Saved card and pushes nothing');
+  await db.from('transactions').delete().eq('line_user_id', U);
+  require(`${BACKEND}/services/pushPolicy.js`)._reset();
+  alerts = await spend(catA.id, 120, { channel: 'recurring' });
+  assert(alerts.length === 1, 'other channels still return the alert');
+  const quiet = require(`${BACKEND}/services/pushPolicy.js`).inQuietHours();
+  assert(quiet ? pushed.length === 0 : (pushed.length === 1 && pushed[0].to === U && /Bot Bucket/.test(pushed[0].text) && pushed[0].messages[0].type === 'flex'), `other channels push one event budget card (outside quiet hours) (got ${JSON.stringify(pushed.map((p) => p.text))})`);
 
   await db.from('transactions').delete().eq('line_user_id', U);
   await db.from('users').update({ notifications_enabled: false }).eq('line_user_id', U);

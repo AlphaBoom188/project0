@@ -25,7 +25,7 @@ const post = async (data, source = { type: 'user', userId: U }) => {
   const types = scan[0] && scan[0].quickReply ? scan[0].quickReply.items.map((i) => i.action.type) : [];
   assert(scan.length === 1 && types.join() === 'camera,cameraRoll', `menu=scan replies with camera and cameraRoll quick replies (got ${JSON.stringify(types)})`);
   const summary = await post('menu=summary');
-  assert(summary.length === 1 && summary[0].text.startsWith("This period's summary:"), 'menu=summary reuses the chat summary reply');
+  assert(summary.length === 1 && summary[0].type === 'flex' && /spent|ใช้ไป/.test(summary[0].altText), 'menu=summary reuses the chat summary card');
   const today = await post('menu=today');
   assert(today.length === 1 && /Nothing on today|Good morning/.test(today[0].text), `menu=today reuses the "today" reply (got ${JSON.stringify(today[0] && today[0].text)})`);
   assert((await post('menu=bogus')).length === 0, 'an unknown menu= value is ignored');

@@ -24,12 +24,12 @@
 //   3. one gpt-4o-mini call per batch of the remaining unique merchant names;
 //   then Others / the first income category.
 const crypto = require('crypto');
-const OpenAI = require('openai');
 const supabase = require('../config/supabase');
 const { getBangkokYmd } = require('./bangkokDay');
 const { sideLabel, fetchTransferPool, matchTransfer } = require('./statementTransfers');
 
-const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY, timeout: 45000, maxRetries: 1 });
+const { chat, parseJson } = require('./aiCall');
+const { DATA_NOT_INSTRUCTIONS } = require('./guardrails');
 const CATEGORY_BATCH = 20;
 const IN_CHUNK = 150;
 
@@ -104,14 +104,10 @@ Thai merchant hints (use the closest category the list actually has):
 - Convenience stores and supermarkets (7-Eleven / CS 7-Eleven, Lawson, FamilyMart, CP Axtra = Lotus's / Makro, Tops, Big C, Gourmet Market), malls, Watsons, cosmetics: shopping.
 - Electricity (MEA, PEA), water (MWA, PWA), cooking gas (แก๊สหุงต้ม, ก๊าซ): utilities. Telecom is only mobile/internet operators' bills (AIS, True Move H, dtac, 3BB, NT, True Online).
 - "To <person name>" / "From <person name>" with no other hint: null.
-Return ONLY a JSON object mapping each number (as a string) to a category name or null.`;
+Return ONLY a JSON object mapping each number (as a string) to a category name or null. ${DATA_NOT_INSTRUCTIONS}`;
     try {
-      const completion = await openai.chat.completions.create({
-        model: 'gpt-4o-mini',
-        response_format: { type: 'json_object' },
-        messages: [{ role: 'user', content: prompt }],
-      });
-      const map = JSON.parse(completion.choices[0].message.content);
+      const completion = await chat({ feature: 'statement_categories', maxTokens: 400, timeout: 45000, messages: [{ role: 'user', content: prompt }] });
+      const map = parseJson(completion) || {};
       batch.forEach((k, i) => {
         const name = map[String(i + 1)];
         const cat = typeof name === 'string' && categories.find((c) => c.name.toLowerCase() === name.toLowerCase());

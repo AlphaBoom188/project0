@@ -1,10 +1,43 @@
-const OpenAI = require('openai');
 const supabase = require('../config/supabase');
+const { chat, parseJson } = require('./aiCall');
+const { DATA_NOT_INSTRUCTIONS, validAmount, validDate, cleanText } = require('./guardrails');
 const { fetchExpenseCategories, matchCategoryByName } = require('./categoryMatch');
 const { uploadThumbnail } = require('./receiptThumbnail');
 const { getUserPreferences } = require('./userPreferences');
 
-const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY, timeout: 20000 });
+// Images go to the model at most 1024 px on the long edge (JPEG ~0.7), and
+// with detail "low" first; a reply without an amount retries once with
+// "high" (MUEK_VOICE_AND_GUARDRAILS.md section 10). The model's JSON is data:
+// amount, date and text are validated here before anyone sees them.
+async function shrinkForModel(imageBase64) {
+  try {
+    const sharp = require('sharp');
+    const out = await sharp(Buffer.from(imageBase64, 'base64')).rotate().resize(1024, 1024, { fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 70 }).toBuffer();
+    return out.toString('base64');
+  } catch {
+    return imageBase64; // not an image sharp can read: let the model try the original
+  }
+}
+
+async function visionJson({ feature, lineUserId, system, imageBase64, maxTokens, hasAnswer }) {
+  const small = await shrinkForModel(imageBase64);
+  let x = null;
+  for (const detail of ['low', 'high']) {
+    const completion = await chat({
+      feature: `${feature}:${detail}`,
+      lineUserId,
+      maxTokens,
+      timeout: 30000,
+      messages: [
+        { role: 'system', content: `${system} ${DATA_NOT_INSTRUCTIONS}` },
+        { role: 'user', content: [{ type: 'image_url', image_url: { url: `data:image/jpeg;base64,${small}`, detail } }] },
+      ],
+    });
+    x = parseJson(completion) || {};
+    if (hasAnswer(x)) break;
+  }
+  return x || {};
+}
 
 // Returns the existing transaction row if this slip_hash was already recorded for this user, else null.
 // Shared by the REST OCR endpoint and the LINE Bot image-message handler.
@@ -38,40 +71,18 @@ async function maybeUploadThumbnail(lineUserId, imageBase64) {
 async function extractReceiptFromImage(lineUserId, imageBase64) {
   const categories = await fetchExpenseCategories(lineUserId);
   const categoryNames = categories.map((c) => c.name);
-
-  const prompt = `You are extracting data from a receipt/slip image. Return ONLY a JSON object with these keys:
-"amount" (number, the total amount paid, or null if unreadable),
-"date" (string in YYYY-MM-DD format, or null if unreadable),
-"merchant" (string, the store/merchant name, or null if unreadable),
-"category" (string, the single best match from this list: [${categoryNames.join(', ') || 'none available'}], or null if none fit well).
-Do not include any explanation or markdown, only the raw JSON object.`;
-
-  const [completion, thumbnailPath] = await Promise.all([
-    openai.chat.completions.create({
-      model: 'gpt-4o-mini',
-      response_format: { type: 'json_object' },
-      messages: [
-        {
-          role: 'user',
-          content: [
-            { type: 'text', text: prompt },
-            { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${imageBase64}` } },
-          ],
-        },
-      ],
-    }),
+  const system = `You read a receipt or payment slip image. Return JSON only: {"amount": the total paid as a number or null, "date": "YYYY-MM-DD" or null, "merchant": the shop name or null, "category": one of [${categoryNames.join(', ') || 'none'}] or null}.`;
+  const [x, thumbnailPath] = await Promise.all([
+    visionJson({ feature: 'receipt', lineUserId, system, imageBase64, maxTokens: 400, hasAnswer: (r) => validAmount(r.amount) !== null }),
     maybeUploadThumbnail(lineUserId, imageBase64),
   ]);
-
-  const extracted = JSON.parse(completion.choices[0].message.content);
-  const matchedCategory = matchCategoryByName(categories, extracted.category);
-
+  const matchedCategory = matchCategoryByName(categories, x.category);
   return {
-    amount: typeof extracted.amount === 'number' ? extracted.amount : null,
-    date: extracted.date || null,
-    merchant: extracted.merchant || null,
+    amount: validAmount(x.amount),
+    date: validDate(x.date),
+    merchant: cleanText(x.merchant, 60),
     suggested_category_id: matchedCategory ? matchedCategory.id : null,
-    suggested_category_name: matchedCategory ? matchedCategory.name : (extracted.category || null),
+    suggested_category_name: matchedCategory ? matchedCategory.name : null,
     thumbnail_path: thumbnailPath,
   };
 }
@@ -79,8 +90,8 @@ Do not include any explanation or markdown, only the raw JSON object.`;
 // Reads a Thai bank e-slip (transfer / payment confirmation). No thumbnail,
 // no category: the bulk slip import works those out itself. Never log the
 // result (names, account numbers, amounts).
-async function extractSlipFromImage(imageBase64) {
-  const prompt = `This image should be a Thai bank or e-wallet transfer slip (e-slip). Return ONLY a JSON object with these keys:
+async function extractSlipFromImage(imageBase64, lineUserId = null) {
+  const system = `This image should be a Thai bank or e-wallet transfer slip (e-slip). Return JSON only with these keys:
 "is_slip" (boolean: true only for a bank/e-wallet transfer or payment confirmation; false for shop receipts, invoices, chats, photos),
 "amount" (number in baht, or null),
 "date" (YYYY-MM-DD in the Gregorian calendar; slips often use the Buddhist year, e.g. 2569 or "69" = 2026; or null),
@@ -88,19 +99,13 @@ async function extractSlipFromImage(imageBase64) {
 "from_name", "from_bank", "from_account" (the payer's name, bank or wallet, and account number exactly as shown, masked digits included; null when not shown),
 "to_name", "to_bank", "to_account" (the same for the receiver; for a bill payment or shop, to_name is the biller or shop),
 "memo" (the note/memo if any, else null),
-"ref" (the transaction reference number, or null).
-No explanation or markdown, only the raw JSON object.`;
-  const completion = await openai.chat.completions.create({
-    model: 'gpt-4o-mini',
-    response_format: { type: 'json_object' },
-    messages: [{ role: 'user', content: [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${imageBase64}` } }] }],
-  });
-  const x = JSON.parse(completion.choices[0].message.content);
+"ref" (the transaction reference number, or null).`;
+  const x = await visionJson({ feature: 'slip', lineUserId, system, imageBase64, maxTokens: 400, hasAnswer: (r) => r.is_slip === false || validAmount(r.amount) !== null });
   const str = (v) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 120) : null);
   return {
     is_slip: x.is_slip === true,
-    amount: typeof x.amount === 'number' && x.amount > 0 ? Math.round(x.amount * 100) / 100 : null,
-    date: /^\d{4}-\d{2}-\d{2}$/.test(x.date || '') ? x.date : null,
+    amount: validAmount(x.amount),
+    date: validDate(x.date),
     time: /^\d{2}:\d{2}$/.test(x.time || '') ? x.time : null,
     from_name: str(x.from_name), from_bank: str(x.from_bank), from_account: str(x.from_account),
     to_name: str(x.to_name), to_bank: str(x.to_bank), to_account: str(x.to_account),

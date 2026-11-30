@@ -148,10 +148,10 @@
       <section id="tab-transactions" class="tab-panel" hidden>
         <header class="page-head">
           <div>
-            
+            <p class="page-kicker">Financial</p>
             <h1 class="page-title">History</h1>
           </div>
-          <button type="button" class="btn btn-outline btn-sm data-pill" id="txn-data-button" aria-haspopup="dialog"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg><span>Export / Import</span></button>
+          <span class="head-capsule"><button type="button" class="icon-button" data-hide-amounts aria-pressed="false" aria-label="Hide amounts"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button><button type="button" class="icon-button" id="txn-data-button" aria-haspopup="dialog" aria-label="Import or export"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg></button><button type="button" class="icon-button view-switch" data-switch-to="budgets" aria-label="Show Budgets"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/></svg></button></span>
         </header>
         <label class="search-field">
           <span class="icon"><svg class="lucide lucide-search" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" /></svg></span>
@@ -212,15 +212,11 @@
       <section id="tab-budgets" class="tab-panel" hidden>
         <header class="page-head">
           <div>
-            <p class="page-kicker" id="money-kicker"></p>
-            <h1 class="page-title">Money</h1>
+            <p class="page-kicker">Financial</p>
+            <h1 class="page-title">Budgets</h1>
           </div>
-          <button type="button" class="avatar-button" data-open-settings aria-label="Profile and settings"><span class="avatar" data-avatar aria-hidden="true"></span></button>
+          <span class="head-capsule"><button type="button" class="icon-button" data-hide-amounts aria-pressed="false" aria-label="Hide amounts"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button><button type="button" class="icon-button view-switch" data-switch-to="transactions" aria-label="Show History"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/></svg></button></span>
         </header>
-        <div class="seg money-switch" role="tablist" aria-label="Money">
-          <button type="button" role="tab" data-money="budgets" aria-selected="true">Budgets</button>
-          <button type="button" role="tab" data-money="networth" aria-selected="false">Wealth</button>
-        </div>
         <section class="hero" id="budget-hero" aria-label="Left to spend">
           <p class="hero-label" id="budget-hero-label">Left to spend</p>
           <p class="hero-amount" id="budget-hero-amount"><span class="skeleton skeleton-amount" aria-label="Loading"></span></p>
@@ -272,15 +268,11 @@
       <section id="tab-networth" class="tab-panel" hidden>
         <header class="page-head">
           <div>
-            <p class="page-kicker">Net worth and investments</p>
-            <h1 class="page-title">Money</h1>
+            <p class="page-kicker">Wealth</p>
+            <h1 class="page-title">Invest</h1>
           </div>
-          <button type="button" class="avatar-button" data-open-settings aria-label="Profile and settings"><span class="avatar" data-avatar aria-hidden="true"></span></button>
+          <span class="head-capsule"><button type="button" class="icon-button" data-hide-amounts aria-pressed="false" aria-label="Hide amounts"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button><button type="button" class="icon-button view-switch" data-switch-to="tax" aria-label="Show Tax"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/></svg></button></span>
         </header>
-        <div class="seg money-switch" role="tablist" aria-label="Money">
-          <button type="button" role="tab" data-money="budgets" aria-selected="false">Budgets</button>
-          <button type="button" role="tab" data-money="networth" aria-selected="true">Wealth</button>
-        </div>
         <section class="hero" id="networth-hero" aria-label="Net worth">
           <p class="hero-label">Net worth</p>
           <p class="hero-amount" id="networth-total"><span class="skeleton skeleton-amount" aria-label="Loading"></span></p>
@@ -365,10 +357,10 @@
       <section id="tab-tax" class="tab-panel" hidden>
         <header class="page-head">
           <div>
-            <p class="page-kicker">Personal income tax estimate</p>
+            <p class="page-kicker">Wealth</p>
             <h1 class="page-title">Tax</h1>
           </div>
-          <button type="button" class="icon-button" id="tax-help" aria-label="How the estimate works"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg></button>
+          <span class="head-capsule"><button type="button" class="icon-button" id="tax-help" aria-label="How the estimate works"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg></button><button type="button" class="icon-button view-switch" data-switch-to="networth" aria-label="Show Invest"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/></svg></button></span>
         </header>
         <nav class="chip-row tax-jump" aria-label="Tax sections">
           <a class="chip" href="#tax-sec-tips">Tips</a><a class="chip" href="#tax-sec-income">Income</a><a class="chip" href="#tax-sec-deductions">Deductions</a><a class="chip" href="#tax-sec-breakdown">Breakdown</a><a class="chip" href="#tax-sec-filing">Filing</a>
@@ -474,7 +466,7 @@
       </section>
       <section id="tab-groups" class="tab-panel" hidden>
         <header class="page-head page-head-back">
-          <button type="button" class="icon-button" id="groups-back" aria-label="Back to More"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
+          <button type="button" class="icon-button" id="groups-back" aria-label="Back to Account"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
           <h1 class="page-title">Groups</h1>
         </header>
         <section class="hero" id="groups-hero" aria-label="Across your LINE groups">
@@ -503,7 +495,7 @@
 
       <section id="tab-settings" class="tab-panel" hidden>
         <header class="page-head page-head-back">
-          <button type="button" class="icon-button" id="settings-back" aria-label="Back to More"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
+          <button type="button" class="icon-button" id="settings-back" aria-label="Back to Account"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
           <h1 class="page-title">Settings</h1>
         </header>
         <div class="settings-profile">
@@ -635,7 +627,7 @@
       <section id="tab-more" class="tab-panel" hidden>
         <header class="page-head">
           <div>
-            <h1 class="page-title">More</h1>
+            <h1 class="page-title">Account</h1>
           </div>
         </header>
         <div class="card card-flush">

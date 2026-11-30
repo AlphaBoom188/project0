@@ -1,6 +1,6 @@
 const supabase = require('../config/supabase');
 const { getUserPreferences } = require('./userPreferences');
-const { pushText } = require('./lineMessagingClient');
+const { pushMessages } = require('./lineMessagingClient');
 const { bangkokParts, bangkokMidnight } = require('./bangkokDay');
 
 // Budget periods start at Bangkok midnight (weeks on Sunday), not UTC midnight --
@@ -75,13 +75,25 @@ async function pushBudgetAlertIfEnabled(lineUserId, alert) {
     const { notificationsEnabled } = await getUserPreferences(lineUserId);
     if (!notificationsEnabled) return;
 
-    await pushText(
-      lineUserId,
-      `⚠️ Budget alert: your "${alert.categoryName}" ${alert.budgetPeriod} budget of ${alert.budgetAmount.toFixed(2)} has been reached (${alert.totalSpent.toFixed(2)} spent).`
-    );
+    if (!(await require('./pushPolicy').allowUnrequested(lineUserId))) return;
+    const lang = await require('./userLanguage').get(lineUserId);
+    await pushMessages(lineUserId, [require('./chatCards').budgetPushCard({ lang, category: alert.categoryName, spent: alert.totalSpent, budget: alert.budgetAmount })]);
   } catch (error) {
     console.error('Error pushing budget alert:', error.message);
   }
 }
 
-module.exports = { evaluateBudgetAlert, pushBudgetAlertIfEnabled, getPeriodStartISO };
+// The category's budget this period, for the Saved card's budget line:
+// -> { name, budget, spent, period } or null when it has no budget.
+async function categoryBudgetStatus(lineUserId, categoryId) {
+  if (!categoryId) return null;
+  const { data: category } = await supabase.from('categories').select('name, budget_amount, budget_period').eq('id', categoryId).eq('line_user_id', lineUserId).maybeSingle();
+  if (!category || !category.budget_amount || !category.budget_period) return null;
+  const startISO = getPeriodStartISO(category.budget_period);
+  if (!startISO) return null;
+  const { data: rows } = await supabase.from('transactions').select('amount').eq('line_user_id', lineUserId).eq('category_id', categoryId).eq('type', 'expense').gte('transaction_date', startISO);
+  const spent = (rows || []).reduce((sum, t) => sum + parseFloat(t.amount), 0);
+  return { name: category.name, budget: parseFloat(category.budget_amount), spent, period: category.budget_period };
+}
+
+module.exports = { evaluateBudgetAlert, pushBudgetAlertIfEnabled, getPeriodStartISO, categoryBudgetStatus };

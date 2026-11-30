@@ -37,7 +37,7 @@ async function openApp(browser, { blockPdfJs = false } = {}) {
   if (blockPdfJs) await page.route('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/**', (route) => route.abort());
   await page.goto(`${BASE}/liff/`);
   await page.waitForSelector('#app:not([hidden])', { timeout: 15000 });
-  await page.click('.nav-tab[data-tab="transactions"]');
+  await page.click('.nav-tab[data-tab="financial"]');
   await page.click('#txn-data-button'); await page.click('#import-statement-button');
   await page.waitForSelector('#statement-modal:not([hidden])');
   return { page, errors };
