@@ -21,8 +21,8 @@ async function cleanup() {
   await cleanup();
   await api('/users', { method: 'POST', body: JSON.stringify({ line_user_id: U, display_name: 'Event Banner Test' }) });
   const [food] = (await api(`/categories/${U}?type=expense`)).body.categories;
-  // The Add form dates expenses at today's UTC date, 12:00Z -- same month as this bucket.
-  const periodMonth = `${new Date().toISOString().slice(0, 7)}-01`;
+  // The Add form dates expenses at today's Bangkok date, 12:00Z -- same month as this bucket.
+  const periodMonth = `${new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 7)}-01`;
   await api(`/budget-events/${U}`, { method: 'POST', body: JSON.stringify({ category_id: food.id, title: 'Songkran Trip', amount: 1000, period_month: periodMonth }) });
   await api(`/transactions/${U}`, { method: 'POST', body: JSON.stringify({ category_id: food.id, amount: 700, type: 'expense', transaction_date: new Date().toISOString(), channel: 'liff' }) });
 

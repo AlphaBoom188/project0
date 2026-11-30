@@ -32,6 +32,7 @@ async function createTransaction({
   transactionDate,
   fromAccountId,
   toAccountId,
+  allocationId, // Allocate (migration 028): the transfers of one allocation share it
   // 'liff' gets the budget alert back in the return value for an instant
   // in-app banner instead of a LINE push -- every other value (the LINE bot,
   // the recurring-transactions job, or simply omitted) pushes via LINE, since
@@ -89,6 +90,7 @@ async function createTransaction({
       from_account_id: fromAccountId || null,
       to_account_id: toAccountId || null,
       transaction_date: transactionDate,
+      ...(allocationId ? { allocation_id: allocationId } : {}),
     })
     .select(
       `

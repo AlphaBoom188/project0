@@ -69,6 +69,9 @@ async function main() {
       async pushText(to, text) {
         pushed.push({ to, text });
       },
+      async pushMessages(to, messages) {
+        pushed.push({ to, text: messages.map((m) => m.altText || m.text).join(' '), messages });
+      },
     },
   };
   const { processDueRecurringTransactions } = require(`${BACKEND}/jobs/recurringTransactions.js`);
@@ -80,7 +83,7 @@ async function main() {
     .eq('line_user_id', lineUserId)
     .eq('description', 'Recurring Test Rule');
   assert((generatedTx || []).length === 1, 'engine generated exactly one transaction for the due rule');
-  assert(pushed.some((p) => p.to === lineUserId && /Recurring/i.test(p.text)), 'engine pushed a LINE notification for the generated transaction');
+  assert(pushed.some((p) => p.to === lineUserId && p.messages && p.messages[0].type === 'flex' && /act=undo&id=/.test(JSON.stringify(p.messages[0].quickReply))), 'engine pushed a "logged for you" card with Undo for the generated transaction');
 
   const { data: ruleAfter } = await serviceClient.from('recurring_transactions').select('next_run_date').eq('id', recurringId).single();
   const nextRun = new Date(ruleAfter.next_run_date);

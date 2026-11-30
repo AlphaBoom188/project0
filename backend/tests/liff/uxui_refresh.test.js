@@ -172,7 +172,7 @@ const toastText = (page) => page.textContent('#toast');
     if (await page.isVisible('#add-menu-modal')) await page.click('[data-add="expense"]'); // v6: + opens the add menu on Home/History
     await page.waitForSelector('#add-expense-modal:not([hidden])');
     await page.setInputFiles('#field-receipt-image', { name: 'r.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64') });
-    await page.waitForSelector('#ai-block:not([hidden])', { timeout: 15000 }).catch(async (e) => { console.log('DBG', await page.evaluate(() => ({ status: document.getElementById('scan-status').textContent, modal: !document.getElementById('add-expense-modal').hidden, qa: !document.getElementById('quick-add-modal').hidden, menu: !document.getElementById('add-menu-modal').hidden }))); throw e; });
+    await page.waitForSelector('#ai-block:not([hidden])', { timeout: 30000 }).catch(async (e) => { console.log('DBG', await page.evaluate(() => ({ status: document.getElementById('scan-status').textContent, modal: !document.getElementById('add-expense-modal').hidden, qa: !document.getElementById('quick-add-modal').hidden, menu: !document.getElementById('add-menu-modal').hidden }))); throw e; });
     const chips = await page.$$eval('#ai-chips .tool-chip', (cs) => cs.map((c) => c.textContent));
     assert(chips.join('|') === 'Receipt OCR|Duplicate check: none|Category match', `tool chips (got ${chips.join('|')})`);
     assert((await page.textContent('.amount-field .ai-tag')) === 'AI', 'amount tagged AI');

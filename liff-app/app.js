@@ -1796,6 +1796,10 @@ function openDeepLink() {
   if (deepLink.tab === 'tasks' && Object.hasOwn(DEEP_LINK_TASK_ACTIONS, deepLink.action)) DEEP_LINK_TASK_ACTIONS[deepLink.action]();
   else if (!deepLink.tab && Object.hasOwn(DEEP_LINK_ACTIONS, deepLink.action)) DEEP_LINK_ACTIONS[deepLink.action]();
   if (deepLink.tab === 'more' && deepLink.open === 'groups') document.getElementById('more-groups').click();
+  // Rich menu v2 cells (backend/config/richmenu.js).
+  if (deepLink.tab === 'budgets' && deepLink.open === 'subscriptions') setTimeout(() => document.getElementById('subs-header')?.scrollIntoView({ block: 'start' }), 800);
+  if (deepLink.tab === 'tasks' && deepLink.open === 'todos' && typeof openListSheet === 'function') setTimeout(() => openListSheet('next'), 600);
+  if (deepLink.tab === 'tasks' && deepLink.open === 'search') setTimeout(() => document.getElementById('home-search')?.click(), 600);
 
   // From the bot's cards: Edit on a Saved card (?entry=<id>) and Other… on
   // "Which category?" (?action=add&amount=&desc=, the Add sheet filled in).

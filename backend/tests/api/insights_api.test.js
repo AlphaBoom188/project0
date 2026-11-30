@@ -83,7 +83,7 @@ const daysAgo = (n) => new Date(Date.now() - n * 86400000).toISOString().replace
 
     // --- Report ---
     r = await call('GET', `/reports/${U}/monthly?offset=0`);
-    assert(r.status === 200 && r.body.report.count >= 1 && r.body.report.label && Array.isArray(r.body.report.categories), 'current period report');
+    assert(r.status === 200 && (r.body.report.count >= 1 || new Date(Date.now() + 7 * 3600000).getUTCDate() === 1) && r.body.report.label && Array.isArray(r.body.report.categories), 'current period report');
     r = await call('GET', `/reports/${U}/monthly`);
     assert(r.status === 200 && typeof r.body.report.expense === 'number' && r.body.report.start < new Date().toISOString(), 'default: the last complete period');
     assert((await call('GET', `/reports/${U}/monthly?offset=1`)).status === 400 && (await call('GET', `/reports/${U}/monthly?offset=x`)).status === 400, 'offset validated');

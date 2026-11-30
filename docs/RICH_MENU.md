@@ -1,6 +1,6 @@
 # LINE rich menu: setup
 
-A two-tab menu (Money | Tasks) under the bot chat. It's defined in `backend/config/richmenu.js` and the images are `backend/assets/richmenu/money.png` and `tasks.png`. It's deployed through the Messaging API by `backend/scripts/richmenu.js`, never at server start.
+Rich menu v2 (board LineAssetsV2, 2026-12-01): two tabs, **Tasks | Financial**, under the bot chat, with **Open Muek** on a dark block at the right of the tab strip. It's defined in `backend/config/richmenu.js`; the images `backend/assets/richmenu/money.png` (Financial) and `tasks.png` are drawn by `node scripts/richmenu-art.js` from the same config (rerun it after changing a title or hint). Alias ids stay `money` and `tasks`; Financial opens by default. It's deployed through the Messaging API by `backend/scripts/richmenu.js`, never at server start.
 
 ## Deploy (one command)
 
@@ -25,23 +25,24 @@ It needs `LINE_MESSAGING_CHANNEL_ACCESS_TOKEN` and `LIFF_ID` in `backend/.env`, 
 
 ## The cells (`node scripts/richmenu.js urls` prints them with your LIFF ID)
 
-| Menu | Cell | Action |
-|---|---|---|
-| both | Tab strip left / right | switch to alias `money` / `tasks` (instant, no message) |
-| Money | Add entry | `https://liff.line.me/<LIFF_ID>?action=add` |
-| Money | Scan receipt | postback `menu=scan` → "Send a photo of your receipt or slip." with Camera / Photos quick replies |
-| Money | Speak | `https://liff.line.me/<LIFF_ID>?action=voice` (sheet opens, tap Speak: the mic needs that tap) |
-| Money | Import slips | `https://liff.line.me/<LIFF_ID>?action=slips` |
-| Money | Summary | postback `menu=summary` → the chat "summary" reply |
-| Money | Open app | `https://liff.line.me/<LIFF_ID>` |
-| Tasks | Add reminder | `https://liff.line.me/<LIFF_ID>?tab=tasks&action=add` |
-| Tasks | Today | postback `menu=today` → the chat "today" briefing |
-| Tasks | Quick note | `https://liff.line.me/<LIFF_ID>?tab=tasks&action=note` |
-| Tasks | To-do list | `https://liff.line.me/<LIFF_ID>?tab=tasks` |
-| Tasks | Bills and groups | `https://liff.line.me/<LIFF_ID>?tab=groups` (the Groups page) |
-| Tasks | Open app | `https://liff.line.me/<LIFF_ID>` |
+Strip (282 px, 44 px on a phone): Tasks (alias `tasks`) · Financial (alias `money`) · Open Muek (`https://liff.line.me/<LIFF_ID>`). Below: a 3 × 2 grid of equal cells; the main action sits bottom-right.
 
-Postback replies use the reply token, so they cost no push quota. They share the bot free-text rate limit (60 per 10 min).
+| Menu | Cell | Hint | Action |
+|---|---|---|---|
+| Financial | Scan receipt | Receipt or slip | postback `menu=scan` |
+| Financial | Summary | This cycle | postback `menu=summary` (the summary card) |
+| Financial | Group bills | Who owes whom | `?tab=groups` |
+| Financial | Bills due | Next 7 days | `?tab=budgets&open=subscriptions` |
+| Financial | History | Recent entries | `?tab=transactions` |
+| Financial | **Add expense** | Or type it in chat | `?action=add` |
+| Tasks | Today | Due and planned | postback `menu=today` |
+| Tasks | To-dos | Still open | `?tab=tasks&open=todos` |
+| Tasks | Calendar | This week | `?tab=tasks&view=week` |
+| Tasks | Note | Saved to Tasks | `?tab=tasks&action=note` |
+| Tasks | Search | Tasks and notes | `?tab=tasks&open=search` |
+| Tasks | **Add reminder** | Or type it in chat | `?tab=tasks&action=add` |
+
+Cut on purpose: Speak (LINE's own mic sends voice notes, which the bot reads), Import slips (Account › Import), the duplicate Open app cells.
 
 ## Done means
 

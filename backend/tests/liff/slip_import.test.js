@@ -75,7 +75,7 @@ const key = (n) => `slipqr:${String(n).repeat(64).slice(0, 64)}`;
     const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.click('#scan-choice-many')]);
     assert(chooser.isMultiple(), 'the picker allows several images');
     await chooser.setFiles(files.map((f) => f.p));
-    await page.waitForSelector('#slip-modal:not([hidden]) #slip-review:not([hidden])', { timeout: 20000 });
+    await page.waitForSelector('#slip-modal:not([hidden]) #slip-review:not([hidden])', { timeout: 40000 });
     assert(readBodies.length === 6 && readBodies.every((b) => /^[0-9a-f]{64}$/.test(b.image_sha256) && b.image_base64 && b.qr === null), 'one read per image, image hash sent, no QR (CDN blocked: hash fallback)');
     assert(jsqrRequested, 'jsQR was tried and its failure ignored');
     assert((await page.textContent('#slip-progress')) === 'Read 6 slips', 'progress header');

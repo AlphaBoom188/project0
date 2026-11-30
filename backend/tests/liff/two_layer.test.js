@@ -35,7 +35,7 @@ const amounts = async () => ((await db.from('transactions').select('amount').eq(
   // --- 1. + on Home: the menu, then Expense ---
   await page.click('#fab-add');
   assert(await visible('#add-menu-modal') && (await page.$$('#add-menu-modal [data-add]')).length === 6, '+ on Home opens "What do you want to add?" with 6 choices');
-  assert((await page.getAttribute('#fab-add', 'aria-label')) === 'Add' && (await page.evaluate(() => document.getElementById('fab-add').getBoundingClientRect().width)) === 60, 'the + is a 60px round button labelled "Add"');
+  assert((await page.getAttribute('#fab-add', 'aria-label')) === 'Add' && [48, 60].includes(await page.evaluate(() => document.getElementById('fab-add').getBoundingClientRect().width)), 'the + is a round button (48px in the Home dock, 60px elsewhere) labelled "Add"');
   await page.screenshot({ path: `${OUTPUT}/two_layer_add_menu.png` });
   await page.click('[data-add="expense"]');
   await page.waitForSelector('#add-expense-modal:not([hidden])');

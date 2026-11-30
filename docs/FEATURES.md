@@ -1040,3 +1040,24 @@ The two remaining themes from the v6 canvas (artboards Midnight and Aura, light 
 - Settings > Appearance shows four cards (2x2) with `--sw-midnight-*` / `--sw-aura-*` swatches from the canvas. The `<head>` script and `PALETTES` list all four.
 - Tests: `liff/theme_palette` adds both palettes in light, dark and System + OS dark, their title fonts and the four radios.
 
+
+### Redesign "Fusion" + Muek in LINE v2 (2026-12-01)
+
+From the owner's `MUEK_REDESIGN_HANDOFF.md`, `MUEK_VOICE_AND_GUARDRAILS.md` and the canvas "Muek · final design" (boards MuekApp, MuekStates, ThumbZones, LineAssetsV2, LineGroup). Owner defaults taken where the brief left a choice (told to the owner): the bot answers in the user's language (D1); Thai without ครับ/ค่ะ (D2); the optional AI reply path is built but off (`PERSONA_AI`, D4); one palette (Clay/Ember/Midnight/Aura removed); the official PromptPay logo is not in the repo yet, so cards and pages say "PromptPay" in text (never a redrawn mark).
+
+**App (LIFF):**
+- One palette, 8 colours (see CLAUDE.md). Inter + Inter Tight, no serif. Sticky header band with an overline and a capsule of icon buttons; Financial (History | Budgets) and Wealth (Invest | Tax) switch views from the header; nav Home · Tasks · Financial · Wealth · Account (Shared bills moved to Account).
+- The eye hides every ฿ amount on every tab and in sheets (text nodes rewritten, MutationObserver for later renders; `localStorage.hideAmounts`, and `hideOnOpen`). Tested by `liff/theme_fusion`.
+- Home: "Left to spend · cycle" hero on the band ("฿x spent of ฿y · about ฿z a day", Ember bar; "Spent this cycle" without a budget), four round actions (Expense, Income, Split bill, Scan), Get set up · n of 5 (LINE sign-in, accounts, billing cycle, budgets, LINE reminders; collapsed to "Next: … · Start", hideable), Today (overdue and today's reminders and to-dos, tick with Undo), Next bill, Budgets to watch (≥90%), LINE groups, Your money (net worth, monthly report, tax). The Recent list, the tile row and the pulse are gone on purpose. The quick-add dock ("Try “coffee 60”", mic, round +) opens a sheet with Expense | Income, examples and "How I read this" rows from `POST /voice/:u/parse-text` (local parser first; "remind …" opens Tasks). Search everything (`GET /search/:u`) and an Alerts sheet with a badge (over budget, overdue reminders, group debts, bills due).
+- Deep links from the bot: `?entry=<id>` (the entry sheet), `?action=add&amount=&desc=` (Add sheet filled), `?tab=budgets&open=subscriptions`, `?tab=tasks&open=todos|search`.
+
+**Bot (LINE):**
+- Copy: `services/voice.js` (Thai and English). Language: the user's last message. Guardrails: `services/guardrails.js`. AI: `services/aiCall.js` (usage counts, kill switch, ceiling, `max_tokens`), local parser for plain entries, low-detail images first.
+- 1:1: save first (Saved card with the category's budget line; near/over the limit only that line changes; Undo · Change category · Edit), "Which category?" when unsure, ask before ฿20,000+ or a far date, "Couldn't read it" for photos/voice, welcome card with the octopus, summary card, reminder card with countdown follow-ups ("next reminder at 10:31", "last reminder").
+- Pushes as one card each: day summary 21:00, nudge 20:00 only (2 frequent entries + "Nothing today"; stops after 3 ignored), bill due/overdue (Mark paid · Remind tomorrow), logged for you (Undo · Edit · Stop repeating; silent in quiet hours), event/budget pushes for entries outside the chat, briefing, monthly report, onboarding tips (≤3 in the first week). Push policy: quiet hours, 2 unrequested a day.
+- Groups: welcome card on join and "help" (the group's menu), bill card (total in the title, each person's own share, progress, up to 3 who owe then "and n more", Pay my share · PromptPay, See the bill), one tag line, "X paid" plain line, fully-paid card, cancelled card (or one plain line when nobody paid), still-open digest (one line per bill), fastest payers with medals (top 3, 3/2/1 points, no times), slip cards 1:1 for host and payer. No quick replies in groups.
+- Rich menu v2: see docs/RICH_MENU.md (Tasks | Financial | Open Muek; art drawn by `scripts/richmenu-art.js`).
+- Allocate backend: `routes/allocationRoutes.js` (one record, Undo reverses every transfer; saved splits); 503 until migration 028.
+- Jobs: `jobs/aiUsage.js` (06:00), `jobs/onboardingTips.js` (19:00).
+
+Tests: `api/voice` (every copy key, guardrails, local parser, kill switch, persona checks, card rules), `api/voice_message` (1:1 v2 end to end, stubbed), `api/line_groups`, `api/line_reminders`, `api/reminders_api`, `api/daily_jobs`, `api/pay_window`, `api/event_budget_alerts`, `api/allocations`, `api/richmenu_config`, `liff/theme_fusion`, plus the updated LIFF suites.

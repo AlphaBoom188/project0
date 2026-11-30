@@ -15,7 +15,7 @@ for (const m of menus) {
   const { areas, size } = m.body;
   assert(size.width === WIDTH && size.height === HEIGHT && m.body.selected === true && m.body.chatBarText === 'Menu', `${m.key}: size, selected, chat bar text`);
   assert(m.body.name.startsWith('expense-tracker-') && m.body.name.length <= 300, `${m.key}: name prefix`);
-  assert(areas.length === 8, `${m.key}: 8 areas (2 tabs + 6 cells)`);
+  assert(areas.length === 9, `${m.key}: 9 areas (2 tabs + Open Muek + 6 cells)`);
   // Every pixel covered exactly once (sampled on a 10px grid).
   let gaps = 0; let overlaps = 0;
   for (let y = 5; y < HEIGHT; y += 10) for (let x = 5; x < WIDTH; x += 10) {
@@ -23,7 +23,7 @@ for (const m of menus) {
     if (n === 0) gaps += 1; if (n > 1) overlaps += 1;
   }
   assert(gaps === 0 && overlaps === 0, `${m.key}: areas tile the image (gaps ${gaps}, overlaps ${overlaps})`);
-  assert(areas.slice(0, 2).every((a) => a.action.type === 'richmenuswitch') && areas[0].action.richMenuAliasId === 'money' && areas[1].action.richMenuAliasId === 'tasks', `${m.key}: tab strip switches to money / tasks`);
+  assert(areas.slice(0, 2).every((a) => a.action.type === 'richmenuswitch') && areas[0].action.richMenuAliasId === 'tasks' && areas[1].action.richMenuAliasId === 'money' && areas[2].action.uri === 'https://liff.line.me/1234567890-abcdefgh' && areas.slice(0, 3).every((a) => a.bounds.height === 282), `${m.key}: strip = Tasks · Financial (aliases tasks / money) · Open Muek, 282 px tall`);
   const uris = areas.filter((a) => a.action.type === 'uri').map((a) => a.action.uri);
   assert(uris.every((u) => u.startsWith('https://liff.line.me/1234567890-abcdefgh')), `${m.key}: every uri opens the LIFF app`);
   const posts = areas.filter((a) => a.action.type === 'postback');
@@ -33,9 +33,10 @@ for (const m of menus) {
   assert(png.length < 1024 * 1024 && png.readUInt32BE(16) === WIDTH && png.readUInt32BE(20) === HEIGHT, `${m.key}: image is ${WIDTH}x${HEIGHT} and under 1 MB (${png.length} bytes)`);
 }
 const money = menus[0].body.areas.map((a) => a.action.uri || a.action.data);
-assert(money.includes('https://liff.line.me/1234567890-abcdefgh?action=add') && money.includes('menu=scan') && money.includes('menu=summary'), 'money cells: add, scan, summary');
+assert(money.includes('https://liff.line.me/1234567890-abcdefgh?action=add') && money.includes('menu=scan') && money.includes('menu=summary') && money.includes('https://liff.line.me/1234567890-abcdefgh?tab=groups') && !money.some((u) => /action=(voice|slips)/.test(u || '')), 'Financial cells: scan, summary, group bills, add expense; Speak and Import slips cut');
+assert(menus[0].body.areas[8].action.label === 'Add expense' && menus[1].body.areas[8].action.label === 'Add reminder', 'the main action sits bottom-right on both tabs');
 const tasks = menus[1].body.areas.map((a) => a.action.uri || a.action.data);
-assert(tasks.includes('https://liff.line.me/1234567890-abcdefgh?tab=tasks&action=note') && tasks.includes('menu=today') && tasks.includes('https://liff.line.me/1234567890-abcdefgh?tab=groups'), 'tasks cells: note, today, groups');
+assert(tasks.includes('https://liff.line.me/1234567890-abcdefgh?tab=tasks&action=note') && tasks.includes('menu=today') && tasks.includes('https://liff.line.me/1234567890-abcdefgh?tab=tasks&action=add'), 'Tasks cells: today, note, add reminder');
 let threw = false; try { buildMenus('', 'x'); } catch { threw = true; }
 assert(threw, 'missing LIFF_ID is a clear error');
 process.exit(failures ? 1 : 0);
