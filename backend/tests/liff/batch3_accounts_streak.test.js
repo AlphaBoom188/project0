@@ -80,9 +80,9 @@ const descs = (page) => page.$$eval('#txn-full-list .transaction-description', (
   await page.waitForSelector('#app:not([hidden])', { timeout: 15000 });
 
   const homeLabel = await page.textContent('#period-label');
-  const now = new Date(); const mon = now.toLocaleDateString(undefined, { month: 'short', timeZone: 'UTC' });
+  const now = new Date(Date.now() + 7 * 3600000); const mon = now.toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' }); // Bangkok calendar
   const lastDom = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0)).getUTCDate();
-  assert(homeLabel === `This cycle · ${mon} 1 – ${mon} ${lastDom}`, `Home cycle label ends on the cycle's last day (got "${homeLabel}")`);
+  assert(new RegExp(`^(Left to spend|Spent this cycle|Over budget) · ${mon} 1 – ${mon} ${lastDom}$`).test(homeLabel), `Home hero label ends on the cycle's last day (got "${homeLabel}")`);
 
   // ---- Streak ----
   await page.waitForFunction(() => document.querySelector('#streak-count').textContent.length > 0);

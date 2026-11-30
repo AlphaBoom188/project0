@@ -75,7 +75,7 @@ const descs = (page) => page.$$eval('#txn-full-list .transaction-description', (
   }
   await openTab(page, 'settings');
   assert(await page.isHidden('#fab-add'), 'FAB hidden on Settings');
-  await page.click('.nav-tab[data-tab="financial"]');
+  await openTab(page, 'transactions'); // Financial remembers Budgets from the loop above
   await page.click('#fab-add');
   if (await page.isVisible('#add-menu-modal')) await page.click('[data-add="expense"]'); // v6: + opens the add menu on Home/History
   assert(await page.isVisible('#add-expense-modal'), 'FAB opens the Add Expense sheet');
@@ -113,7 +113,7 @@ const descs = (page) => page.$$eval('#txn-full-list .transaction-description', (
   await page.click('#categories-type-expense');
 
   // --- Share to LINE ---
-  await page.click('.nav-tab[data-tab="home"]');
+  await page.click('.nav-tab[data-tab="account"]'); // Shared bills live in Account in the redesign
   await page.click('#bills-list .bill-row');
   await page.waitForFunction(() => document.querySelector('#bill-progress-outstanding').textContent.length > 0);
   await page.screenshot({ path: `${SHOTS}/b2_bill_share.png` });

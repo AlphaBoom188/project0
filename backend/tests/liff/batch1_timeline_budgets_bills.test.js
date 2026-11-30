@@ -26,8 +26,9 @@ async function seed() {
   const tx = (category_id, amount, type, date, description) =>
     api(`/transactions/${U}`, { method: 'POST', body: JSON.stringify({ category_id, amount, type, transaction_date: date, description, channel: 'liff' }) });
   await tx(a.id, 850, 'expense', new Date().toISOString(), 'Groceries today');           // 85% -> amber
-  await tx(b.id, 1200, 'expense', day(y, m, d - 1, 5), 'Big purchase yesterday');        // 120% -> red
-  await tx(income.id, 5000, 'income', day(y, m, 3), 'Salary');
+  // On the 1st, yesterday is last cycle: keep the data in this cycle (Bangkok midnight today).
+  await tx(b.id, 1200, 'expense', d === 1 ? day(y, m, d, 0) : day(y, m, d - 1, 5), 'Big purchase yesterday'); // 120% -> red
+  await tx(income.id, 5000, 'income', d >= 3 ? day(y, m, 3) : day(y, m, d, 0), 'Salary');
   await tx(a.id, 100, 'expense', day(y, m - 1, 20), 'Previous cycle item');
   const bill = (await api(`/bills/${U}`, { method: 'POST', body: JSON.stringify({ title: 'Dinner', total_amount: 300, split_type: 'equal', participants: [{ display_name: 'Ann' }, { display_name: 'Bo' }] }) })).body.bill;
   const billFull = (await api(`/bills/${U}/${bill.id}`)).body.bill;
@@ -57,12 +58,7 @@ async function cleanup() {
   );
   await page.goto(`${BASE}/liff/`);
   await page.waitForSelector('#app:not([hidden])', { timeout: 15000 });
-  await page.waitForSelector('#transaction-list .transaction-day-header');
-
-  // Home: day-grouped recent list
-  const homeHeaders = await page.$$eval('#transaction-list .transaction-day-header', (els) => els.map((e) => e.innerText.replace(/\s+/g, ' ').trim()));
-  assert(homeHeaders[0].startsWith('Today') && homeHeaders[0].includes('Spent ฿850'), `Home first header is Today with day spend (got "${homeHeaders[0]}")`);
-  assert(homeHeaders[1]?.startsWith('Yesterday'), `second header is Yesterday (got "${homeHeaders[1]}")`);
+  // (The redesigned Home has no Recent list: the day groups are checked in History below.)
   await page.screenshot({ path: `${SHOTS}/1_home.png`, fullPage: true });
 
   // Transactions tab: default = this cycle
@@ -70,8 +66,11 @@ async function cleanup() {
   await page.waitForFunction(() => document.querySelector('#txn-period-label').textContent.length > 0);
   await page.waitForSelector('#txn-full-list .transaction-row');
   const label = await page.textContent('#txn-period-label');
-  const now = new Date(); const mon = now.toLocaleDateString(undefined, { month: 'short', timeZone: 'UTC' });
+  const now = new Date(Date.now() + 7 * 3600000); const mon = now.toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' }); // Bangkok calendar
   const lastDom = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0)).getUTCDate();
+  const dayHeaders = await page.$$eval('#txn-full-list .transaction-day-header', (els) => els.map((e) => e.innerText.replace(/\s+/g, ' ').trim()));
+  assert(dayHeaders[0].startsWith('Today') && dayHeaders[0].includes(now.getUTCDate() === 1 ? 'Spent ฿2,050' : 'Spent ฿850'), `History first header is Today with day spend (got "${dayHeaders[0]}")`);
+  assert(now.getUTCDate() === 1 || dayHeaders[1]?.startsWith('Yesterday'), `second header is Yesterday (got "${dayHeaders[1]}")`);
   assert(label === `This cycle · ${mon} 1 – ${mon} ${lastDom}`, `period label is the current cycle, ending on its last day (got "${label}")`);
   assert(await page.isDisabled('#txn-period-next'), 'next-cycle arrow disabled on current cycle');
   const rowsNow = await page.$$eval('#txn-full-list .transaction-description', (els) => els.map((e) => e.textContent));
@@ -128,7 +127,7 @@ async function cleanup() {
   assert(small.length === 0, `visible text/icon buttons are >= 44x44 (undersized: ${JSON.stringify(small)})`);
 
   // Bill detail progress
-  await page.click('.nav-tab[data-tab="home"]');
+  await page.click('.nav-tab[data-tab="account"]'); // Shared bills live in Account in the redesign
   await page.click('#bills-list .bill-row');
   await page.waitForFunction(() => document.querySelector('#bill-progress-count').textContent.length > 0);
   const count = await page.textContent('#bill-progress-count');

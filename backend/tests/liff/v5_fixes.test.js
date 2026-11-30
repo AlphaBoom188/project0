@@ -143,7 +143,7 @@ const shot = (page, name) => page.screenshot({ path: `${OUTPUT}/v5fix_${name}.pn
     const { page: p2, errors: e2 } = await openApp(browser, U, {
       setup: (p) => p.route('**/api/reports/**', (route) => (failReports ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"boom"}' }) : route.continue())),
     });
-    await p2.waitForSelector('#home-hero-sub .hero-retry', { timeout: 15000 });
+    await p2.waitForSelector('#home-hero-retry .hero-retry', { timeout: 15000 });
     assert((await p2.textContent('#home-hero-sub')).includes("Couldn't load your budget.") && !(await p2.textContent('#home-hero-sub')).includes('No budget set yet'), 'Home: "Couldn\'t load your budget."');
     assert(/^฿[\d,]+/.test(await p2.textContent('#summary-expense')), 'Home keeps the spent amount from transactions');
     await openTab(p2, 'budgets');
@@ -160,11 +160,11 @@ const shot = (page, name) => page.screenshot({ path: `${OUTPUT}/v5fix_${name}.pn
     await openTab(p2, 'home');
     failReports = true;
     await p2.evaluate(() => { getCache.clear(); return loadHomeTab(); });
-    await p2.waitForSelector('#home-hero-sub .hero-retry', { timeout: 10000 }).catch(() => {});
+    await p2.waitForSelector('#home-hero-retry .hero-retry', { timeout: 10000 }).catch(() => {});
     failReports = false;
-    await p2.click('#home-hero-sub .hero-retry');
-    await p2.waitForFunction(() => document.getElementById('home-hero-sub').textContent.includes('budget ·'), null, { timeout: 10000 }).catch(() => {});
-    assert((await p2.textContent('#home-hero-sub')).startsWith('of ฿5,000 budget'), `Home: Try again recovers (got "${await p2.textContent('#home-hero-sub')}")`);
+    await p2.click('#home-hero-retry .hero-retry');
+    await p2.waitForFunction(() => document.getElementById('home-hero-sub').textContent.includes('spent of'), null, { timeout: 10000 }).catch(() => {});
+    assert(/spent of ฿5,000/.test(await p2.textContent('#home-hero-sub')) && await p2.isVisible('#tab-home'), `Home: Try again recovers, without leaving Home (got "${await p2.textContent('#home-hero-sub')}")`);
     assert(e2.length === 0, `no page errors (got ${JSON.stringify(e2)})`);
     await p2.context().close();
 
@@ -234,7 +234,8 @@ const shot = (page, name) => page.screenshot({ path: `${OUTPUT}/v5fix_${name}.pn
     await p3.waitForSelector('#add-expense-modal', { state: 'hidden', timeout: 5000 }).catch(() => {});
     assert(await p3.isHidden('#add-expense-modal'), 'B3: a backdrop tap closes it');
 
-    // B6: Shared bills empty state + New bill
+    // B6: Shared bills empty state + New bill (Account in the redesign)
+    await p3.evaluate(() => switchTab('more'));
     assert(await p3.isVisible('#bills-empty-state') && (await p3.getAttribute('#bills-empty-state', 'class')).includes('empty-dashed') && (await p3.textContent('#bills-empty-state')).startsWith('No shared bills yet.'), 'B6: dashed empty state');
     await p3.click('#new-bill-button');
     await p3.waitForSelector('#bill-modal:not([hidden])');
@@ -247,7 +248,8 @@ const shot = (page, name) => page.screenshot({ path: `${OUTPUT}/v5fix_${name}.pn
     await api(`/tax/${U}/${taxYear}/incomes`, { method: 'POST', body: JSON.stringify({ kind: 'salary', amount: 900000, withheld: 20000, payer: 'Acme' }) });
     await api(`/transactions/${U}`, { method: 'POST', body: JSON.stringify({ type: 'expense', amount: 120, category_id: food.id, description: 'Lunch on account', from_account_id: acct.id, transaction_date: new Date().toISOString() }) });
     await p3.evaluate(() => { getCache.clear(); return loadHomeTab(); });
-    await p3.waitForSelector('#transaction-list .transaction-row', { timeout: 15000 });
+    await p3.evaluate(() => switchTab('home'));
+    await p3.waitForSelector('#home-money', { timeout: 15000 });
     if (inSeason) {
       await p3.waitForSelector('#home-tax:not([hidden])', { timeout: 15000 });
       await p3.waitForFunction(() => /^File PND 9[01] by 31 Mar$/.test(document.getElementById('home-tax-meta').textContent), null, { timeout: 15000 }).catch(() => {});
@@ -259,11 +261,11 @@ const shot = (page, name) => page.screenshot({ path: `${OUTPUT}/v5fix_${name}.pn
     } else {
       assert(true, 'B4: tax row is out of season today (skipped)');
     }
-    const homeMeta = await p3.$eval('#transaction-list .transaction-row .row-meta', (n) => n.textContent);
+    // Home has no Recent list in the redesign; History rows carry the account.
     await openTab(p3, 'transactions');
     await p3.waitForSelector('#txn-full-list .transaction-row', { timeout: 15000 });
     const histMeta = await p3.$eval('#txn-full-list .transaction-row .row-meta', (n) => n.textContent);
-    assert(homeMeta === histMeta && homeMeta.includes('Savings'), `B5: Home Recent meta = History meta (got "${homeMeta}" / "${histMeta}")`);
+    assert(histMeta.includes('Savings'), `B5: History meta shows the account (got "${histMeta}")`);
 
     // B7: field size audit, every tab and every sheet
     const small = [];

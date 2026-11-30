@@ -1209,6 +1209,23 @@ const HERO_SKELETON_LINE = '<span class="skeleton skeleton-line"></span>';
 // "Couldn't load …" + a Try again that drops the cached report and re-renders.
 function heroError(sub, message, retry) {
   sub.innerHTML = `<span>${escapeHtml(message)}</span> <button type="button" class="text-action hero-retry">Try again</button>`;
+  // Home's hero is itself a button (tap -> Budgets): a button can't hold
+  // another, so the Try again lands just under it instead.
+  const host = sub.closest('button');
+  if (host) {
+    sub.textContent = message;
+    let row = document.getElementById(`${host.id}-retry`);
+    if (!row) { row = document.createElement('div'); row.id = `${host.id}-retry`; row.className = 'hero-retry-row'; (host.nextElementSibling && host.nextElementSibling.classList.contains('round-actions') ? host.nextElementSibling : host).after(row); }
+    row.innerHTML = '<button type="button" class="text-action hero-retry">Try again</button>';
+    row.hidden = false;
+    row.querySelector('.hero-retry').addEventListener('click', () => {
+      getCache.delete(CYCLE_REPORT_PATH());
+      row.hidden = true;
+      sub.innerHTML = HERO_SKELETON_LINE;
+      retry();
+    }, { once: true });
+    return;
+  }
   sub.querySelector('.hero-retry').addEventListener('click', () => {
     getCache.delete(CYCLE_REPORT_PATH());
     sub.innerHTML = HERO_SKELETON_LINE;

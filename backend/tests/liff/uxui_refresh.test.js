@@ -74,7 +74,7 @@ const toastText = (page) => page.textContent('#toast');
     });
 
     // --- Nav: highlight for every panel ---
-    const expected = { home: 'home', tasks: 'tasks', transactions: 'transactions', budgets: 'money', networth: 'money', tax: 'more', settings: 'more', more: 'more' };
+    const expected = { home: 'home', tasks: 'tasks', transactions: 'financial', budgets: 'financial', networth: 'wealth', tax: 'wealth', settings: 'account', more: 'account' };
     const lit = {};
     for (const tab of Object.keys(expected)) { await openTab(page, tab); lit[tab] = await navActive(page); }
     assert(Object.entries(expected).every(([tab, nav]) => lit[tab] === nav), `nav highlight per panel (got ${JSON.stringify(lit)})`);
@@ -83,7 +83,7 @@ const toastText = (page) => page.textContent('#toast');
     // --- Add button only where it belongs ---
     const fab = {};
     for (const tab of ['home', 'transactions', 'tasks', 'tax', 'budgets', 'networth', 'more', 'settings']) { await openTab(page, tab); fab[tab] = await page.isVisible('#fab-add'); }
-    assert(fab.home && fab.transactions && fab.tasks && fab.tax && !fab.budgets && !fab.networth && !fab.more && !fab.settings, `Add button visibility (got ${JSON.stringify(fab)})`);
+    assert(fab.home && fab.transactions && fab.tasks && fab.tax && fab.budgets && !fab.networth && !fab.more && !fab.settings, `Add button visibility (got ${JSON.stringify(fab)})`);
 
     // --- More: no header avatar; profile card opens Settings ---
     await openTab(page, 'more');
@@ -172,7 +172,7 @@ const toastText = (page) => page.textContent('#toast');
     if (await page.isVisible('#add-menu-modal')) await page.click('[data-add="expense"]'); // v6: + opens the add menu on Home/History
     await page.waitForSelector('#add-expense-modal:not([hidden])');
     await page.setInputFiles('#field-receipt-image', { name: 'r.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64') });
-    await page.waitForSelector('#ai-block:not([hidden])', { timeout: 15000 });
+    await page.waitForSelector('#ai-block:not([hidden])', { timeout: 15000 }).catch(async (e) => { console.log('DBG', await page.evaluate(() => ({ status: document.getElementById('scan-status').textContent, modal: !document.getElementById('add-expense-modal').hidden, qa: !document.getElementById('quick-add-modal').hidden, menu: !document.getElementById('add-menu-modal').hidden }))); throw e; });
     const chips = await page.$$eval('#ai-chips .tool-chip', (cs) => cs.map((c) => c.textContent));
     assert(chips.join('|') === 'Receipt OCR|Duplicate check: none|Category match', `tool chips (got ${chips.join('|')})`);
     assert((await page.textContent('.amount-field .ai-tag')) === 'AI', 'amount tagged AI');
@@ -214,15 +214,19 @@ const toastText = (page) => page.textContent('#toast');
     }
     // Dark mode keeps the tokens: the page background follows --background.
     const darkBg = await page.evaluate(() => [getComputedStyle(document.body).backgroundColor, getComputedStyle(document.documentElement).getPropertyValue('--background').trim()]);
-    assert(darkBg[0] === 'rgb(31, 30, 29)' && darkBg[1].toUpperCase() === '#1F1E1D', `dark background token in use (got ${darkBg})`);
+    assert(darkBg[0] === 'rgb(48, 50, 54)' && darkBg[1].toUpperCase() === '#303236', `Fusion dark background token in use (got ${darkBg})`);
     assert(errors.length === 0, `no page JS errors (got ${JSON.stringify(errors)})`);
 
     // --- First week: a new user sees Get set up ---
     const fresh = await openApp(browser, N);
-    await fresh.page.waitForSelector('#home-setup-list .setup-row', { timeout: 15000 });
+    await fresh.page.waitForSelector('#home-setup:not([hidden]) .setup-next .row-title', { timeout: 15000 });
+    assert(/^Next: /.test(await fresh.page.textContent('#home-setup-next .row-title')) && await fresh.page.isVisible('#home-setup-next .setup-start'), 'collapsed: the next step with Start');
+    await fresh.page.click('#home-setup-toggle');
     const setup = await fresh.page.$$eval('#home-setup-list .setup-row', (rs) => rs.map((r) => r.textContent.replace(/\s+/g, ' ').trim()));
-    assert(setup.length === 4 && (await fresh.page.textContent('#home-setup-count')) === '0 of 4', `checklist with 4 steps, none done (got ${JSON.stringify(setup)})`);
-    assert(await fresh.page.isVisible('#home-import') && await fresh.page.isHidden('#add-bill-button') && await fresh.page.isVisible('#home-pulse-note') && await fresh.page.isHidden('#home-pulse'), 'first week: Scan / Speak / Import, a note instead of the pulse');
+    assert(setup.length === 5 && (await fresh.page.textContent('#home-setup-count')) === '1 of 5', `checklist with 5 steps, LINE sign-in done (got ${JSON.stringify(setup)})`);
+    assert(await fresh.page.isVisible('#add-bill-button') && await fresh.page.isVisible('#home-scan') && await fresh.page.isVisible('#home-expense') && await fresh.page.isVisible('#quick-add-open'), 'four round actions and the quick-add bar');
+    await fresh.page.click('#home-setup-hide');
+    assert(await fresh.page.isHidden('#home-setup'), 'Hide hides the set-up card');
     await shot(fresh.page, 'home_firstweek_light');
     assert(fresh.errors.length === 0, `no page JS errors for the new user (got ${JSON.stringify(fresh.errors)})`);
   } finally {

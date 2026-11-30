@@ -47,10 +47,12 @@ async function openApp(browser, setup) {
   try {
     const { page, errors } = await openApp(browser);
 
-    // --- First week with one entry: the checklist renders and ticks "Log your first entry" ---
-    await page.waitForSelector('#home-setup-list .setup-row', { timeout: 15000 });
-    const first = await page.$eval('#home-setup-list [data-step="entry"]', (b) => ({ done: b.classList.contains('is-done'), text: b.textContent.replace(/\s+/g, ' ').trim() }));
-    assert(first.done && (await page.textContent('#home-setup-count')) === '1 of 4', `first week with an entry: "Log your first entry" done, 1 of 4 (got ${JSON.stringify(first)})`);
+    // --- First week: Get set up (5 steps); signing in with LINE is already done ---
+    await page.waitForSelector('#home-setup:not([hidden]) .setup-next .row-title', { timeout: 15000 });
+    await page.click('#home-setup-toggle');
+    const first = await page.$eval('#home-setup-list [data-step="line"]', (b) => ({ done: b.classList.contains('is-done'), text: b.textContent.replace(/\s+/g, ' ').trim() }));
+    const count = await page.textContent('#home-setup-count');
+    assert(first.done && /^\d of 5$/.test(count) && count !== '0 of 5', `first week: "Sign in with LINE" done, n of 5 (got ${JSON.stringify(first)}, ${count})`);
 
     // --- Edit a recurring rule ---
     await openTab(page, 'budgets');
