@@ -214,50 +214,8 @@ const userController = {
         return res.status(400).json({ error: 'Send { "confirm": "DELETE" } to delete this account and all of its data.' });
       }
 
-      const { BUCKET } = require('../services/receiptThumbnail');
-      const { SLIP_BUCKET } = require('../services/groupLedger');
-      // Everything in the user's folder of a private bucket: receipt
-      // thumbnails, and payment slips they sent for group bills.
-      const removeFolder = async (bucket) => {
-        let removed = 0;
-        for (;;) {
-          const { data: files, error: listError } = await supabase.storage.from(bucket).list(line_user_id, { limit: 1000 });
-          if (listError || !files || files.length === 0) break;
-          const { error: removeError } = await supabase.storage.from(bucket).remove(files.map((f) => `${line_user_id}/${f.name}`));
-          if (removeError) throw removeError;
-          removed += files.length;
-          if (files.length < 1000) break;
-        }
-        return removed;
-      };
-      // Revoke Google Calendar access on Google's side before the token goes.
-      try {
-        await require('../services/googleCalendar').unlinkCalendar(line_user_id);
-      } catch (calendarError) {
-        console.warn(`[gcal] unlink on delete failed (${calendarError.message})`);
-      }
-      const thumbnails = await removeFolder(BUCKET);
-      await removeFolder(SLIP_BUCKET);
-      await removeFolder(require('../services/tax/taxDocuments').BUCKET);
-      // Slips other members sent for bills this user collected: those bills
-      // go with the user row (cascade), so their slips go too.
-      const { data: owned } = await supabase.from('group_expenses').select('id').eq('payer_line_user_id', line_user_id);
-      if (owned && owned.length) {
-        const { data: slips } = await supabase.from('group_expense_shares').select('slip_path').in('expense_id', owned.map((b) => b.id)).not('slip_path', 'is', null);
-        if (slips && slips.length) await supabase.storage.from(SLIP_BUCKET).remove(slips.map((x) => x.slip_path));
-      }
-
-      const counted = async (table) => {
-        const { data, error } = await supabase.from(table).delete().eq('line_user_id', line_user_id).select('line_user_id');
-        if (error) throw error;
-        return data.length;
-      };
-      const transactions = await counted('transactions');
-      await counted('recurring_transactions');
-      const { data: user, error } = await supabase.from('users').delete().eq('line_user_id', line_user_id).select('line_user_id');
-      if (error) throw error;
-
-      res.json({ success: true, deleted: { user: user.length, transactions, thumbnails } });
+      const deleted = await require('../services/accountErase').eraseAccount(line_user_id);
+      res.json({ success: true, deleted });
     } catch (error) {
       console.error('Error in deleteUser:', error);
       res.status(500).json({ error: error.message });

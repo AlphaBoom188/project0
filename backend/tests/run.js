@@ -10,7 +10,13 @@
 //
 // Needs the backend running (npm start) -- suites go through the real HTTP API.
 // The liff suites drive the installed Google Chrome via playwright-core.
-const { spawn } = require('child_process');
+//
+// Leftovers: a suite stopped part-way skips its own cleanup, and its test_
+// users then live on in the real database (their reminders even try to push).
+// scripts/test-cleanup.js runs at the start (test_ users 60+ minutes old) and
+// at the end or on Ctrl-C/kill (test_ users created during this run).
+// TEST_CLEANUP=off skips both, e.g. to inspect a failed suite's data.
+const { spawn, spawnSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { BASE } = require('./lib');
@@ -31,9 +37,25 @@ const suites = groups.flatMap((group) => {
 // Chrome it launched. (spawnSync's timeout killed only the Node process; the
 // browser kept the output pipe open and the whole run stalled.)
 const SUITE_TIMEOUT_MS = 10 * 60 * 1000; // qa-seed suites take ~4 min on a slow Supabase day
+const RUN_STARTED = new Date(Date.now() - 60000).toISOString(); // a minute of slack for clock skew with the DB
+function testCleanup(label, ...cleanupArgs) {
+  if (process.env.TEST_CLEANUP === 'off') return;
+  const r = spawnSync(process.execPath, [path.join(__dirname, '..', 'scripts', 'test-cleanup.js'), ...cleanupArgs], { encoding: 'utf8', timeout: 5 * 60 * 1000 });
+  const summary = `${r.stdout || ''}${r.stderr || ''}`.split('\n').filter((l) => l && !l.startsWith('◇')).join(' / ');
+  if (r.status !== 0 || !/test users: 0,/.test(summary)) console.log(`[cleanup ${label}] ${summary || `exit ${r.status}`}`);
+}
+let currentChild = null;
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.on(signal, () => {
+    if (currentChild) { try { process.kill(-currentChild.pid, 'SIGKILL'); } catch { /* gone */ } }
+    testCleanup('after interrupt', '--since', RUN_STARTED);
+    process.exit(130);
+  });
+}
 function runSuite(rel) {
   return new Promise((resolve) => {
     const child = spawn(process.execPath, [path.join(__dirname, rel)], { cwd: __dirname, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    currentChild = child;
     let out = '';
     let timedOut = false;
     child.stdout.on('data', (d) => { out += d; });
@@ -64,6 +86,7 @@ function runSuite(rel) {
     process.exit(1);
   }
 
+  testCleanup('stale', '--min-age', '60');
   const results = [];
   for (const rel of suites) {
     const started = Date.now();
@@ -83,6 +106,8 @@ function runSuite(rel) {
     }
   }
 
+  currentChild = null;
+  testCleanup('end of run', '--since', RUN_STARTED);
   const failedSuites = results.filter((r) => !r.ok);
   const totalPassed = results.reduce((n, r) => n + r.passed, 0);
   console.log(`\n${results.length - failedSuites.length}/${results.length} suites passed, ${totalPassed} checks passed.`);

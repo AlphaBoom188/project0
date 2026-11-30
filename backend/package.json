@@ -14,7 +14,8 @@
     "qa:seed": "node scripts/qa-seed.js",
     "qa:reset": "node scripts/qa-seed.js --reset",
     "qa:smoke": "node tests/run.js qa_smoke",
-    "release": "node scripts/release.js"
+    "release": "node scripts/release.js",
+    "test:cleanup": "node scripts/test-cleanup.js"
   },
   "keywords": [],
   "author": "",
