@@ -951,10 +951,10 @@ function confirmAction(message, confirmLabel = 'Delete') {
 //
 // Persisted client-side only (localStorage), not a backend preference -- the
 // <head> inline script already applied any saved choice before first paint.
-// The phone's status bar follows the page background (palette + mode).
+// The phone's status bar follows the top band (--head) for the mode.
 function syncThemeColor() {
   const meta = document.querySelector('meta[name="theme-color"]');
-  const bg = getComputedStyle(document.documentElement).getPropertyValue('--background').trim();
+  const bg = getComputedStyle(document.documentElement).getPropertyValue('--head').trim();
   if (meta && bg) meta.setAttribute('content', bg);
 }
 
@@ -978,31 +978,6 @@ function applyTheme(choice) {
   redrawThemedCharts();
 }
 
-// v6 palettes: data-palette on <html> (absent = clay), saved per phone. The
-// <head> script in index.html applies the saved one before first paint and
-// must list the same names.
-const PALETTES = ['clay', 'ember', 'midnight', 'aura'];
-function currentPalette() {
-  return document.documentElement.getAttribute('data-palette') || 'clay';
-}
-function applyPalette(name) {
-  const palette = PALETTES.includes(name) ? name : 'clay';
-  if (palette === 'clay') document.documentElement.removeAttribute('data-palette');
-  else document.documentElement.setAttribute('data-palette', palette);
-  for (const card of document.querySelectorAll('[data-palette-option]')) {
-    card.setAttribute('aria-checked', String(card.dataset.paletteOption === palette));
-  }
-  syncThemeColor();
-  redrawThemedCharts();
-}
-function setPalette(name) {
-  try {
-    if (name === 'clay') localStorage.removeItem('palette');
-    else localStorage.setItem('palette', name);
-  } catch { /* private mode: this visit only */ }
-  applyPalette(name);
-}
-
 function setTheme(choice) {
   if (choice === 'system') {
     localStorage.removeItem('theme');
@@ -1016,12 +991,7 @@ for (const button of el.themeOptionButtons) {
   button.addEventListener('click', () => setTheme(button.dataset.themeOption));
 }
 
-for (const card of document.querySelectorAll('[data-palette-option]')) {
-  card.addEventListener('click', () => setPalette(card.dataset.paletteOption));
-}
-
 applyTheme(localStorage.getItem('theme') || 'system');
-applyPalette(currentPalette());
 // "System" follows the OS live, without going through applyTheme().
 window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
   syncThemeColor();
@@ -1046,25 +1016,28 @@ const TAB_LOADERS = {
 };
 
 let currentTab = 'home';
-// v5 nav: 5 items. Every panel keeps its id; budgets/networth light up
-// Money (last one used is remembered), tax/settings/more light up More.
-const NAV_FOR_TAB = { budgets: 'money', networth: 'money', tax: 'more', settings: 'more', more: 'more', groups: 'more' };
-const NO_FAB_TABS = new Set(['budgets', 'networth', 'more', 'settings', 'groups']);
-function lastMoneyView() {
-  try { return localStorage.getItem('moneyView') === 'networth' ? 'networth' : 'budgets'; } catch { return 'budgets'; }
+// Redesign nav (MUEK_REDESIGN_HANDOFF.md 2.1): Home, Tasks, Financial
+// (History | Budgets), Wealth (Invest | Tax), Account. Every panel keeps its
+// tab-* id; the two switched tabs remember their last view (moneyView for
+// Financial, wealthView for Wealth). `money` is the old name for Financial.
+const NAV_FOR_TAB = { transactions: 'financial', budgets: 'financial', networth: 'wealth', tax: 'wealth', more: 'account', settings: 'account', groups: 'account' };
+const SUB_VIEWS = { financial: { key: 'moneyView', views: ['transactions', 'budgets'] }, wealth: { key: 'wealthView', views: ['networth', 'tax'] } };
+const NO_FAB_TABS = new Set(['networth', 'more', 'settings', 'groups']);
+function lastView(group) {
+  const { key, views } = SUB_VIEWS[group];
+  try { const v = localStorage.getItem(key); return views.includes(v) ? v : views[0]; } catch { return views[0]; }
 }
 
 function switchTab(tabName) {
-  if (tabName === 'money') tabName = lastMoneyView();
+  if (tabName === 'money') tabName = 'financial';
+  if (tabName === 'account') tabName = 'more';
+  if (SUB_VIEWS[tabName]) tabName = lastView(tabName);
   if (!el.tabPanels[tabName]) tabName = 'home';
-  if (tabName === 'budgets' || tabName === 'networth') {
-    try { localStorage.setItem('moneyView', tabName); } catch { /* private mode */ }
-    for (const b of document.querySelectorAll('.money-switch [data-money]')) b.setAttribute('aria-selected', String(b.dataset.money === tabName));
-  }
+  const navName = NAV_FOR_TAB[tabName] || tabName;
+  if (SUB_VIEWS[navName]) { try { localStorage.setItem(SUB_VIEWS[navName].key, tabName); } catch { /* private mode */ } }
   for (const [name, panel] of Object.entries(el.tabPanels)) {
     panel.hidden = name !== tabName;
   }
-  const navName = NAV_FOR_TAB[tabName] || tabName;
   for (const button of el.navTabs) {
     const on = button.dataset.tab === navName;
     button.classList.toggle('active', on);

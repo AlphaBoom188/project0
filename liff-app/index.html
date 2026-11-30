@@ -3,20 +3,17 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#06c755" />
+  <meta name="theme-color" content="#ECEBE5" />
   <title>Muek</title>
-  <link rel="stylesheet" href="style.css?v=20261130b" />
+  <link rel="stylesheet" href="style.css?v=20261201a" />
   <script>
-    // Set the palette (data-palette, absent = clay) and the mode (data-theme,
-    // absent = system) before first paint to avoid a flash of the wrong theme.
-    // app.js PALETTES must list the same names.
+    // Set the mode (data-theme, absent = match the phone) before first paint
+    // to avoid a flash of the wrong theme.
     (function () {
       var root = document.documentElement;
       try {
         var saved = localStorage.getItem('theme');
         if (saved === 'light' || saved === 'dark') root.setAttribute('data-theme', saved);
-        var palette = localStorage.getItem('palette');
-        if (palette === 'ember' || palette === 'midnight' || palette === 'aura') root.setAttribute('data-palette', palette);
       } catch (e) { /* private mode: defaults */ }
     })();
   </script>
@@ -522,34 +519,11 @@
         <div class="settings-card">
           <p class="settings-label" id="mode-label">Mode</p>
           <div class="theme-toggle seg" role="group" aria-labelledby="mode-label">
-            <button type="button" class="theme-toggle-button" id="theme-option-system" data-theme-option="system">System</button>
+            <button type="button" class="theme-toggle-button" id="theme-option-system" data-theme-option="system">Match phone</button>
             <button type="button" class="theme-toggle-button" id="theme-option-light" data-theme-option="light">Light</button>
             <button type="button" class="theme-toggle-button" id="theme-option-dark" data-theme-option="dark">Dark</button>
           </div>
-          <p class="settings-label" id="palette-label">Theme</p>
-          <div class="palette-grid" role="radiogroup" aria-labelledby="palette-label">
-            <button type="button" class="palette-card" role="radio" aria-checked="true" data-palette-option="clay" id="palette-option-clay">
-              <span class="palette-swatch" aria-hidden="true"><span class="sw-60"></span><span class="sw-30"></span><span class="sw-10"></span></span>
-              <span class="palette-text"><span class="palette-name">Clay</span><span class="palette-sub">Current look</span></span>
-              <span class="palette-check" aria-hidden="true"></span>
-            </button>
-            <button type="button" class="palette-card" role="radio" aria-checked="false" data-palette-option="ember" id="palette-option-ember">
-              <span class="palette-swatch" aria-hidden="true"><span class="sw-60"></span><span class="sw-30"></span><span class="sw-10"></span></span>
-              <span class="palette-text"><span class="palette-name">Ember</span><span class="palette-sub">Orange, beige, charcoal</span></span>
-              <span class="palette-check" aria-hidden="true"></span>
-            </button>
-            <button type="button" class="palette-card" role="radio" aria-checked="false" data-palette-option="midnight" id="palette-option-midnight">
-              <span class="palette-swatch" aria-hidden="true"><span class="sw-60"></span><span class="sw-30"></span><span class="sw-10"></span></span>
-              <span class="palette-text"><span class="palette-name">Midnight</span><span class="palette-sub">Navy, cream, lime</span></span>
-              <span class="palette-check" aria-hidden="true"></span>
-            </button>
-            <button type="button" class="palette-card" role="radio" aria-checked="false" data-palette-option="aura" id="palette-option-aura">
-              <span class="palette-swatch" aria-hidden="true"><span class="sw-60"></span><span class="sw-30"></span><span class="sw-10"></span></span>
-              <span class="palette-text"><span class="palette-name">Aura</span><span class="palette-sub">Navy, lilac, indigo</span></span>
-              <span class="palette-check" aria-hidden="true"></span>
-            </button>
-          </div>
-          <p class="settings-note">Each theme has a light and a dark version. Your choice is saved on this phone.</p>
+          <p class="settings-note">Saved on this phone.</p>
         </div>
         <h3 class="settings-subtitle">Budget cycle</h3>
         <div class="settings-card">
@@ -705,17 +679,17 @@
         <span class="icon nav-pill"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="6" height="6" rx="1"/><path d="m3 17 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/></svg></span>
         <span class="nav-tab-label">Tasks</span>
       </button>
-      <button type="button" class="nav-tab" data-tab="transactions">
-        <span class="icon nav-pill"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/></svg></span>
-        <span class="nav-tab-label">History</span>
+      <button type="button" class="nav-tab" data-tab="financial">
+        <span class="icon nav-pill"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/></svg></span>
+        <span class="nav-tab-label">Financial</span>
       </button>
-      <button type="button" class="nav-tab" data-tab="money">
-        <span class="icon nav-pill"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg></span>
-        <span class="nav-tab-label">Money</span>
+      <button type="button" class="nav-tab" data-tab="wealth">
+        <span class="icon nav-pill"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="m19 9-5 5-4-4-3 3"/></svg></span>
+        <span class="nav-tab-label">Wealth</span>
       </button>
-      <button type="button" class="nav-tab" data-tab="more">
-        <span class="icon nav-pill"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg></span>
-        <span class="nav-tab-label">More</span>
+      <button type="button" class="nav-tab" data-tab="account">
+        <span class="icon nav-pill"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span>
+        <span class="nav-tab-label">Account</span>
       </button>
     </nav>
   </div>
@@ -1896,12 +1870,12 @@
   <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
   <script src="/liff-config.js"></script>
   <!-- Chart.js for the Net Worth performance chart; app.js renders everything else without it if this is blocked. -->
-  <script src="app.js?v=20261130b"></script>
-  <script src="tasks.js?v=20261130b"></script>
-  <script src="tax.js?v=20261130b"></script>
-  <script src="insights.js?v=20261130b"></script>
-  <script src="money.js?v=20261130b"></script>
-  <script src="slips.js?v=20261130b"></script>
-  <script src="actions.js?v=20261130b"></script>
+  <script src="app.js?v=20261201a"></script>
+  <script src="tasks.js?v=20261201a"></script>
+  <script src="tax.js?v=20261201a"></script>
+  <script src="insights.js?v=20261201a"></script>
+  <script src="money.js?v=20261201a"></script>
+  <script src="slips.js?v=20261201a"></script>
+  <script src="actions.js?v=20261201a"></script>
 </body>
 </html>
