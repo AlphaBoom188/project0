@@ -63,7 +63,7 @@ const seed = (...extra) => execFileSync(process.execPath, [path.join(BACKEND, 's
   await page.waitForSelector('#app:not([hidden])', { timeout: 20000 });
   await page.waitForTimeout(2500);
   assert(!(await page.evaluate(() => /฿\d/.test(document.getElementById('tab-home').innerText))), 'Hide amounts on open: the next visit starts masked');
-  await page.evaluate(() => { localStorage.setItem('hideOnOpen', '0'); localStorage.setItem('hideAmounts', '0'); });
+  await page.evaluate(() => { localStorage.setItem('hideOnOpen', '0'); setAmountsHidden(false); });
 
   // --- Tasks + menu ---
   await page.evaluate(() => switchTab('tasks'));
@@ -88,7 +88,8 @@ const seed = (...extra) => execFileSync(process.execPath, [path.join(BACKEND, 's
     const inputs = await page.$$('#alloc-rows [data-alloc-key]');
     await inputs[0].fill('150');
     await page.waitForTimeout(200);
-    assert((await page.textContent('#alloc-stays')).startsWith('฿50 stays in') && (await page.textContent('#alloc-move')) === 'Move ฿150 to 1 place', 'Allocate: 200 -> 150 leaves ฿50; the button says what moves');
+    const foot = { stays: await page.textContent('#alloc-stays'), move: await page.textContent('#alloc-move'), sum: await page.textContent('#alloc-sum') };
+    assert(foot.stays.startsWith('฿50 stays in') && foot.move === 'Move ฿150 to 1 place', `Allocate: 200 -> 150 leaves ฿50; the button says what moves (got ${JSON.stringify(foot)})`);
     await inputs[0].fill('250');
     await page.waitForTimeout(200);
     assert(await page.isDisabled('#alloc-move') && /more than the amount/.test(await page.textContent('#alloc-stays')), 'over the amount: blocked with a red line');

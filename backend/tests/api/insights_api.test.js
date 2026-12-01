@@ -20,6 +20,8 @@ const controller = require(`${BACKEND}/controllers/lineWebhookController.js`);
 
 const U = `test_insight_${crypto.randomBytes(4).toString('hex')}`;
 const call = (method, p, body) => fetch(`${BASE}/api${p}`, { method, headers: { 'Content-Type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) }).then(async (r) => ({ status: r.status, body: await r.json().catch(() => ({})) }));
+// k months back on a fixed day of the month (Bangkok noon).
+const monthsAgoOn = (k, day) => { const b = new Date(Date.now() + 7 * 3600000); return new Date(Date.UTC(b.getUTCFullYear(), b.getUTCMonth() - k, day, 5)).toISOString(); };
 const daysAgo = (n) => new Date(Date.now() - n * 86400000).toISOString().replace(/T.*/, 'T05:00:00Z');
 
 (async () => {
@@ -29,7 +31,7 @@ const daysAgo = (n) => new Date(Date.now() - n * 86400000).toISOString().replace
     const other = cats.find((c) => c.name === 'Others');
     const income = cats.find((c) => c.type === 'income');
     const rows = [
-      ...[0, 30, 60, 90].map((d) => ({ amount: 419, type: 'expense', category_id: other.id, description: 'NETFLIX.COM', transaction_date: daysAgo(d + 1) })),
+      ...[1, 2, 3, 4].map((k) => ({ amount: 419, type: 'expense', category_id: other.id, description: 'NETFLIX.COM', transaction_date: monthsAgoOn(k, 10) })), // same day each month, whatever today is
       ...[0, 30, 60].map((d) => ({ amount: 799, type: 'expense', category_id: other.id, description: 'TRUEMOVE H 0812345678', transaction_date: daysAgo(d + 2) })),
       ...[0, 30, 60].map((d) => ({ amount: 199, type: 'expense', category_id: other.id, description: 'YouTube Premium', transaction_date: daysAgo(d + 3) })),
       ...[0, 30, 60].map((d) => ({ amount: 149, type: 'expense', category_id: other.id, description: 'SPOTIFY', transaction_date: daysAgo(d + 6) })),

@@ -78,8 +78,10 @@ async function cleanup() {
   assert(alerts.length === 1 && pushed.length === 0, 'a chat entry returns the alert for its Saved card and pushes nothing');
   await db.from('transactions').delete().eq('line_user_id', U);
   require(`${BACKEND}/services/pushPolicy.js`)._reset();
+  await db.from('users').update({ push_day: null, push_count: 0 }).eq('line_user_id', U); // the daily cap is stored now (migration 029)
   alerts = await spend(catA.id, 120, { channel: 'recurring' });
   assert(alerts.length === 1, 'other channels still return the alert');
+  for (let i = 0; i < 40 && !pushed.length; i += 1) await new Promise((r) => setTimeout(r, 100)); // the push is fire-and-forget
   const quiet = require(`${BACKEND}/services/pushPolicy.js`).inQuietHours();
   assert(quiet ? pushed.length === 0 : (pushed.length === 1 && pushed[0].to === U && /Bot Bucket/.test(pushed[0].text) && pushed[0].messages[0].type === 'flex'), `other channels push one event budget card (outside quiet hours) (got ${JSON.stringify(pushed.map((p) => p.text))})`);
 
