@@ -541,8 +541,7 @@ const portfolioController = {
   async getPortfolio(req, res) {
     try {
       const { line_user_id } = req.params;
-      const { holdings: computed, lotsByHolding, fxRate, totals, allocationByType } = await loadPortfolio(line_user_id);
-      const emergencyFund = await fetchEmergencyFundStatus(line_user_id);
+      const [{ holdings: computed, lotsByHolding, fxRate, totals, allocationByType }, emergencyFund] = await Promise.all([loadPortfolio(line_user_id), fetchEmergencyFundStatus(line_user_id)]);
       const firstTrade = firstTradeOf(Object.values(lotsByHolding).flat());
 
       res.json({

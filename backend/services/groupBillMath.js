@@ -98,4 +98,15 @@ function memberBalances(bills, me, memberIds) {
   }));
 }
 
-module.exports = { owesOn, unpaidShares, isFullyPaid, paidPositions, reminderDigest, leaderboard, memberStatus, unpaidTotal, memberBalances };
+// A bill's due date (YYYY-MM-DD, migration 031) against today (Bangkok YYYY-MM-DD).
+// -> { days, en, th } with days < 0 overdue, 0 today, 1 tomorrow; null when later or unset.
+function dueStatus(dueDate, today) {
+  if (!dueDate || !today) return null;
+  const days = Math.round((Date.parse(`${String(dueDate).slice(0, 10)}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86400000);
+  if (!Number.isFinite(days) || days > 1) return null;
+  if (days === 1) return { days, en: 'Due tomorrow', th: 'ครบกำหนดพรุ่งนี้' };
+  if (days === 0) return { days, en: 'Due today', th: 'ครบกำหนดวันนี้' };
+  return { days, en: `Overdue ${-days} day${days === -1 ? '' : 's'}`, th: `เลยกำหนด ${-days} วัน` };
+}
+
+module.exports = { dueStatus, owesOn, unpaidShares, isFullyPaid, paidPositions, reminderDigest, leaderboard, memberStatus, unpaidTotal, memberBalances };

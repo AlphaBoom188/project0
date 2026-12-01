@@ -82,19 +82,28 @@ function buildReport({ start, end, txns = [], prevTxns = [], categories = [] }) 
   };
 }
 
+// One round trip: the cycle day, the categories and a window that covers the
+// two cycles whatever the cycle day is (about 4 months) load together; the
+// rows are then split by the user's actual cycles.
 async function loadReport(lineUserId, { offset = -1, now = new Date() } = {}) {
-  const { data: user, error } = await supabase.from('users').select('billing_cycle_start_day').eq('line_user_id', lineUserId).maybeSingle();
-  if (error) throw error;
-  const cur = cycleRange(user && user.billing_cycle_start_day, offset, now);
-  const prev = cycleRange(user && user.billing_cycle_start_day, offset - 1, now);
+  let from = Infinity;
+  let to = -Infinity;
+  for (let d = 1; d <= 31; d += 1) {
+    from = Math.min(from, cycleRange(d, offset - 1, now).start.getTime());
+    to = Math.max(to, cycleRange(d, offset, now).end.getTime());
+  }
   const cols = 'id, type, amount, description, category_id, transaction_date';
-  const [a, b, c] = await Promise.all([
-    supabase.from('transactions').select(cols).eq('line_user_id', lineUserId).in('type', ['income', 'expense']).gte('transaction_date', cur.start.toISOString()).lt('transaction_date', cur.end.toISOString()).limit(10000),
-    supabase.from('transactions').select(cols).eq('line_user_id', lineUserId).in('type', ['income', 'expense']).gte('transaction_date', prev.start.toISOString()).lt('transaction_date', prev.end.toISOString()).limit(10000),
+  const [u, t, c] = await Promise.all([
+    supabase.from('users').select('billing_cycle_start_day').eq('line_user_id', lineUserId).maybeSingle(),
+    supabase.from('transactions').select(cols).eq('line_user_id', lineUserId).in('type', ['income', 'expense']).gte('transaction_date', new Date(from).toISOString()).lt('transaction_date', new Date(to).toISOString()).limit(20000),
     supabase.from('categories').select('id, name, type, budget_amount, budget_period').eq('line_user_id', lineUserId),
   ]);
-  for (const r of [a, b, c]) if (r.error) throw r.error;
-  return buildReport({ start: cur.start, end: cur.end, txns: a.data, prevTxns: b.data, categories: c.data });
+  for (const r of [u, t, c]) if (r.error) throw r.error;
+  const day = u.data && u.data.billing_cycle_start_day;
+  const cur = cycleRange(day, offset, now);
+  const prev = cycleRange(day, offset - 1, now);
+  const within = (range) => t.data.filter((x) => { const ms = Date.parse(x.transaction_date); return ms >= range.start.getTime() && ms < range.end.getTime(); });
+  return buildReport({ start: cur.start, end: cur.end, txns: within(cur), prevTxns: within(prev), categories: c.data });
 }
 
 const baht = (n) => `฿${Math.round(Number(n) || 0).toLocaleString('en-US')}`;

@@ -50,11 +50,13 @@ function canAct(r, userId) {
 // user's own and their group reminders.
 async function listForUser(lineUserId, { fromISO, toISO }) {
   const who = `line_user_id.eq.${lineUserId},mention_ids.cs.{${lineUserId}}`;
-  const open = await supabase.from('reminders').select(COLUMNS).or(who).eq('status', 'open')
-    .order('remind_at', { ascending: true, nullsFirst: false }).limit(500);
+  const [open, done] = await Promise.all([
+    supabase.from('reminders').select(COLUMNS).or(who).eq('status', 'open')
+      .order('remind_at', { ascending: true, nullsFirst: false }).limit(500),
+    supabase.from('reminders').select(COLUMNS).or(who).eq('status', 'done')
+      .gte('done_at', fromISO).lt('done_at', toISO).order('done_at', { ascending: false }).limit(200),
+  ]);
   if (open.error) throw open.error;
-  const done = await supabase.from('reminders').select(COLUMNS).or(who).eq('status', 'done')
-    .gte('done_at', fromISO).lt('done_at', toISO).order('done_at', { ascending: false }).limit(200);
   if (done.error) throw done.error;
   return [...open.data, ...done.data];
 }

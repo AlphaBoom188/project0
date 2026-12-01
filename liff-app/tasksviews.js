@@ -7,11 +7,17 @@
 // Saved per phone: localStorage.tasksView (schedule | week | month | list).
 // Uses tasks.js's loaded window (tasks.data: reminders, occurrences, notes,
 // events) and its helpers; draws nothing it can't open.
+// The burger opens the drawer: "Show on calendar" (reminders, to-dos, notes,
+// Google Calendar; localStorage.tasksShow, calendar views only, List keeps
+// everything) and "How items look" = what a Month day shows (titles, dots or
+// a count; localStorage.tasksDensity), also in the view menu on Month.
 
 const TV_VIEWS = ['schedule', 'week', 'month'];
 const tv = {
   view: (() => { try { const v = localStorage.getItem('tasksView'); return [...TV_VIEWS, 'list'].includes(v) ? v : 'schedule'; } catch { return 'schedule'; } })(),
   lastCal: 'schedule',
+  show: (() => { try { return { reminder: true, todo: true, note: true, event: true, ...JSON.parse(localStorage.getItem('tasksShow') || '{}') }; } catch { return { reminder: true, todo: true, note: true, event: true }; } })(),
+  density: (() => { try { const d = localStorage.getItem('tasksDensity'); return ['titles', 'dots', 'count'].includes(d) ? d : 'titles'; } catch { return 'titles'; } })(),
   legendHidden: (() => { try { return localStorage.getItem('tasksLegendHidden') === '1'; } catch { return false; } })(),
   el: {
     title: document.getElementById('tasks-month-title'),
@@ -46,9 +52,9 @@ function tvDay(ymd) {
     ? { kind: 'reminder', id: it.r.id, title: it.r.title, at: it.at, done: reminderState(it.r, it.at).done, importance: it.r.importance }
     : { kind: 'event', id: it.e.id, title: it.e.title || it.e.summary || 'Event', at: it.at, end: it.e.end, allDay: !it.at }));
   for (const n of tasks.data.notes.filter((x) => x.note_date === ymd)) items.push({ kind: 'note', id: n.id, title: n.body.split('\n')[0].slice(0, 80), at: null });
-  return items;
+  return items.filter((it) => tv.show[it.kind] !== false);
 }
-const tvTodos = () => tasks.data.reminders.filter((r) => !r.remind_at && r.status === 'open').map((r) => ({ kind: 'todo', id: r.id, title: r.title, importance: r.importance }));
+const tvTodos = () => (tv.show.todo === false ? [] : tasks.data.reminders.filter((r) => !r.remind_at && r.status === 'open').map((r) => ({ kind: 'todo', id: r.id, title: r.title, importance: r.importance })));
 
 function tvOpen(kind, id) {
   if (kind === 'reminder' || kind === 'todo') {
@@ -143,9 +149,14 @@ function renderMonthView() {
     const ymd = addDays(start, i);
     const items = tvDay(ymd);
     const cls = ['tv-mcell', ymd.slice(0, 7) !== sel.slice(0, 7) ? 'is-outside' : '', ymd === today ? 'is-today' : ''].join(' ');
-    return `<button type="button" class="${cls}" data-tv-day="${ymd}" aria-label="${longDate(ymd)}${items.length ? `, ${items.length} item${items.length === 1 ? '' : 's'}` : ''}"><span class="tv-mn">${Number(ymd.slice(8))}</span>${items.slice(0, 2).map((it) => `<span class="tv-mchip tv-${it.kind}">${escapeHtml(it.title)}</span>`).join('')}${items.length > 2 ? `<span class="tv-more">+${items.length - 2}</span>` : ''}</button>`;
+    let body = '';
+    if (!items.length) body = '';
+    else if (tv.density === 'dots') body = `<span class="tv-mdots">${items.slice(0, 6).map((it) => `<i class="tv-mdot tv-${it.kind}"></i>`).join('')}</span>`;
+    else if (tv.density === 'count') body = `<span class="tv-mcount">${items.length}</span>`;
+    else body = `${items.slice(0, 2).map((it) => `<span class="tv-mchip tv-${it.kind}">${escapeHtml(it.title)}</span>`).join('')}${items.length > 2 ? `<span class="tv-more">+${items.length - 2}</span>` : ''}`;
+    return `<button type="button" class="${cls}" data-tv-day="${ymd}" aria-label="${longDate(ymd)}${items.length ? `, ${items.length} item${items.length === 1 ? '' : 's'}` : ''}"><span class="tv-mn">${Number(ymd.slice(8))}</span>${body}</button>`;
   }).join('');
-  tv.el.month.innerHTML = `<div class="tv-mgrid">${heads}${cells}</div>`;
+  tv.el.month.innerHTML = `<div class="tv-mgrid tv-density-${tv.density}">${heads}${cells}</div>`;
   const [y, m] = ymdParts(sel);
   tv.el.range.textContent = `${MONTHS_LONG[m - 1]} ${y}`;
 }
@@ -194,16 +205,60 @@ document.getElementById('tasks-next').addEventListener('click', () => tvShift(1)
 document.getElementById('tasks-today').addEventListener('click', () => selectDay(bangkokYmd()));
 tv.el.mode.addEventListener('click', () => setTasksView(tv.view === 'list' ? tv.lastCal : 'list'));
 document.getElementById('tasks-search-button').addEventListener('click', () => document.getElementById('home-search')?.click());
+const DENSITIES = [
+  { id: 'titles', icon: 'list', title: 'Titles', hint: 'Up to 2 titles a day, then +n' },
+  { id: 'dots', icon: 'circle-dot', title: 'Dots', hint: 'A dot for each item, coloured by kind' },
+  { id: 'count', icon: 'hash', title: 'Count', hint: 'How many items each day has' },
+];
+const densityLabel = () => DENSITIES.find((d) => d.id === tv.density).title;
+function setDensity(id) {
+  tv.density = id;
+  try { localStorage.setItem('tasksDensity', id); } catch { /* private mode */ }
+  renderTasksView();
+  renderDrawer();
+}
+function openDensitySheet() {
+  openActionSheet({ title: 'Each day shows', actions: DENSITIES.map((d) => ({ icon: d.icon, title: d.title, hint: d.hint, checked: d.id === tv.density, run: () => setDensity(d.id) })) });
+}
 document.getElementById('tasks-view-button').addEventListener('click', () => {
-  openActionSheet({
-    title: 'View',
-    actions: [
-      { icon: 'list', title: 'Schedule', hint: 'Everything coming up, day by day', run: () => setTasksView('schedule') },
-      { icon: 'layers', title: 'Week', hint: 'Seven days on a time grid', run: () => setTasksView('week') },
-      { icon: 'target', title: 'Month', hint: 'The whole month at a glance', run: () => setTasksView('month') },
-    ],
-  });
+  const views = [
+    { id: 'schedule', icon: 'list', title: 'Schedule', hint: 'Everything coming up, day by day' },
+    { id: 'week', icon: 'layers', title: 'Week', hint: 'Seven days on a time grid' },
+    { id: 'month', icon: 'target', title: 'Month', hint: 'The whole month at a glance' },
+  ];
+  const actions = views.map((v) => ({ icon: v.icon, title: v.title, hint: v.hint, checked: tv.view === v.id, run: () => setTasksView(v.id) }));
+  if (tv.view === 'month') actions.push({ icon: 'sliders', title: `Each day shows: ${densityLabel()}`, hint: 'Titles, dots or a count', run: openDensitySheet });
+  openActionSheet({ title: 'View', actions });
 });
+
+// ---- The burger drawer ----
+const drawer = document.getElementById('tasks-drawer');
+const SHOW_KINDS = [
+  { kind: 'reminder', label: 'Reminders', sub: 'Timed reminders and bills to pay' },
+  { kind: 'todo', label: 'To-dos', sub: 'Things to do with no time, under today' },
+  { kind: 'note', label: 'Notes', sub: 'Notes saved on a day' },
+  { kind: 'event', label: 'Google Calendar', sub: 'Events from your calendar, read only' },
+];
+function renderDrawer() {
+  document.getElementById('tasks-drawer-filters').innerHTML = SHOW_KINDS.map((k) => `<label class="toggle-row"><span>${k.label}<span class="toggle-sub">${k.sub}</span></span><input type="checkbox" role="switch" data-tv-show="${k.kind}"${tv.show[k.kind] !== false ? ' checked' : ''} /></label>`).join('');
+  document.getElementById('tasks-drawer-look-meta').textContent = `Month days show: ${densityLabel()}`;
+}
+function openDrawer() { renderDrawer(); drawer.hidden = false; drawer.querySelector('.drawer-panel [data-drawer-close]').focus(); }
+function closeDrawer() { drawer.hidden = true; document.getElementById('tasks-menu-button').focus(); }
+document.getElementById('tasks-menu-button').addEventListener('click', openDrawer);
+drawer.addEventListener('click', (e) => { if (e.target.closest('[data-drawer-close]')) closeDrawer(); });
+drawer.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDrawer(); });
+drawer.addEventListener('change', (e) => {
+  const kind = e.target.dataset.tvShow;
+  if (!kind) return;
+  tv.show[kind] = e.target.checked;
+  try { localStorage.setItem('tasksShow', JSON.stringify(tv.show)); } catch { /* private mode */ }
+  if (tv.view === 'list') setTasksView(tv.lastCal); // the filter is for the calendar: show it
+  else renderTasksView();
+});
+document.getElementById('tasks-drawer-look').addEventListener('click', () => { drawer.hidden = true; openDensitySheet(); });
+document.getElementById('tasks-drawer-settings').addEventListener('click', () => { drawer.hidden = true; switchTab('settings'); });
+
 // Taps on items open them; a day in Month (or a Week column head) opens Schedule there.
 tv.el.cal.addEventListener('click', (e) => {
   const item = e.target.closest('[data-tv-kind]');

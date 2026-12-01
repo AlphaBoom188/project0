@@ -5,7 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#ECEBE5" />
   <title>Muek</title>
-  <link rel="stylesheet" href="style.css?v=20261201a" />
+  <link rel="stylesheet" href="style.css?v=20261202b" />
+  <link rel="preload" href="fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="fonts/inter-tight-latin.woff2" as="font" type="font/woff2" crossorigin />
   <script>
     // Set the mode (data-theme, absent = match the phone) before first paint
     // to avoid a flash of the wrong theme.
@@ -124,6 +126,7 @@
       <section id="tab-tasks" class="tab-panel" hidden>
         <!-- Tasks v4 (MUEK_REDESIGN_HANDOFF.md 2.4): Schedule, Week, Month (calendar) or List; tasksviews.js. -->
         <header class="page-head tasks-band">
+          <button type="button" class="icon-button tasks-burger" id="tasks-menu-button" aria-haspopup="dialog" aria-controls="tasks-drawer" aria-label="Tasks menu"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/></svg></button>
           <div class="tasks-head-text">
             <p class="page-kicker">Tasks</p>
             <h1 class="page-title"><button type="button" class="title-button" id="tasks-month-button" aria-label="Choose a month"><span id="tasks-month-title"></span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></h1>
@@ -1344,6 +1347,21 @@
   </div>
 
   <!-- v6 two-layer: one sheet for budget, entry and split choices (app.js openActionSheet) -->
+  <div id="tasks-drawer" class="drawer" hidden>
+    <div class="drawer-backdrop" data-drawer-close></div>
+    <nav class="drawer-panel" role="dialog" aria-modal="true" aria-labelledby="tasks-drawer-title">
+      <div class="drawer-head">
+        <h2 class="sheet-title" id="tasks-drawer-title">Muek Tasks</h2>
+        <button type="button" class="icon-button" data-drawer-close aria-label="Close the menu"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+      </div>
+      <h3 class="section-title">Show on calendar</h3>
+      <div class="settings-card" id="tasks-drawer-filters"></div>
+      <div class="card card-flush drawer-links">
+        <button type="button" class="row" id="tasks-drawer-look"><span class="row-main"><span class="row-title">How items look</span><span class="row-meta" id="tasks-drawer-look-meta"></span></span></button>
+        <button type="button" class="row" id="tasks-drawer-settings"><span class="row-main"><span class="row-title">Settings</span><span class="row-meta">Reminders, briefing, Google Calendar</span></span></button>
+      </div>
+    </nav>
+  </div>
   <div id="action-sheet" class="modal" hidden>
     <div class="modal-content">
       <h2 class="sheet-title" id="action-sheet-title"></h2>
@@ -1964,18 +1982,18 @@
   <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
   <script src="/liff-config.js"></script>
   <!-- Chart.js for the Net Worth performance chart; app.js renders everything else without it if this is blocked. -->
-  <script src="app.js?v=20261201a"></script>
-  <script src="tasks.js?v=20261201a"></script>
-  <script src="tax.js?v=20261201a"></script>
-  <script src="insights.js?v=20261201a"></script>
-  <script src="money.js?v=20261201a"></script>
-  <script src="slips.js?v=20261201a"></script>
-  <script src="actions.js?v=20261201a"></script>
-  <script src="home.js?v=20261201a"></script>
-  <script src="allocate.js?v=20261201a"></script>
-  <script src="tasksviews.js?v=20261201a"></script>
-  <script src="financial.js?v=20261201a"></script>
-  <script src="groupbill.js?v=20261201a"></script>
-  <script src="states.js?v=20261201a"></script>
+  <script src="app.js?v=20261202b"></script>
+  <script src="tasks.js?v=20261202b"></script>
+  <script src="tax.js?v=20261202b"></script>
+  <script src="insights.js?v=20261202b"></script>
+  <script src="money.js?v=20261202b"></script>
+  <script src="slips.js?v=20261202b"></script>
+  <script src="actions.js?v=20261202b"></script>
+  <script src="home.js?v=20261202b"></script>
+  <script src="allocate.js?v=20261202b"></script>
+  <script src="tasksviews.js?v=20261202b"></script>
+  <script src="financial.js?v=20261202b"></script>
+  <script src="groupbill.js?v=20261202b"></script>
+  <script src="states.js?v=20261202b"></script>
 </body>
 </html>

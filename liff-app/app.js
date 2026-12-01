@@ -512,17 +512,29 @@ async function apiRequest(path, options = {}) {
   }
 
   const method = (options.method || 'GET').toUpperCase();
-  if (method !== 'GET') {
+  if (method !== 'GET' && !options.keepCache) { // keepCache: the startup user refresh changes nothing the reads show
     getCache.clear();
   }
   return body;
 }
 
-async function cachedGet(path) {
-  if (getCache.has(path)) return getCache.get(path);
-  const result = await apiRequest(path);
-  getCache.set(path, result);
-  return result;
+// Two loaders asking for the same path at once share one request (Home's
+// cards, the alerts badge and the tabs overlap). A write clears the cache and
+// anything in flight, so an answer from before the write is never cached.
+const getInflight = new Map();
+let getCacheGen = 0;
+const clearGetCache = Map.prototype.clear.bind(getCache);
+getCache.clear = () => { clearGetCache(); getInflight.clear(); getCacheGen += 1; };
+function cachedGet(path) {
+  if (getCache.has(path)) return Promise.resolve(getCache.get(path));
+  if (getInflight.has(path)) return getInflight.get(path);
+  const gen = getCacheGen;
+  const request = apiRequest(path).then((result) => {
+    if (gen === getCacheGen) getCache.set(path, result);
+    return result;
+  }).finally(() => { if (getInflight.get(path) === request) getInflight.delete(path); });
+  getInflight.set(path, request);
+  return request;
 }
 
 // ---- Chart.js on demand ----
@@ -629,8 +641,10 @@ async function decodeSlipQrInner(blob) {
 
 // ---- Shared helpers ----
 
+// apiRequest errors start with "[status]" for code; people see the sentence only.
+const withoutStatus = (message) => String(message || '').replace(/^\[\d+\]\s*/, '');
 function showError(message) {
-  el.errorBanner.textContent = message;
+  el.errorBanner.textContent = withoutStatus(message);
   el.errorBanner.hidden = false;
 }
 
@@ -664,7 +678,7 @@ function showBudgetAlerts(budgetAlert, eventAlerts = []) {
 // rendered underneath it and never seen -- errors from inside a modal need their
 // own visible spot instead of (or in addition to) the global banner.
 function showModalError(target, message) {
-  target.textContent = message;
+  target.textContent = withoutStatus(message);
   target.hidden = false;
 }
 
@@ -780,6 +794,11 @@ function entryAmount(t) {
 
 // Lucide 0.469 paths for category tiles.
 const LUCIDE_PATHS = {
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  menu: '<path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/>',
+  settings: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+  'circle-dot': '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="1"/>',
+  hash: '<path d="M4 9h16"/><path d="M4 15h16"/><path d="M10 3 8 21"/><path d="M16 3l-2 18"/>',
   utensils: '<path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/>',
   car: '<path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/>',
   'shopping-bag': '<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/>',
@@ -1356,10 +1375,15 @@ async function loadHomeTab() {
   // This cycle's per-category budgets and spend (hero, Budgets to watch,
   // insights). Shared with insights.js; never blocks Home.
   homeCycleReport = fetchCycleReport();
-  const [userResponse, transactionsResponse, billsResponse] = await Promise.all([
+  // Cards drawn after the first render (Investments, Tax): start their reads now, in parallel.
+  cachedGet(`/portfolio/${lineUserId}`).catch(() => {});
+  if (nowMonth >= 10 || nowMonth <= 3) cachedGet(`/tax/${lineUserId}/${(nowMonth >= 10 ? nowYear : nowYear - 1) + 543}`).catch(() => {});
+  // Shared bills sit low on Home: drawn when they arrive, never holding up the first render.
+  const billsLoad = cachedGet(`/bills/${lineUserId}`);
+  billsLoad.catch(() => {}); // a failed Home load must not leave this unhandled
+  const [userResponse, transactionsResponse] = await Promise.all([
     cachedGet(`/users/${lineUserId}`),
     cachedGet(`/transactions/${lineUserId}?start_date=${encodeURIComponent(sixMonthsAgoISO)}&limit=1000`),
-    cachedGet(`/bills/${lineUserId}`),
     cachedGet(`/accounts/${lineUserId}`).then((r) => noteAccounts(r.accounts)).catch(() => null),
   ]);
 
@@ -1389,7 +1413,7 @@ async function loadHomeTab() {
   renderHomeBudgets(seq, endISO).catch(() => {});
   renderFirstWeek(seq, allTransactions).catch(() => {});
   renderHomeTax(seq).catch(() => { document.getElementById('home-tax').hidden = true; });
-  renderBillsList(billsResponse.bills);
+  billsLoad.then((r) => { if (seq === homeLoadSeq) renderBillsList(r.bills); }).catch(() => {});
   renderHomeInvestments().catch(() => {
     el.homeInvestmentsCard.hidden = true;
   });
@@ -4945,7 +4969,7 @@ async function handleExportCsv() {
     window.location.href = `${API_BASE}/transactions/${lineUserId}/export?${query}`;
   } catch (error) {
     el.exportStatus.hidden = false;
-    el.exportStatus.textContent = error.message;
+    el.exportStatus.textContent = plainError(error);
   }
 }
 
@@ -4958,8 +4982,10 @@ async function handleExportEmail() {
     el.exportStatus.textContent = response.message || 'Export emailed.';
     el.exportStatus.hidden = false;
   } catch (error) {
-    el.exportStatus.textContent = error.message;
+    // The data sheet has closed by now: say it in a toast too, without the "[400]" prefix.
+    el.exportStatus.textContent = plainError(error);
     el.exportStatus.hidden = false;
+    showToast({ title: 'Couldn’t email the CSV', description: plainError(error), kind: 'warn' });
   } finally {
     el.exportEmailButton.disabled = false;
   }
@@ -5429,8 +5455,14 @@ async function init() {
     lineUserId = profile.userId;
     idToken = typeof liff.getIDToken === 'function' ? liff.getIDToken() : null;
 
-    await apiRequest('/users', {
+    // The upsert creates a new user's categories, so a first visit waits for
+    // it. Someone who has opened the app on this phone before doesn't: it
+    // runs alongside Home's reads (it only refreshes the name and picture).
+    let known = false;
+    try { known = localStorage.getItem('knownUser') === lineUserId; } catch { /* private mode */ }
+    const upsert = apiRequest('/users', {
       method: 'POST',
+      keepCache: true,
       body: JSON.stringify({
         line_user_id: profile.userId,
         display_name: profile.displayName,
@@ -5439,7 +5471,9 @@ async function init() {
         // (no personal-ledger copies of group shares; migration 018).
         ...(deepLink.bill || deepLink.group ? { via: 'group_bill' } : {}),
       }),
-    });
+    }).then(() => { try { localStorage.setItem('knownUser', lineUserId); } catch { /* private mode */ } });
+    if (known) upsert.catch((error) => console.warn('[init] user refresh failed:', error.message));
+    else await upsert;
 
     renderProfile(profile);
     await loadHomeTab();

@@ -36,6 +36,7 @@ const daysAgo = (n) => new Date(Date.now() - n * 86400000).toISOString().replace
       ...[0, 30, 60].map((d) => ({ amount: 199, type: 'expense', category_id: other.id, description: 'YouTube Premium', transaction_date: daysAgo(d + 3) })),
       ...[0, 30, 60].map((d) => ({ amount: 149, type: 'expense', category_id: other.id, description: 'SPOTIFY', transaction_date: daysAgo(d + 6) })),
       { amount: 120, type: 'expense', category_id: other.id, description: 'coffee', transaction_date: daysAgo(4) },
+      { amount: 55, type: 'expense', category_id: other.id, description: 'water', transaction_date: new Date().toISOString() }, // the current cycle always has one entry, even on its first days
       { amount: 30000, type: 'income', category_id: income.id, description: 'Freelance', transaction_date: daysAgo(5) },
     ];
     const ins = await db.from('transactions').insert(rows.map((r) => ({ ...r, line_user_id: U })));

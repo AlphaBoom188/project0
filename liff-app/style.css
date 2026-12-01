@@ -5318,3 +5318,32 @@ body.has-summary:is([data-tab="budgets"], [data-tab="networth"], [data-tab="tax"
 .tasks-band .title-button { min-width: 44px; }
 .tasks-today-pill { min-height: 44px; }
 .tasks-filter-chip { min-width: 44px; }
+
+/* Tasks burger drawer and Month density (tasksviews.js) */
+.tasks-burger { flex: 0 0 auto; margin-left: calc(-1 * var(--space-2)); }
+.drawer { position: fixed; inset: 0; z-index: 20; display: flex; }
+.drawer[hidden] { display: none; }
+.drawer-backdrop { position: absolute; inset: 0; background: var(--overlay); }
+.drawer-panel { position: relative; width: min(320px, 86vw); height: 100%; overflow-y: auto; background: var(--background); padding: calc(var(--space-4) + env(safe-area-inset-top, 0px)) var(--space-4) var(--space-6); display: flex; flex-direction: column; gap: var(--space-3); box-shadow: var(--shadow-dock); animation: drawer-in .18s ease-out; }
+@keyframes drawer-in { from { transform: translateX(-100%); } to { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .drawer-panel { animation: none; } }
+.drawer-head { display: flex; align-items: center; justify-content: space-between; }
+.drawer-head .sheet-title { margin: 0; }
+.drawer-panel .section-title { margin: var(--space-2) 0 0; }
+.drawer-links .row { width: 100%; min-height: var(--tap-min); }
+.action-list .row.is-checked .row-title { font-weight: 600; }
+.row-check { margin-left: auto; color: var(--brand-text); display: inline-flex; }
+.tv-mdots { display: flex; flex-wrap: wrap; gap: 3px; padding: 2px; }
+.tv-mdot { width: 7px; height: 7px; border-radius: 50%; background: var(--brand); }
+.tv-mdot.tv-todo { background: var(--brand-text); }
+.tv-mdot.tv-event, .tv-mdot.tv-note { background: var(--muted-foreground); }
+.tv-mcount { align-self: flex-start; min-width: 20px; padding: 1px 6px; border-radius: 999px; background: var(--brand-subtle); color: var(--foreground); font-size: 11px; font-weight: 600; text-align: center; }
+.tv-density-dots .tv-mcell, .tv-density-count .tv-mcell { min-height: 56px; }
+.drawer-panel .settings-card, .drawer-panel .drawer-links { margin-left: 0; margin-right: 0; }
+/* Long meta text ends in an ellipsis (the span, not just its flex parent, has to clip). */
+.task-meta > span:not(.icon) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* Native controls (checkboxes, date pickers, scrollbars) follow the app's mode. */
+:root { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { color-scheme: dark; } }
+input[type="checkbox"]:not([role="switch"]) { accent-color: var(--brand); }

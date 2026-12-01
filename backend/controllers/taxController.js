@@ -107,11 +107,10 @@ async function filingReminders(lineUserId, profile) {
 }
 
 async function stateResponse(lineUserId, rules, { withRules = false } = {}) {
-  const state = await store.loadState(lineUserId, rules.year);
+  const [state, documents] = await Promise.all([store.loadState(lineUserId, rules.year), docs.listDocuments(lineUserId, rules.year)]);
   const input = store.toCalcInput(state);
   const result = computeTax(rules, input);
   const today = getBangkokYmd();
-  const documents = await docs.listDocuments(lineUserId, rules.year);
   const guide = buildGuide(rules, input, result, { today });
   // Tick the filing checklist for what already has a document attached.
   const kindOfIncome = new Map(state.incomes.map((i) => [i.id, i.kind]));

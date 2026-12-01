@@ -32,6 +32,7 @@ const raw = (p) => new Promise((resolve, reject) => {
   const unversioned = await raw('/liff/app.js');
   assert(unversioned.headers['cache-control'] === 'no-cache', 'an unversioned script is not cached long');
   assert((await raw('/liff-config.js')).headers['cache-control'] === 'no-cache', 'liff-config revalidates');
+  assert((await raw('/liff/fonts/inter-latin.woff2')).headers['cache-control'] === 'public, max-age=2592000', 'fonts are cached for 30 days (they never change in place)');
   assert(!/<script[^>]+Chart\.js/i.test(html), 'Chart.js is not a startup script (loaded on first chart)');
   const api = await raw('/health');
   assert(api.status === 200, 'API still answers');

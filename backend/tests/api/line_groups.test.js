@@ -196,6 +196,25 @@ async function cleanup() {
   pushes = [];
   let job = await sendGroupBillReminders({ groupId: R });
   assert(job.groups === 0 && pushes.length === 0, 'a bill posted just now is not nagged about tonight');
+  // Due dates (migration 031): a new bill due tomorrow or today is reminded tonight anyway, and says so.
+  const { getBangkokYmd } = require(`${BACKEND}/services/bangkokDay.js`);
+  const ymdIn = (days) => getBangkokYmd(new Date(Date.now() + days * 86400000));
+  const roomBill = (await db.from('group_expenses').select('id').eq('group_id', R).eq('status', 'open').single()).data;
+  const setDue = (d) => db.from('group_expenses').update({ due_date: d }).eq('id', roomBill.id);
+  if (!(await setDue(ymdIn(1))).error) {
+    job = await sendGroupBillReminders({ groupId: R });
+    const card = JSON.stringify(pushes[0] && pushes[0].messages[0]);
+    assert(job.groups === 1 && card.includes('"Due tomorrow"'), `due tomorrow: reminded tonight with "Due tomorrow" under the bill (got ${job.groups})`);
+    pushes = [];
+    await setDue(ymdIn(-2));
+    job = await sendGroupBillReminders({ groupId: R });
+    assert(job.groups === 1 && /^Overdue 2 days: taxi/.test(pushes[0].messages[0].altText), `overdue: the notification text leads with it (got ${pushes[0] && pushes[0].messages[0].altText})`);
+    pushes = [];
+    await setDue(ymdIn(5));
+    job = await sendGroupBillReminders({ groupId: R });
+    assert(job.groups === 0, 'due in 5 days and posted just now: not yet');
+    await setDue(null);
+  } else console.log('(informational) due_date missing: migration 031 not applied, due-date reminders skipped');
   job = await sendGroupBillReminders({ groupId: R, now: new Date(Date.now() + 21 * 3600 * 1000) });
   assert(job.groups === 1 && pushes.length === 1 && pushes[0].to === R && /Don't forget to pay: 1 open bill|บิลที่ยังเปิดอยู่ 1/.test(pushes[0].messages[0].altText) && pushes[0].messages[1].type === 'textV2', `20h later: one digest pushed to the room (got ${JSON.stringify(pushes.map((p) => p.to))})`);
   out = await say(A, '+solo 10', null, R2);

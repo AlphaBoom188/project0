@@ -51,6 +51,18 @@ async function main() {
   });
   assert(badQty.status === 400, `negative quantity rejected (got ${badQty.status})`);
 
+  // --- "Other" asset (migration 032): hand-priced, no live refresh; removed again so the counts below hold ---
+  const other = await api(`/portfolio/${lineUserId}`, {
+    method: 'POST',
+    body: JSON.stringify({ asset_type: 'other', symbol: 'WATCH-1', name: 'Watch', quantity: 1, average_cost: 50000, current_price: 55000 }),
+  });
+  assert(other.status === 201 && other.body.holding.asset_type === 'other' && other.body.holding.market_value === 55000, `an "Other" asset saves with its own price (got ${other.status}: ${JSON.stringify(other.body).slice(0, 160)})`);
+  if (other.body.holding) {
+    const otherRefresh = await api(`/portfolio/${lineUserId}/${other.body.holding.id}/refresh-price`, { method: 'POST' });
+    assert(otherRefresh.status === 400, `refresh-price on "Other" is rejected like gold (got ${otherRefresh.status})`);
+    await api(`/portfolio/${lineUserId}/${other.body.holding.id}`, { method: 'DELETE' });
+  }
+
   // --- Get portfolio: totals + allocation ---
   const list1 = await api(`/portfolio/${lineUserId}`);
   assert(list1.status === 200 && list1.body.holdings.length === 2, `list returns both holdings (got ${list1.body.holdings?.length})`);

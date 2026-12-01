@@ -133,6 +133,14 @@ async function seedUser() {
       await tx({ type: 'transfer', amount: 2000, description: 'Pay the card', transaction_date: at(y, m, 25, 19), from_account_id: acc.bank.id, to_account_id: acc.card.id });
     }
   }
+  // A repeat payment Budgets can suggest whatever today's date is: the same
+  // streaming charge on the 1st of this month and the three before (no rand(),
+  // so the random entries above stay the same).
+  for (const back of [0, 1, 2, 3]) {
+    const y = month - back <= 0 ? year - 1 : year;
+    const m = ((month - back - 1 + 12) % 12) + 1;
+    await tx({ type: 'expense', amount: 419, category_id: cat('Others').id, description: 'NETFLIX.COM', transaction_date: at(y, m, 1, 6), from_account_id: acc.card.id });
+  }
 
   // Recurring rules (one with a pay window), a savings goal, the emergency fund.
   const nextMonth = getBangkokYmd(bangkokMidnight(month === 12 ? year + 1 : year, month === 12 ? 1 : month + 1, 1));

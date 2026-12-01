@@ -110,7 +110,9 @@ const amounts = async () => ((await db.from('transactions').select('amount').eq(
   assert(afterAgain === before + 1, `Add again adds one entry (${before} -> ${afterAgain})`);
   await page.waitForTimeout(1500);
 
-  await page.click(row);
+  // The copy is dated today and may sit above a transfer: find an expense row again.
+  const idx2 = await page.$$eval('#tab-transactions .transaction-row[role="button"]', (rows) => rows.findIndex((r) => r.querySelector('.transaction-amount.expense')));
+  await page.click(`#tab-transactions .transaction-row[role="button"] >> nth=${idx2}`);
   await page.waitForSelector('#entry-page:not([hidden])');
   await page.click('#entry-page-delete');
   assert(await waitToast('Entry deleted') && await visible('#toast .toast-undo'), 'Delete shows "Entry deleted" with Undo');

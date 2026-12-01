@@ -157,8 +157,13 @@ app.get('/liff-config.js', (req, res) => {
 // Scripts and the stylesheet are referenced with ?v=<version> (index.html),
 // so a versioned URL never changes: cache it for a year. Pages and anything
 // unversioned are revalidated every time (ETag), so a deploy shows at once.
+// Fonts never change in place (a new font gets a new file name): 30 days, so
+// opening the app doesn't re-check them over the tunnel each time.
 app.use('/liff', (req, res, next) => {
-  res.set('Cache-Control', req.query.v && /\.(js|css)$/.test(req.path) ? 'public, max-age=31536000, immutable' : 'no-cache');
+  let cache = 'no-cache';
+  if (req.query.v && /\.(js|css)$/.test(req.path)) cache = 'public, max-age=31536000, immutable';
+  else if (/^\/fonts\/[\w.-]+\.woff2$/.test(req.path)) cache = 'public, max-age=2592000';
+  res.set('Cache-Control', cache);
   next();
 }, express.static(LIFF_DIR, { cacheControl: false }));
 

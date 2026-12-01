@@ -76,6 +76,39 @@ const seed = (...extra) => execFileSync(process.execPath, [path.join(BACKEND, 's
   await page.waitForSelector('#tasks-schedule .tv-reminder', { timeout: 10000 });
   await page.click('#tasks-schedule .tv-reminder');
   assert(await page.isVisible('#task-modal') && (await page.inputValue('#task-title')).length > 0, 'a reminder opens its sheet');
+  await page.evaluate(() => { document.getElementById('task-modal').hidden = true; });
+
+  // --- Burger drawer: Show on calendar, How items look, Settings ---
+  await page.click('#tasks-menu-button');
+  assert(await page.isVisible('#tasks-drawer .drawer-panel') && (await page.$$('#tasks-drawer-filters input[role="switch"]')).length === 4, 'the burger opens the drawer with four calendar toggles');
+  const reminders = () => page.$$eval('#tasks-schedule .tv-reminder', (n) => n.length);
+  const before = await reminders();
+  await page.click('#tasks-drawer-filters label:first-child');
+  assert(before > 0 && (await reminders()) === 0, `turning Reminders off hides them from the calendar (before ${before})`);
+  assert(JSON.parse(await page.evaluate(() => localStorage.getItem('tasksShow'))).reminder === false, 'the choice is saved on the phone');
+  await page.click('#tasks-drawer-filters label:first-child');
+  assert((await reminders()) === before, 'and on again brings them back');
+  await page.keyboard.press('Escape');
+  assert(await page.isHidden('#tasks-drawer'), 'Escape closes the drawer');
+
+  // --- How items look: Month days show titles, dots or a count ---
+  await page.evaluate(() => setTasksView('month'));
+  await page.click('#tasks-view-button');
+  const viewOpts = await page.$$eval('#action-sheet-list .row', (n) => n.map((x) => ({ t: x.querySelector('.row-title').textContent, on: x.classList.contains('is-checked') })));
+  assert(viewOpts.length === 4 && viewOpts[2].on && viewOpts[3].t === 'Each day shows: Titles', `on Month the view menu marks Month and offers "Each day shows" (got ${JSON.stringify(viewOpts)})`);
+  await page.click('#action-sheet-list .row:nth-child(4)');
+  await page.waitForFunction(() => document.getElementById('action-sheet-title').textContent === 'Each day shows');
+  await page.click('#action-sheet-list .row:nth-child(2)');
+  assert(await page.$('.tv-mgrid.tv-density-dots .tv-mdot') && !(await page.$('.tv-mchip')), 'Dots: each item is a dot, no titles');
+  await page.click('#tasks-menu-button');
+  assert((await page.textContent('#tasks-drawer-look-meta')) === 'Month days show: Dots', 'the drawer shows the current choice');
+  await page.click('#tasks-drawer-look');
+  await page.click('#action-sheet-list .row:nth-child(3)');
+  assert(await page.$('.tv-mcount') && (await page.evaluate(() => localStorage.getItem('tasksDensity'))) === 'count', 'Count from the drawer: a number per day, saved');
+  await page.screenshot({ path: `${OUTPUT}/tasks_month_count.png` });
+  await page.click('#tasks-menu-button');
+  await page.click('#tasks-drawer-settings');
+  assert(await page.isVisible('#tab-settings') && await page.isHidden('#tasks-drawer'), 'Settings in the drawer opens Settings');
 
   assert(errors.length === 0, `no page JS errors (got ${JSON.stringify(errors)})`);
   await browser.close();

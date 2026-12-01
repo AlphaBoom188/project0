@@ -144,4 +144,13 @@ assert(full.includes('จ่ายครบ 1 จาก 1') && full.includes('�
   assert(m.memberBalances([bill('x', 'A', 0.3, [share('A', 0.1, 0), share('B', 0.1), share('C', 0.1)])], 'A', ['B', 'C']).every((r) => r.owes_me === 0.1), 'cents stay exact');
 }
 
+// --- dueStatus (migration 031 due dates) ---
+{
+  const T = '2026-12-31';
+  assert(m.dueStatus(null, T) === null && m.dueStatus('2027-01-02', T) === null, 'no date, or 2+ days away: nothing');
+  assert(m.dueStatus('2027-01-01', T).en === 'Due tomorrow' && m.dueStatus('2027-01-01', T).days === 1, 'across the year end: due tomorrow');
+  assert(m.dueStatus('2026-12-31', T).en === 'Due today' && m.dueStatus('2026-12-31', T).th === 'ครบกำหนดวันนี้', 'due today, both languages');
+  assert(m.dueStatus('2026-12-30', T).en === 'Overdue 1 day' && m.dueStatus('2026-12-01T00:00:00', T).en === 'Overdue 30 days', 'overdue: singular, plural, timestamp input');
+}
+
 process.exit(failures ? 1 : 0);

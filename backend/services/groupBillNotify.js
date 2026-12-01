@@ -6,8 +6,8 @@ const supabase = require('../config/supabase');
 const { pushMessages } = require('./lineMessagingClient');
 const ledger = require('./groupLedger');
 const flex = require('./groupBillFlex');
-const { reminderDigest, leaderboard, paidPositions, unpaidShares, unpaidTotal } = require('./groupBillMath');
-const { bangkokParts, bangkokMidnight } = require('./bangkokDay');
+const { dueStatus, reminderDigest, leaderboard, paidPositions, unpaidShares, unpaidTotal } = require('./groupBillMath');
+const { bangkokParts, bangkokMidnight, getBangkokYmd } = require('./bangkokDay');
 const { say, langOf } = require('./voice');
 const { memberPictures } = require('./memberPictures');
 
@@ -58,14 +58,19 @@ async function billMessages(bill, names) {
 }
 
 // "Don't forget to pay" across the group's open bills. -> messages | null when nothing is owed
-async function digestMessages(groupId) {
+// Bills due tomorrow, today or overdue (migration 031) come first and say so.
+async function digestMessages(groupId, { now = new Date() } = {}) {
   const bills = await ledger.listBills(groupId, { status: 'open' });
   const { openBills, rows } = reminderDigest(bills);
   if (!rows.length) return null;
-  const names = await ledger.memberNames(groupId);
   const open = bills.filter((b) => b.status === 'open' && unpaidShares(b).length);
+  const [names, dues] = await Promise.all([ledger.memberNames(groupId), ledger.dueDatesFor(open.map((b) => b.id))]);
   const lang = open.some((b) => langOf(b.description) === 'th') ? 'th' : 'en';
-  const list = open.map((b) => ({ title: b.description || (lang === 'en' ? 'Shared bill' : 'บิลรวม'), ownerName: nameOf(names, b.payer_line_user_id), owe: unpaidShares(b).length, toGo: unpaidShares(b).reduce((s, x) => s + Number(x.share), 0) }));
+  const today = getBangkokYmd(now);
+  const list = open.map((b) => {
+    const due = dueStatus(dues.get(b.id), today);
+    return { title: b.description || (lang === 'en' ? 'Shared bill' : 'บิลรวม'), ownerName: nameOf(names, b.payer_line_user_id), owe: unpaidShares(b).length, toGo: unpaidShares(b).reduce((s, x) => s + Number(x.share), 0), due: due ? due[lang] : null, dueDays: due ? due.days : 99 };
+  }).sort((a, b) => a.dueDays - b.dueDays); // stable: newest first within the same urgency
   return [
     flex.reminderCard({ groupId, openBills, bills: list, lang }),
     flex.mentionMessage(rows.map((r) => r.line_user_id), say('group.digest.tag', lang, { tags: '' }), { max: 20, lang }),

@@ -171,6 +171,13 @@ async function dueDateOf(billId) {
   return !error && data ? data.due_date || null : null;
 }
 
+// Due dates for many bills at once: Map(id -> 'YYYY-MM-DD'); empty before migration 031.
+async function dueDatesFor(billIds) {
+  if (!billIds.length) return new Map();
+  const { data, error } = await supabase.from('group_expenses').select('id, due_date').in('id', billIds);
+  return error ? new Map() : new Map(data.filter((r) => r.due_date).map((r) => [r.id, r.due_date]));
+}
+
 const BILL_SELECT = 'id, group_id, kind, payer_line_user_id, amount, description, status, created_at, closed_at, group_expense_shares ( line_user_id, share, paid_at, paid_method, slip_path, slip_status, slip_uploaded_at, transaction_id )';
 const shape = (row) => row && ({ ...row, amount: Number(row.amount), shares: row.group_expense_shares.map((x) => ({ ...x, share: Number(x.share) })) });
 
@@ -291,7 +298,7 @@ async function memberNames(groupId) {
 
 module.exports = {
   ensureGroup, deactivateGroup, ensureMember, markMemberLeft, listMembers, isMember, memberNames,
-  addBill, getBill, listBills, lastRemindedAt, markReminded, dueDateOf, cancelBill, lastOpenBillBy, saveSlip, signSlip, markSharePaid, rejectSlip, removeSlipFiles,
+  addBill, getBill, listBills, lastRemindedAt, markReminded, dueDateOf, dueDatesFor, cancelBill, lastOpenBillBy, saveSlip, signSlip, markSharePaid, rejectSlip, removeSlipFiles,
   SLIP_BUCKET,
   _seen: seen, // tests clear it
   _reminded: reminded,

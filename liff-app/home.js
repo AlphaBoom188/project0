@@ -326,9 +326,9 @@ const baseLoadHomeTab = loadHomeTab;
 loadHomeTab = async function loadHomeTabRedesign(...args) {
   document.getElementById('home-date').textContent = homeDateLine();
   renderHomeToday().catch(() => {});
-  const out = await baseLoadHomeTab(...args);
-  renderAlertBadge().catch(() => {});
-  return out;
+  const loading = baseLoadHomeTab(...args); // sets homeCycleReport before its first await
+  renderAlertBadge().catch(() => {}); // shares the groups / bills reads with the cards
+  return loading;
 };
 TAB_LOADERS.home = () => loadHomeTab();
 

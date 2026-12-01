@@ -24,6 +24,12 @@ function openActionSheet({ title, summaryHtml = '', actions }) {
     button.className = `row${action.danger ? ' is-danger' : ''}`;
     button.innerHTML = `<span class="cat-tile" aria-hidden="true">${lucide(action.icon, 20)}</span>
       <span class="row-main"><span class="row-title">${escapeHtml(action.title)}</span><span class="row-meta">${escapeHtml(action.hint)}</span></span>`;
+    // The current choice in a picker sheet (Tasks view, "Each day shows").
+    if (action.checked) {
+      button.classList.add('is-checked');
+      button.setAttribute('aria-current', 'true');
+      button.insertAdjacentHTML('beforeend', `<span class="row-check">${lucide('check', 18)}</span>`);
+    }
     button.addEventListener('click', () => {
       actionSheet.modal.hidden = true;
       if (action.sync) { action.run(); return; } // opens a picker: stay in the tap's tick

@@ -160,12 +160,18 @@ function cancelledCard({ bill, byName, unpaid, paidCount = 0, lang = langOf(bill
 // bills: [{ title, ownerName, owe, toGo }] (or legacy rows: [{ name, owed }])
 function reminderCard({ groupId, openBills, rows = [], bills = null, lang = 'en' }) {
   const lines = bills
-    ? bills.slice(0, 5).map((b) => ({ type: 'box', layout: 'horizontal', margin: 'md', contents: [text(`${b.title} · ${b.ownerName}`, { flex: 5, wrap: false }), text(L(lang, `${b.owe} owe · ${baht(b.toGo)}`, `ค้าง ${b.owe} คน · ${baht(b.toGo)}`), { flex: 4, align: 'end', color: C.muted, size: 'xs' })] }))
+    ? bills.slice(0, 5).map((b) => {
+      const line = { type: 'box', layout: 'horizontal', margin: 'md', contents: [text(`${b.title} · ${b.ownerName}`, { flex: 5, wrap: false }), text(L(lang, `${b.owe} owe · ${baht(b.toGo)}`, `ค้าง ${b.owe} คน · ${baht(b.toGo)}`), { flex: 4, align: 'end', color: C.muted, size: 'xs' })] };
+      // "Due today" / "Overdue 2 days" under the bill it belongs to.
+      return b.due ? { type: 'box', layout: 'vertical', margin: 'md', contents: [{ ...line, margin: 'none' }, text(b.due, { size: 'xs', color: b.dueDays <= 0 ? C.emberText : C.muted, weight: b.dueDays <= 0 ? 'bold' : 'regular' })] } : line;
+    })
     : rows.slice(0, 5).map((r) => row(r.name, baht(r.owed)));
   const more = (bills || rows).length - lines.length;
   if (more > 0) lines.push(muted(L(lang, `and ${more} more`, `และอีก ${more}`), { margin: 'md' }));
   const title = L(lang, `Still open: ${openBills} bill${openBills === 1 ? '' : 's'}`, `บิลที่ยังเปิดอยู่ ${openBills} รายการ`);
-  const msg = bubble({ icon: 'bell', context: L(lang, 'Group bills', 'บิลในกลุ่ม'), title, body: lines, alt: L(lang, `Don't forget to pay: ${openBills} open bill${openBills === 1 ? '' : 's'}`, title) });
+  const urgent = bills ? bills.find((b) => b.due && b.dueDays <= 0) : null;
+  const alt = urgent ? `${urgent.due}: ${urgent.title}. ${title}` : L(lang, `Don't forget to pay: ${openBills} open bill${openBills === 1 ? '' : 's'}`, title);
+  const msg = bubble({ icon: 'bell', context: L(lang, 'Group bills', 'บิลในกลุ่ม'), title, body: lines, alt });
   msg.contents.footer = { type: 'box', layout: 'vertical', paddingAll: '12px', paddingTop: '0px', contents: [linkButton(L(lang, 'Pay or see who owes', 'จ่าย หรือดูว่าใครค้าง'), groupUrl(groupId))] };
   return msg;
 }
