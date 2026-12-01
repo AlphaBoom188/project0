@@ -68,7 +68,7 @@ Exploratory QA through the Playwright MCP, with seeded synthetic data (`npm run 
 - **API authentication** (`services/lineAuth.js`):
   - Every router registers `router.param('line_user_id', requireOwnUser)`, and `POST /api/users` uses `requireBodyUser`. The request must carry `Authorization: Bearer <token>` for that user: a LIFF **ID token** (verified with LINE against the LIFF_ID prefix channel or `LINE_LOGIN_CHANNEL_ID`) or a LINE Login **access token**. Verified tokens are cached until they expire.
   - Outcomes: 401 `auth_invalid` for a missing or invalid token, 403 `forbidden` for someone else's id, 503 if LINE can't be reached.
-  - Public by design: `/health`, the LINE webhook (it has its own signature check), LINE/Google login and callbacks, and `/bills/public/*`.
+  - Public by design: `/health`, the LINE webhook (it has its own signature check), LINE/Google login and callbacks, `/bills/public/*` and `/b/:bill_id`.
   - CSV download is a navigation and can't send headers, so the app first `POST`s `/transactions/:u/export-link`, which returns the query HMAC-signed for 2 minutes. The tax summary uses the same scheme (`/tax/:u/:year/export-link`) and only accepts links signed with `kind=tax`.
   - The LIFF app sends `liff.getIDToken()` from `apiRequest()`. A 401 `auth_invalid` triggers one silent `liff.login()`, guarded against loops.
   - The iOS app stores the LINE access token from `/line/callback` in the Keychain (`KeychainStore.swift`) and sends it on every request. On a 401 it logs out to the login screen.
@@ -128,7 +128,7 @@ backend/
                         when tax rules need the yearly refresh, docs/TAX_RULES_REFRESH.md)
   supabase/migrations/  001-031 (run in order in the Supabase SQL Editor; 028-031 degrade gracefully until applied)
   tests/                see Tests
-liff-app/               index.html, app.js, style.css, tasks.js (Tasks tab), tax.js (Tax tab), insights.js (repeat payments, monthly report), money.js (CSV import, savings goals, subscriptions), slips.js (bulk slip import); bill.html/bill.js = public shared-bill page;
+liff-app/               index.html, app.js, style.css, tasks.js (Tasks tab), tax.js (Tax tab), insights.js (repeat payments, monthly report), money.js (CSV import, savings goals, subscriptions), slips.js (bulk slip import); bill.html/bill.js/bill.css = public shared-bill Pay page;
                         privacy(-th).html, terms(-th).html + legal.css = public legal pages (drafts)
 ios-app/                SwiftUI app (LINE Login, dashboard, receipt scan), largely untouched since Phase 2
 docs/                   FEATURES.md (detailed notes), PRODUCTION.md (ops), PRD, specs, Apps Script relay
@@ -146,7 +146,7 @@ deploy/macos/           LaunchAgents for self-hosting (backend, ngrok tunnel, ke
   - `GET /transactions/:u/export` (CSV with a UTF-8 BOM; Account column last) and `POST /transactions/:u/export/email`, with the same filters as the list.
 - **Recurring:** `GET /recurring/:u/suggestions` (repeat payments found in transactions), `POST /recurring/:u/suggestions/:key/accept` (`mode: 'log'` = recurring rule, `'remind'` = monthly reminder, `'track'` = track-only rule: listed under Subscriptions, never auto-logged), `/dismiss` and `/restore` (Undo: shows the suggestion again); `GET /recurring/:u/overview` (subscriptions and bills: monthly/yearly totals, price rises, next due per item, due in 7 days, left this billing cycle); `GET|POST /recurring/:u`, `PUT|DELETE /recurring/:u/:recurring_id` (PUT also takes `next_run_date`, `track_only`; the category must be the user's), `PATCH /recurring/:u/:recurring_id/paid`.
 - **Accounts:** `GET|POST /accounts/:u`, `PUT|DELETE /accounts/:u/:account_id`. Transfers are `POST /transactions/:u` with `type: 'transfer'`.
-- **Bills:** `GET|POST /bills/:u`, `GET|DELETE /bills/:u/:bill_id`, `PATCH /bills/:u/:bill_id/participants/:participant_id`, `POST /bills/:u/scan-items`; public `GET /bills/public/:bill_id`, `PATCH /bills/public/:bill_id/participants/:participant_id`.
+- **Bills:** `GET|POST /bills/:u`, `GET|DELETE /bills/:u/:bill_id`, `PATCH /bills/:u/:bill_id/participants/:participant_id`, `POST /bills/:u/scan-items`; public `GET /bills/public/:bill_id` (`?p=<participant_id>`: only that payer's share, `promptpay_last4`, `qr_payload`; without it names and paid state only), `GET /bills/public/:bill_id/og.png` (link-preview image), `PATCH /bills/public/:bill_id/participants/:participant_id`; outside `/api`, `GET /b/:bill_id(?p=)` (Open Graph page that forwards to the Pay page `bill.html?id=&p=`).
 - **Portfolio:**
   - Holdings: `GET|POST /portfolio/:u`, `PUT|DELETE /portfolio/:u/:holding_id`, `POST /portfolio/:u/:holding_id/refresh-price`, `POST /portfolio/:u/refresh-all`.
   - Lots: `GET /portfolio/:u/lots`, `GET|POST /portfolio/:u/:holding_id/lots`, `PUT|DELETE /portfolio/:u/lots/:lot_id`.

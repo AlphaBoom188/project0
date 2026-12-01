@@ -15,6 +15,7 @@ const billController = require('../controllers/billController');
 // /:line_user_id routes below so "public" isn't swallowed as a line_user_id,
 // the same ordering gotcha as the /all transactions route.
 router.get('/public/:bill_id', billController.getPublicBill);
+router.get('/public/:bill_id/og.png', billController.getPublicBillOgImage);
 router.patch('/public/:bill_id/participants/:participant_id', billController.updatePublicParticipant);
 
 // GET /api/bills/:line_user_id - List bills this user created

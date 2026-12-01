@@ -55,10 +55,10 @@ const amounts = async () => ((await db.from('transactions').select('amount').eq(
   assert(rowH >= 64, `option rows are 64px (got ${rowH})`);
   await page.click('#scan-choice-cancel');
 
-  // --- 4. Split a bill: 3 modes ---
+  // --- 4. Split a bill: in a LINE group, to friends in a chat, then the 3 link modes ---
   await page.click('#add-bill-button');
-  assert(JSON.stringify(await options()) === JSON.stringify(['Split equally', 'Scan the items', 'Custom amounts']), 'Split offers equal / scan items / custom');
-  await page.click('#action-sheet-list .row >> nth=2');
+  assert(JSON.stringify(await options()) === JSON.stringify(['In a LINE group', 'Send to friends in a chat', 'Split equally', 'Scan the items', 'Custom amounts']), `Split offers group / chat / equal / scan items / custom (got ${JSON.stringify(await options())})`);
+  await page.click('#action-sheet-list .row >> nth=4');
   await page.waitForSelector('#bill-modal:not([hidden])');
   assert(await page.evaluate(() => document.getElementById('bill-split-custom').classList.contains('active')), 'Custom amounts opens the bill form in custom mode');
   await page.click('#bill-modal .sheet-close');

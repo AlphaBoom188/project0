@@ -2621,7 +2621,7 @@ async function handleDeleteBill() {
 async function handleShareBillToLine() {
   if (!openBillDetailId) return;
   clearModalError(el.billDetailError);
-  const url = `${location.origin}/liff/bill.html?id=${openBillDetailId}`;
+  const url = `${location.origin}/b/${openBillDetailId}`; // /b/ adds the link preview, then opens bill.html
   const title = el.billDetailTitle.textContent;
   const outstanding = el.billProgressOutstanding.textContent;
   const text = `${title}: ${outstanding === 'Settled' ? 'all settled' : outstanding}.\nCheck what you owe and mark it paid here: ${url}`;
@@ -2646,7 +2646,7 @@ async function handleShareBillToLine() {
 
 async function handleCopyShareLink() {
   if (!openBillDetailId) return;
-  const url = `${location.origin}/liff/bill.html?id=${openBillDetailId}`;
+  const url = `${location.origin}/b/${openBillDetailId}`; // /b/ adds the link preview, then opens bill.html
   try {
     await navigator.clipboard.writeText(url);
     el.billCopyLink.textContent = 'Copied';

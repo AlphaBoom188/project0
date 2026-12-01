@@ -122,13 +122,13 @@ const descs = (page) => page.$$eval('#txn-full-list .transaction-description', (
   const shared = await page.evaluate(() => window.__shared);
   const text = shared[0]?.[0]?.text || '';
   assert(shared.length === 1 && shared[0][0].type === 'text', 'shareTargetPicker called once with a text message');
-  assert(text.startsWith('Dinner: ') && text.includes('outstanding') && text.includes(`/liff/bill.html?id=${bill.id}`), `message has title, outstanding and the public bill link (got ${JSON.stringify(text)})`);
+  assert(text.startsWith('Dinner: ') && text.includes('outstanding') && text.includes(`/b/${bill.id}`), `message has title, outstanding and the public bill link (the /b/ preview link) (got ${JSON.stringify(text)})`);
   await page.evaluate(() => { window.__shareAvailable = false; });
   await page.click('#bill-share-line');
   await page.waitForSelector('#bill-detail-error:not([hidden])', { timeout: 5000 }).catch(() => {});
   const fallbackMsg = await page.textContent('#bill-detail-error');
   const clip = await page.evaluate(() => navigator.clipboard.readText()).catch(() => '');
-  assert(fallbackMsg.includes('link was copied') && clip.includes(`bill.html?id=${bill.id}`), `outside LINE it falls back to copying the link (msg "${fallbackMsg}", clipboard "${clip}")`);
+  assert(fallbackMsg.includes('link was copied') && clip.includes(`/b/${bill.id}`), `outside LINE it falls back to copying the link (msg "${fallbackMsg}", clipboard "${clip}")`);
   assert((await page.evaluate(() => window.__shared.length)) === 1, 'fallback path does not call shareTargetPicker');
   await page.click('#close-bill-detail');
 

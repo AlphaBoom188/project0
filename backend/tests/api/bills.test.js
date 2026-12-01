@@ -173,6 +173,40 @@ async function main() {
   const publicNotFound = await api(`/bills/public/00000000-0000-0000-0000-000000000000`);
   assert(publicNotFound.status === 404, `public view 404s on unknown bill_id (got ${publicNotFound.status})`);
 
+  // --- Without ?p= nobody's amount is shown: names and paid or unpaid only ---
+  assert(publicRes.body.bill.participants.every((p) => p.amount_owed === undefined && typeof p.is_paid === 'boolean' && p.id && p.display_name),
+    `public list has names and paid state, no amounts (got ${JSON.stringify(publicRes.body.bill.participants)})`);
+
+  // --- Per-payer Pay page (?p=): only that share, PromptPay last 4 + QR payload ---
+  const pp = await api(`/users/${lineUserId}/payment-details`, { method: 'PUT', body: JSON.stringify({ promptpay_id: '0812345678' }) });
+  assert(pp.status === 200, `creator sets a PromptPay number (got ${pp.status})`);
+  const graceId = publicRes.body.bill.participants.find((p) => p.display_name === 'Grace').id;
+  const mine = await api(`/bills/public/${itemizedBillId}?p=${graceId}`);
+  const mb = mine.body.bill || {};
+  assert(mine.status === 200 && mb.participant && mb.participant.id === graceId && Number(mb.participant.amount_owed) === 3 && mb.participant.is_paid === false,
+    `?p= returns only that participant's share (got ${mine.status} ${JSON.stringify(mb.participant)})`);
+  assert(mb.participants === undefined && !JSON.stringify(mine.body).includes('Frank'), 'no other participants or their names with ?p=');
+  assert(mb.title === 'Lunch' && Number(mb.total_amount) === 69 && mb.creator_display_name === 'Bills Test', 'title, total and creator name included');
+  assert(mb.promptpay_last4 === '5678' && !JSON.stringify(mine.body).includes('0812345678') && mb.promptpay_id === undefined, `only the last 4 PromptPay digits (got ${mb.promptpay_last4})`);
+  assert(typeof mb.qr_payload === 'string' && mb.qr_payload.startsWith('000201010212') && mb.qr_payload.includes('5404' + '3.00'), `server-built QR payload for exactly ฿3.00 (got ${mb.qr_payload})`);
+  assert((await api(`/bills/public/${itemizedBillId}?p=bad`)).status === 400, 'malformed ?p= is a 400');
+  assert((await api(`/bills/public/${itemizedBillId}?p=00000000-0000-0000-0000-000000000000`)).status === 404, 'a participant from no bill is a 404');
+  assert((await api(`/bills/public/${equalBillId}?p=${graceId}`)).status === 404, "another bill's participant id is a 404");
+
+  // --- Link preview: PNG 1200x630 and the /b/ landing page with Open Graph tags ---
+  const og = await fetch(`${BASE}/api/bills/public/${itemizedBillId}/og.png`);
+  const ogBuf = Buffer.from(await og.arrayBuffer());
+  const meta = og.ok ? await require('sharp')(ogBuf).metadata() : {};
+  assert(og.status === 200 && og.headers.get('content-type') === 'image/png' && meta.width === 1200 && meta.height === 630, `og.png is a 1200x630 PNG (got ${og.status} ${meta.width}x${meta.height})`);
+  assert((await fetch(`${BASE}/api/bills/public/00000000-0000-0000-0000-000000000000/og.png`)).status === 404, 'og.png 404s on an unknown bill');
+  const landing = await fetch(`${BASE}/b/${itemizedBillId}?p=${graceId}`, { redirect: 'manual' });
+  const html = await landing.text();
+  assert(landing.status === 200 && html.includes('<meta property="og:title" content="Lunch · ฿69" />'), 'landing page og:title is "<title> · ฿<total>"');
+  assert(html.includes(`/api/bills/public/${itemizedBillId}/og.png"`) && /og:image" content="https?:\/\//.test(html), 'og:image is an absolute URL to the PNG');
+  assert(html.includes(`/liff/bill.html?id=${itemizedBillId}&amp;p=${graceId}`) && html.includes('http-equiv="refresh"'), 'landing page forwards to the Pay page with p');
+  assert(!html.includes('Grace') && !html.includes('Frank') && !html.includes('Bills Test'), 'no personal names in the preview page');
+  assert((await fetch(`${BASE}/b/not-a-uuid`)).status === 400 && (await fetch(`${BASE}/b/00000000-0000-0000-0000-000000000000`)).status === 404, '/b/ rejects bad and unknown ids');
+
   // --- Deleting a bill creator doesn't own is a no-op (not found), not someone else's delete ---
   // test_ prefix: a real-looking id would now get 401 from API auth before reaching this check.
   const wrongOwnerDelete = await api(`/bills/test_some_other_user/${equalBillId}`, { method: 'DELETE' });

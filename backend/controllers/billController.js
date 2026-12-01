@@ -2,7 +2,44 @@ const supabase = require('../config/supabase');
 const { extractReceiptItems } = require('../services/billItemExtraction');
 const { computeEqualSplit, validateCustomAmounts, computeItemizedSplit, sumItemCents, toCents } = require('../services/billSplit');
 
+const { promptPayPayload, normalizePromptPayId } = require('../services/promptpay');
+const sharp = require('sharp');
+const { isUuid } = require('../services/uuid');
+
 const SPLIT_TYPES = ['equal', 'custom', 'itemized'];
+const escHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// ฿1,200 or ฿1,200.50
+function formatTotal(amount) {
+  const n = Number(amount) || 0;
+  return `฿${n.toLocaleString('en-US', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 })}`;
+}
+
+// The public views read the creator's name and PromptPay id with the bill
+// (service role); only derived values (last 4, QR payload) ever leave here.
+async function loadPublicBill(billId) {
+  const { data, error } = await supabase
+    .from('shared_bills')
+    .select('id, title, total_amount, status, created_at, users ( display_name, promptpay_id ), shared_bill_participants ( id, display_name, amount_owed, is_paid )')
+    .eq('id', billId)
+    .maybeSingle();
+  if (error || !data) return null;
+  return data;
+}
+
+// Link preview: beige band, white card, title and total (Fusion colours).
+function renderOgPng(title, total) {
+  const t = String(title || 'Shared bill').trim();
+  const shown = t.length > 34 ? `${t.slice(0, 33)}…` : t;
+  const font = 'Inter, Helvetica Neue, Helvetica, Arial, Thonburi, sans-serif';
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+<rect width="1200" height="630" fill="#C0B49C"/>
+<rect x="80" y="80" width="1040" height="470" rx="40" fill="#FFFFFF"/>
+<text x="150" y="200" font-family="${font}" font-size="40" font-weight="600" fill="#5C5F64">Shared bill</text>
+<text x="150" y="320" font-family="${font}" font-size="76" font-weight="700" fill="#303236">${escHtml(shown)}</text>
+<text x="150" y="460" font-family="${font}" font-size="110" font-weight="700" fill="#E65416">${escHtml(formatTotal(total))}</text>
+</svg>`;
+  return sharp(Buffer.from(svg)).png({ compressionLevel: 9 }).toBuffer();
+}
 
 // Recomputes and persists a bill's status: 'settled' once every participant
 // has paid, 'active' otherwise (so un-marking a payment reopens it too).
@@ -189,32 +226,101 @@ const billController = {
   // acts as the access token, the same model a payment-split share link uses.
   // Lets a participant who never opens the app view their share and self-mark
   // it paid, without the creator needing to resolve a second LINE account.
+  //
+  // ?p=<participant_id> is the per-payer Pay page: only that participant, the
+  // bill title/total, the creator's name, the last 4 digits of their PromptPay
+  // id and the QR payload for exactly that share. Without p: names and paid or
+  // unpaid only (nobody sees anyone else's amount).
   async getPublicBill(req, res) {
     try {
       const { bill_id } = req.params;
-      const { data: bill, error } = await supabase
-        .from('shared_bills')
-        .select('id, title, total_amount, split_type, status, created_at, users ( display_name ), shared_bill_participants ( id, display_name, amount_owed, is_paid )')
-        .eq('id', bill_id)
-        .single();
-      if (error || !bill) return res.status(404).json({ error: 'Bill not found' });
+      const pid = req.query.p;
+      if (pid !== undefined && !isUuid(pid)) return res.status(400).json({ error: 'Invalid participant id' });
+      const bill = await loadPublicBill(bill_id);
+      if (!bill) return res.status(404).json({ error: 'Bill not found' });
 
+      const base = {
+        id: bill.id,
+        title: bill.title,
+        total_amount: bill.total_amount,
+        status: bill.status,
+        created_at: bill.created_at,
+        creator_display_name: bill.users ? bill.users.display_name : null,
+      };
+      if (pid === undefined) {
+        return res.json({
+          success: true,
+          bill: {
+            ...base,
+            participants: bill.shared_bill_participants
+              .map(({ id, display_name, is_paid }) => ({ id, display_name, is_paid }))
+              .sort((a, b) => a.display_name.localeCompare(b.display_name)),
+          },
+        });
+      }
+
+      const p = bill.shared_bill_participants.find((x) => x.id === pid);
+      if (!p) return res.status(404).json({ error: 'Participant not found on this bill' });
+      const ppId = normalizePromptPayId(bill.users && bill.users.promptpay_id);
       res.json({
         success: true,
         bill: {
-          id: bill.id,
-          title: bill.title,
-          total_amount: bill.total_amount,
-          split_type: bill.split_type,
-          status: bill.status,
-          created_at: bill.created_at,
-          creator_display_name: bill.users ? bill.users.display_name : null,
-          participants: bill.shared_bill_participants,
+          ...base,
+          promptpay_last4: ppId ? ppId.slice(-4) : null,
+          qr_payload: ppId ? promptPayPayload(ppId, p.amount_owed) : null,
+          participant: { id: p.id, display_name: p.display_name, amount_owed: p.amount_owed, is_paid: p.is_paid },
         },
       });
     } catch (error) {
       console.error('Error in getPublicBill:', error);
       res.status(500).json({ error: error.message });
+    }
+  },
+
+  // 1200x630 link-preview image: the title and total only (no names).
+  async getPublicBillOgImage(req, res) {
+    try {
+      const bill = await loadPublicBill(req.params.bill_id);
+      if (!bill) return res.status(404).json({ error: 'Bill not found' });
+      const png = await renderOgPng(bill.title, bill.total_amount);
+      res.set('Cache-Control', 'public, max-age=3600').type('png').send(png);
+    } catch (error) {
+      console.error('Error in getPublicBillOgImage:', error);
+      res.status(500).json({ error: 'Could not draw the preview' });
+    }
+  },
+
+  // GET /b/:bill_id(?p=) -- the link to share: Open Graph tags for LINE's link
+  // preview, then straight on to the Pay page.
+  async shareLanding(req, res) {
+    try {
+      const { bill_id } = req.params;
+      const pid = isUuid(req.query.p) ? req.query.p : null;
+      const bill = await loadPublicBill(bill_id);
+      if (!bill) return res.status(404).type('text').send('Bill not found');
+      const origin = String(process.env.PUBLIC_BASE_URL || '').replace(/\/+$/, '') || `${req.protocol}://${req.get('host')}`;
+      const target = `/liff/bill.html?id=${bill.id}${pid ? `&p=${pid}` : ''}`;
+      const title = `${bill.title} · ${formatTotal(bill.total_amount)}`;
+      const image = `${origin}/api/bills/public/${bill.id}/og.png`;
+      res.set('Cache-Control', 'no-cache').type('html').send(`<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>${escHtml(title)}</title>
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="Muek" />
+<meta property="og:title" content="${escHtml(title)}" />
+<meta property="og:description" content="See your share and pay with PromptPay" />
+<meta property="og:image" content="${escHtml(image)}" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:url" content="${escHtml(origin + target)}" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta http-equiv="refresh" content="0; url=${escHtml(target)}" />
+</head><body><p><a href="${escHtml(target)}">Open the bill</a></p>
+<script>location.replace(${JSON.stringify(target)});</script></body></html>`);
+    } catch (error) {
+      console.error('Error in shareLanding:', error);
+      res.status(500).type('text').send('Something went wrong');
     }
   },
 

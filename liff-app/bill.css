@@ -1,0 +1,228 @@
+/* Public Pay page (bill.html). Its own small stylesheet so the page loads
+   without the app's style.css. "Fusion" colours: Ember is the one accent,
+   green only for Paid, the QR card stays white in both themes. */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('fonts/inter-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+2000-206F, U+2212, U+FEFF, U+FFFD;
+}
+
+:root {
+  --font-sans: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --background: #F5F5F5;
+  --card: #FFFFFF;
+  --foreground: #303236;
+  --muted-foreground: #5C5F64;
+  --border: #ECEBE5;
+  --brand: #E65416;
+  --brand-text: #A33A0D;
+  --income: #1F7A4A;
+  --income-subtle: #D9EDE1;
+  --destructive: #B42318;
+  --primary: #303236;
+  --primary-foreground: #F5F5F5;
+  --qr-bg: #FFFFFF;
+  --qr-ink: #303236;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 16px;
+  --space-4: 24px;
+  --radius: 16px;
+  --radius-pill: 999px;
+  --tap-min: 44px;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --background: #303236;
+    --card: #3A3C41;
+    --foreground: #F5F5F5;
+    --muted-foreground: #C9C7BB;
+    --border: rgba(245, 245, 245, 0.12);
+    --brand-text: #F2A98A;
+    --income: #7CC59B;
+    --income-subtle: rgba(31, 122, 74, 0.3);
+    --destructive: #F29B91;
+    --primary: #F5F5F5;
+    --primary-foreground: #303236;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --background: #303236;
+  --card: #3A3C41;
+  --foreground: #F5F5F5;
+  --muted-foreground: #C9C7BB;
+  --border: rgba(245, 245, 245, 0.12);
+  --brand-text: #F2A98A;
+  --income: #7CC59B;
+  --income-subtle: rgba(31, 122, 74, 0.3);
+  --destructive: #F29B91;
+  --primary: #F5F5F5;
+  --primary-foreground: #303236;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.45;
+  -webkit-text-size-adjust: 100%;
+}
+.pay {
+  max-width: 480px;
+  margin: 0 auto;
+  padding: var(--space-4) var(--space-3) calc(140px + env(safe-area-inset-bottom));
+  text-align: center;
+}
+.pay-overline {
+  margin: 0 0 var(--space-2);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+.pay-title { margin: 0; font-size: 24px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+.pay-muted { margin: var(--space-1) 0 0; color: var(--muted-foreground); overflow-wrap: anywhere; }
+.pay-hint { margin: var(--space-4) 0 var(--space-2); color: var(--muted-foreground); font-size: 15px; }
+.pay-error { margin: var(--space-3) 0; color: var(--destructive); }
+.pay-amount {
+  margin: var(--space-4) 0 var(--space-1);
+  font-size: 48px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.pay-pill {
+  display: inline-block;
+  margin: var(--space-2) 0 0;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--income-subtle);
+  color: var(--income);
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.pay-qr-card {
+  margin: var(--space-4) auto 0;
+  max-width: 320px;
+  padding: var(--space-4) var(--space-4) var(--space-3);
+  border-radius: 24px;
+  background: var(--qr-bg);
+  color: var(--qr-ink);
+}
+.pay-pp { margin: 0 0 var(--space-2); font-weight: 700; font-size: 18px; letter-spacing: 0.02em; }
+.pay-qr { width: 224px; height: 224px; margin: 0 auto; display: flex; align-items: center; justify-content: center; }
+.pay-qr svg { width: 100%; height: 100%; display: block; }
+.pay-qr p { margin: 0; font-size: 14px; color: #5C5F64; }
+.pay-qr-hint { margin: var(--space-2) 0 0; font-size: 14px; color: #5C5F64; }
+
+.pay-tools { display: flex; gap: var(--space-2); justify-content: center; margin-top: var(--space-3); }
+.pay-btn-secondary {
+  flex: 1;
+  max-width: 176px;
+  min-height: var(--tap-min);
+  padding: 0 var(--space-2);
+  white-space: nowrap;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--card);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pay-card {
+  margin: var(--space-4) 0 0;
+  padding: var(--space-3);
+  border-radius: var(--radius);
+  background: var(--card);
+  text-align: left;
+}
+
+.pay-list { list-style: none; margin: 0; padding: 0; text-align: left; }
+.pay-list li + li { margin-top: var(--space-2); }
+.pay-person {
+  width: 100%;
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--card);
+  color: var(--foreground);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.pay-person-name { font-weight: 600; overflow-wrap: anywhere; }
+.pay-person-state { flex: none; font-size: 14px; font-weight: 600; color: var(--muted-foreground); }
+.pay-person-state.paid { color: var(--income); }
+
+.pay-footer {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: var(--space-3) var(--space-3) calc(var(--space-3) + env(safe-area-inset-bottom));
+  background: var(--background);
+  text-align: center;
+}
+.pay-btn-primary {
+  display: block;
+  width: 100%;
+  max-width: 448px;
+  min-height: 52px;
+  margin: 0 auto;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font: inherit;
+  font-size: 17px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pay-btn-primary:disabled { opacity: 0.6; cursor: default; }
+.pay-link {
+  min-height: var(--tap-min);
+  margin-top: var(--space-1);
+  padding: 0 var(--space-3);
+  border: 0;
+  background: none;
+  color: var(--brand-text);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pay-toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(120px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-size: 15px;
+  z-index: 40;
+}
+.pay-legal { margin: var(--space-4) 0 0; font-size: 13px; }
+.pay-legal a { display: inline-block; min-height: var(--tap-min); line-height: var(--tap-min); padding: 0 var(--space-2); color: var(--muted-foreground); }
+button:focus-visible, a:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }

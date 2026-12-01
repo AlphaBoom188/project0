@@ -3,44 +3,72 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#06c755" />
-  <title>Shared bill · Muek</title>
-  <link rel="stylesheet" href="style.css" />
+  <meta name="theme-color" content="#F5F5F5" />
+  <meta property="og:site_name" content="Muek" />
+  <meta property="og:title" content="Shared bill · Muek" />
+  <meta property="og:description" content="See your share and pay with PromptPay" />
+  <title>Pay · Muek</title>
+  <link rel="stylesheet" href="bill.css?v=1" />
   <script>
     (function () {
-      var saved = localStorage.getItem('theme');
-      if (saved === 'light' || saved === 'dark') {
-        document.documentElement.setAttribute('data-theme', saved);
-      }
+      try {
+        var saved = localStorage.getItem('theme');
+        if (saved === 'light' || saved === 'dark') document.documentElement.setAttribute('data-theme', saved);
+      } catch (e) { /* storage blocked: follow the system */ }
     })();
   </script>
 </head>
 <body>
   <!--
     Public, unauthenticated by design: the bill_id in the URL is an
-    unguessable UUID and acts as the access token, the same model a
-    payment-split share link uses elsewhere. Anyone with the link can view
-    the bill and mark any participant's own share as paid -- there's no
-    login here, since the whole point is working for people who've never
-    opened the app. See migration 010_shared_bills.sql for the full rationale.
+    unguessable UUID and acts as the access token (migration 010). With
+    ?p=<participant_id> this is that payer's Pay page and shows only their own
+    share; without it, names and paid or unpaid only, and each name opens its
+    Pay page. No login, since it has to work for people who never opened Muek.
   -->
-  <div id="loading">
-    <p>Loading…</p>
-  </div>
+  <main class="pay">
+    <p id="pay-loading" class="pay-muted">Loading…</p>
+    <p id="pay-error" class="pay-error" role="alert" hidden></p>
 
-  <div id="error-banner" class="error-banner" hidden></div>
+    <!-- One payer's share (?p=) -->
+    <section id="pay-view" hidden>
+      <p class="pay-overline">Muek · Shared bill</p>
+      <h1 id="pay-title" class="pay-title"></h1>
+      <p id="pay-bill" class="pay-muted"></p>
+      <p id="pay-amount" class="pay-amount"></p>
+      <p id="pay-meta" class="pay-muted"></p>
+      <p id="pay-status" class="pay-pill" hidden>Paid</p>
 
-  <main id="bill-view" class="tab-content" hidden style="padding: 16px;">
-    <section class="summary-card" style="margin: 0 0 16px; flex-direction: column; align-items: flex-start; gap: 4px;">
-      <h1 id="view-title" class="section-title" style="margin: 0; font-size: 18px;"></h1>
-      <p id="view-meta" class="transaction-description" style="margin: 0;"></p>
+      <div id="pay-qr-card" class="pay-qr-card" hidden>
+        <p class="pay-pp">PromptPay</p>
+        <div id="pay-qr" class="pay-qr" aria-label="PromptPay QR code"></div>
+        <p class="pay-qr-hint">Scan in any Thai bank app</p>
+      </div>
+      <div id="pay-tools" class="pay-tools" hidden>
+        <button type="button" id="pay-save" class="pay-btn-secondary">Save QR to photos</button>
+        <button type="button" id="pay-copy" class="pay-btn-secondary">Copy number</button>
+      </div>
+      <p id="pay-no-pp" class="pay-card pay-muted" hidden></p>
     </section>
 
-    <h2 class="section-title">Who owes what</h2>
-    <ul id="view-participants" class="categories-list"></ul>
+    <!-- Whole bill without ?p=: names and paid or unpaid only -->
+    <section id="list-view" hidden>
+      <p class="pay-overline">Muek · Shared bill</p>
+      <h1 id="list-title" class="pay-title"></h1>
+      <p id="list-meta" class="pay-muted"></p>
+      <p class="pay-hint">Tap your name to see your share and pay.</p>
+      <ul id="list-people" class="pay-list"></ul>
+    </section>
+
+    <p class="pay-legal"><a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a><a href="terms.html" target="_blank" rel="noopener">Terms of Service</a></p>
   </main>
 
-  <script src="bill.js"></script>
-  <p class="legal-links"><a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a><a href="terms.html" target="_blank" rel="noopener">Terms of Service</a></p>
+  <div id="pay-footer" class="pay-footer" hidden>
+    <button type="button" id="pay-done" class="pay-btn-primary">I've paid</button>
+    <button type="button" id="pay-undo" class="pay-link" hidden>Not paid yet? Undo</button>
+  </div>
+  <p id="pay-toast" class="pay-toast" role="status" aria-live="polite" hidden></p>
+
+  <script src="bill.js?v=2"></script>
 </body>
 </html>
