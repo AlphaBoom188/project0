@@ -39,6 +39,7 @@ const tomorrow = bkkYmd(new Date(Date.now() + 86400000));
     const page = await (await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })).newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
+    await page.addInitScript(() => localStorage.setItem('tasksView', 'list')); // Tasks v4: these checks use the List
     await page.route('https://static.line-scdn.net/**', (route) => route.fulfill({ contentType: 'application/javascript', body: `window.liff = { init: async () => {}, isLoggedIn: () => true, login() {}, openWindow(o) { window.__opened = o; }, isApiAvailable: () => false,
       getProfile: async () => ({ userId: '${U}', displayName: 'Tasks Test', pictureUrl: '' }) };` }));
     await page.goto(`${BASE}/liff/`);

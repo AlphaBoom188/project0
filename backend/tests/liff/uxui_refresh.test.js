@@ -35,6 +35,7 @@ async function openApp(browser, userId, { colorScheme = 'light', setup } = {}) {
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
+  await page.addInitScript(() => localStorage.setItem('tasksView', 'list')); // Tasks v4: these checks use the List
   await page.route('https://static.line-scdn.net/**', (route) => route.fulfill({ contentType: 'application/javascript', body: `window.liff = { init: async () => {}, isLoggedIn: () => true, login() {}, openWindow() {}, isApiAvailable: () => false,
     getIDToken: () => null, getProfile: async () => ({ userId: '${userId}', displayName: 'Uxui Tester', pictureUrl: '' }) };` }));
   if (setup) await setup(page);

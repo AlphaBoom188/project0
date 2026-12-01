@@ -122,13 +122,34 @@
       <!-- Transactions: search, filters, OCR ingest, export -->
       <!-- Tasks: reminders, to-dos, notes, Google Calendar (tasks.js) -->
       <section id="tab-tasks" class="tab-panel" hidden>
-        <div class="tasks-head page-head">
+        <!-- Tasks v4 (MUEK_REDESIGN_HANDOFF.md 2.4): Schedule, Week, Month (calendar) or List; tasksviews.js. -->
+        <header class="page-head tasks-band">
           <div class="tasks-head-text">
-            <p class="tasks-kicker page-kicker" id="tasks-kicker">Today</p>
-            <h1 class="tasks-date page-title" id="tasks-date"></h1>
+            <p class="page-kicker">Tasks</p>
+            <h1 class="page-title"><button type="button" class="title-button" id="tasks-month-button" aria-label="Choose a month"><span id="tasks-month-title"></span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></h1>
           </div>
-          <button type="button" id="tasks-month-button" class="icon-button" aria-label="Open calendar"><span class="icon"><svg class="lucide lucide-calendar-days" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v4" /><path d="M16 2v4" /><rect width="18" height="18" x="3" y="4" rx="2" /><path d="M3 10h18" /><path d="M8 14h.01" /><path d="M12 14h.01" /><path d="M16 14h.01" /><path d="M8 18h.01" /><path d="M12 18h.01" /><path d="M16 18h.01" /></svg></span></button>
+          <span class="head-capsule">
+            <button type="button" class="icon-button" id="tasks-view-button" aria-label="Change view"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg></button>
+            <button type="button" class="icon-button" id="tasks-search-button" aria-label="Search tasks"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></button>
+            <button type="button" class="icon-button view-switch" id="tasks-mode-switch" aria-label="Show the list"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/></svg></button>
+          </span>
+        </header>
+        <div class="tasks-toolbar" id="tasks-toolbar">
+          <button type="button" class="icon-button" id="tasks-prev" aria-label="Earlier"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
+          <span class="tasks-range" id="tasks-range"></span>
+          <button type="button" class="icon-button" id="tasks-next" aria-label="Later"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
+          <button type="button" class="chip tasks-today-pill" id="tasks-today">Today</button>
         </div>
+        <div id="tasks-cal">
+          <div id="tasks-schedule" class="tasks-schedule" hidden></div>
+          <div id="tasks-weekview" class="tasks-weekview" hidden></div>
+          <div id="tasks-monthview" class="tasks-monthview" hidden></div>
+        </div>
+        <div id="tasks-listview">
+          <div class="tasks-list-head">
+            <p class="tasks-kicker page-kicker" id="tasks-kicker">Today</p>
+            <h2 class="tasks-date section-title" id="tasks-date"></h2>
+          </div>
         <div class="week-strip" id="week-strip"></div>
         <div id="tasks-summary" class="tasks-chips" role="group" aria-label="Everything you've set">
           <button type="button" class="chip tasks-filter-chip" id="tasks-summary-repeat" data-open-list="repeat"></button>
@@ -155,6 +176,7 @@
         <p id="tasks-notes-empty" class="group-hint">No notes for this day. In LINE chat, start a message with "note" or "จด" to save one.</p>
         <p id="tasks-calendar-hint" class="group-hint" hidden>See your Google Calendar here too: connect it in Settings.</p>
         <p class="group-hint tasks-tip">Tip: in LINE chat, type "พรุ่งนี้ 9 โมง เตือนประชุม" or "note ..." to add from the bot.</p>
+        </div>
       </section>
       <section id="tab-transactions" class="tab-panel" hidden>
         <header class="page-head">
@@ -1942,5 +1964,6 @@
   <script src="actions.js?v=20261201a"></script>
   <script src="home.js?v=20261201a"></script>
   <script src="allocate.js?v=20261201a"></script>
+  <script src="tasksviews.js?v=20261201a"></script>
 </body>
 </html>

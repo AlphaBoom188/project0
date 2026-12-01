@@ -19,6 +19,7 @@ const U = `test_brexp_${Date.now()}`;
     const page = await ctx.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
+    await page.addInitScript(() => localStorage.setItem('tasksView', 'list')); // Tasks v4: these checks use the List
     await page.route('https://static.line-scdn.net/**', (route) => route.fulfill({ contentType: 'application/javascript', body: `window.liff = { init: async () => {}, isLoggedIn: () => true, login() {}, openWindow(o) { (window.__opened ||= []).push(o); }, isApiAvailable: () => false,
       getProfile: async () => ({ userId: '${U}', displayName: 'Brief Export UI', pictureUrl: '' }) };` }));
 
