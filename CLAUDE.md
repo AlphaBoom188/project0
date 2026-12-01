@@ -126,7 +126,7 @@ backend/
                         reminderDispatch (every minute), morningBriefing (07:30, opt-in), monthlyReport (08:00 daily,
                         sends on each user's cycle start day), nightlyBackup (03:00, BACKUP=off), aiUsage (06:00: AI cost per feature, 2x alert, push quota projection, 30-day cleanup), onboardingTips (19:00, at most 3 in the first week), taxRulesCheck (10 Jan, 1 Mar: tells the owner
                         when tax rules need the yearly refresh, docs/TAX_RULES_REFRESH.md)
-  supabase/migrations/  001-031 (run in order in the Supabase SQL Editor; 028-031 degrade gracefully until applied)
+  supabase/migrations/  001-033 (run in order in the Supabase SQL Editor; 028-031 degrade gracefully until applied)
   tests/                see Tests
 liff-app/               index.html, app.js, style.css, tasks.js (Tasks tab), tax.js (Tax tab), insights.js (repeat payments, monthly report), money.js (CSV import, savings goals, subscriptions), slips.js (bulk slip import); bill.html/bill.js/bill.css = public shared-bill Pay page;
                         privacy(-th).html, terms(-th).html + legal.css = public legal pages (drafts)
@@ -201,6 +201,8 @@ deploy/macos/           LaunchAgents for self-hosting (backend, ngrok tunnel, ke
 | 029 | `users.hide_on_open`, `setup_dismissed`, `reply_language`, `nudge_ignored`, `tips_sent`, `push_day`, `push_count` |
 | 030 | `ai_usage`: AI calls and pushes as counts (30 days, `jobs/aiUsage.js`) |
 | 031 | `group_expenses.due_date`, `last_reminded_at` (group bills from the app; optional) |
+| 032 | `asset_holdings.asset_type` also allows `other` (Invest › Add a new asset) |
+| 033 | `line_group_members.picture_url` (LINE profile pictures for the bill-card avatar stack; optional, code falls back to an in-memory cache) |
 
 ## Features (details in `docs/FEATURES.md`)
 

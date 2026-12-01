@@ -95,6 +95,39 @@ assert(cancelled.includes('Cancelled by Benz') && cancelled.includes('gift · �
 const full = JSON.stringify(flex.fullyPaidCard({ bill: { id: 'b', description: 'กระเพรา', amount: 128 }, payers: [{ name: 'gene', share: 64, position: 1 }], ownerName: 'Ann', days: 2 }));
 assert(full.includes('จ่ายครบ 1 จาก 1') && full.includes('จ่ายครบใน 2 วัน') && full.includes('ดูบิล'), 'fully-paid card (Thai bill -> Thai)');
 
+// --- Avatar stack (paid row on the bill and fully-paid cards) ---
+{
+  const pic = (i) => `https://profile.line-scdn.net/0h${i}`;
+  const members = (n, paidN, withPics = true) => Array.from({ length: n }, (_, i) => ({ name: i % 2 ? `Ploy ${i}` : `น้อง${i}`, share: 10, isOwner: i === 0, paid: i > 0 && i <= paidN, pictureUrl: withPics && i % 3 ? pic(i) : null }));
+  const images = (c) => (JSON.stringify(c).match(/"type":"image","url":"https:\/\/profile\.line-scdn\.net/g) || []).length; // avatars only (icon tiles may be images too)
+  const circles = (c) => (JSON.stringify(c).match(/"position":"absolute"/g) || []).length;
+  const c4 = flex.billCard({ bill: { id: 'b', description: 'Dinner', amount: 40 }, ownerName: 'Ann', members: members(4, 3) });
+  const c40 = flex.billCard({ bill: { id: 'b', description: 'Dinner', amount: 400 }, ownerName: 'Ann', members: members(40, 30) });
+  const j40 = JSON.stringify(c40);
+  assert(circles(c4) === 3 && j40.includes('30 paid') && JSON.stringify(c4).includes('3 paid'), 'one circle per payer, one "n paid" label');
+  assert(circles(c40) === 6 && j40.includes('"+25"') && images(c40) <= 5, `40 people: at most 5 avatars then "+25" (got ${circles(c40)} circles, ${images(c40)} images)`);
+  const c12 = flex.billCard({ bill: { id: 'b', description: 'Dinner', amount: 400 }, ownerName: 'Ann', members: members(12, 7) });
+  assert(Math.abs(j40.length - JSON.stringify(c12).length) < 150, `card JSON size roughly constant for 12 vs 40 people (${JSON.stringify(c12).length} vs ${j40.length})`);
+  const stack = c40.contents.body.contents.find((b) => b.height === '28px' && b.layout === 'horizontal');
+  assert(stack && stack.contents[0].width === '128px' && stack.contents[1].wrap === false, 'stack is one fixed 28px row: 6 overlapping circles in a 128px box, one-line label');
+  const evilStack = JSON.stringify(flex.avatarStack([{ name: 'Bo', pictureUrl: 'https://evil.example/a.jpg' }], '1 paid'));
+  assert(!evilStack.includes('"type":"image"') && evilStack.includes('"text":"B"'), 'a non-LINE picture falls back to initials');
+  const noPics = flex.billCard({ bill: { id: 'b', description: 'Dinner', amount: 40 }, ownerName: 'Ann', members: members(4, 3, false) });
+  const jn = JSON.stringify(noPics);
+  assert(images(noPics) === 0 && jn.includes('"text":"P"') && jn.includes('"text":"น"') && jn.includes('#ECEBE5') && jn.includes('#303236'), 'no pictures: initials on a beige circle in #303236');
+  const evil = flex.billCard({ bill: { id: 'b', description: 'x', amount: 2 }, ownerName: 'A', members: [{ name: 'A', share: 1, isOwner: true }, { name: 'Bo', share: 1, paid: true, pictureUrl: 'https://evil.example/profile.line-scdn.net/a.jpg' }, { name: 'Cy', share: 1, paid: true, pictureUrl: 'http://profile.line-scdn.net/a' }] });
+  assert(images(evil) === 0 && !JSON.stringify(evil).includes('evil.example') && !JSON.stringify(evil).includes('http://'), 'only https LINE CDN pictures reach a Flex image url');
+  assert(flex.initials('Ann Lee') === 'AL' && flex.initials('เจน') === 'จ' && flex.initials('') === '?', 'initials: Latin first+last, Thai first consonant');
+  const thai = JSON.stringify(flex.billCard({ bill: { id: 'b', description: 'ข้าว', amount: 40 }, ownerName: 'Ann', members: members(10, 8) }));
+  assert(thai.includes('จ่ายแล้ว 8 คน') && thai.includes('"+3"'), 'Thai label "จ่ายแล้ว 8 คน"');
+  const fp = (n) => flex.fullyPaidCard({ bill: { id: 'b', description: 'Dinner', amount: 100 }, payers: Array.from({ length: n }, (_, i) => ({ name: `P${i}`, share: 1, position: i + 1, pictureUrl: pic(i) })), ownerName: 'Ann', days: 2 });
+  const f4 = JSON.stringify(fp(4));
+  const f40 = JSON.stringify(fp(40));
+  assert(f4.includes('Paid in 2 days') && images(fp(4)) === 4 && !f4.includes('"+'), 'fully paid, 4 payers: 4 pictures, "Paid in 2 days"');
+  assert(f40.includes('Paid in 2 days') && f40.includes('"+35"') && images(fp(40)) === 5 && Math.abs(f40.length - JSON.stringify(fp(6)).length) < 100, 'fully paid, 40 payers: 5 pictures + "+35", same size as 6');
+  assert(!/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(j40 + f40), 'no emoji in the stack');
+}
+
 // --- Member balances (Groups page) ---
 {
   const bills = [

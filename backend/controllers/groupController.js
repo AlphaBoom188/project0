@@ -246,7 +246,7 @@ const groupController = {
       const dueDate = parsed.dueDate ? created.due_date || null : null;
       const [bill, names] = await Promise.all([ledger.getBill(created.id), ledger.memberNames(group_id)]);
       bill.due_date = dueDate;
-      const posted = await notify.pushToGroup(group_id, notify.billMessages(bill, names));
+      const posted = await notify.pushToGroup(group_id, await notify.billMessages(bill, names));
       res.status(201).json({ success: true, posted, split: parsed.split, bill: createdBillJson(bill, names, group.name, dueDate, line_user_id) });
     } catch (error) {
       fail(res, 'createBill')(error);

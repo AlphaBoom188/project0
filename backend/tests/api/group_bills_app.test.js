@@ -22,6 +22,7 @@ stub('services/lineMessagingClient.js', {
   async pushMessages(to, messages) { pushes.push({ to, messages }); },
   async pushText() {},
   async getGroupMemberName() { return null; },
+  async getGroupMemberProfile() { return null; },
   async getGroupName() { return 'Test Trip'; },
 });
 

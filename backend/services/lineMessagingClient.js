@@ -112,6 +112,20 @@ async function getGroupMemberName(sourceType, groupId, userId) {
   }
 }
 
+// Group/room member profile for the avatar stack on bill cards:
+// { displayName, pictureUrl } (pictureUrl null when unset), or null on any failure.
+async function getGroupMemberProfile(sourceType, groupId, userId) {
+  try {
+    const profile = await withTimeout(
+      sourceType === 'room' ? client.getRoomMemberProfile(groupId, userId) : client.getGroupMemberProfile(groupId, userId),
+      10000, 'getMemberProfile');
+    return { displayName: profile.displayName || null, pictureUrl: profile.pictureUrl || null };
+  } catch (error) {
+    console.warn(`[line] member profile unavailable (${error.message})`);
+    return null;
+  }
+}
+
 async function getGroupName(groupId) {
   try {
     return (await withTimeout(client.getGroupSummary(groupId), 10000, 'getGroupSummary')).groupName || null;
@@ -131,4 +145,4 @@ async function getProfile(userId) {
   }
 }
 
-module.exports = { getProfile, replyText, pushText, replyMessages, pushMessages, replyConfirmationCard, getImageBuffer, getGroupMemberName, getGroupName };
+module.exports = { getProfile, replyText, pushText, replyMessages, pushMessages, replyConfirmationCard, getImageBuffer, getGroupMemberName, getGroupMemberProfile, getGroupName };

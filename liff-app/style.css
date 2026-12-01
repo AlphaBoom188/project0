@@ -5315,3 +5315,6 @@ body.has-summary:is([data-tab="budgets"], [data-tab="networth"], [data-tab="tax"
 .skeleton-tile { width: 36px; height: 36px; border-radius: 10px; flex: none; }
 .skeleton-line.short { width: 120px; height: 12px; }
 .skeleton-amount-sm { width: 64px; height: 16px; }
+.tasks-band .title-button { min-width: 44px; }
+.tasks-today-pill { min-height: 44px; }
+.tasks-filter-chip { min-width: 44px; }

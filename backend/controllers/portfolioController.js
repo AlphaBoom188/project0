@@ -870,7 +870,9 @@ const portfolioController = {
       if (error) throw error;
       let cached = await saveHoldingCache(holding_id, summary);
       // Hand-priced assets (fund, gold, other): the price is the latest buy price (handoff 2.6).
-      if (MANUAL_ONLY_TYPES.includes(holding.asset_type) && lot.side === 'buy' && Number(lot.price) > 0) {
+      // Only a buy at least as recent as the current price replaces it (an older back-filled lot doesn't).
+      const newer = !holding.priced_at || String(lot.trade_date) >= String(holding.priced_at).slice(0, 10);
+      if (MANUAL_ONLY_TYPES.includes(holding.asset_type) && lot.side === 'buy' && Number(lot.price) > 0 && newer) {
         const { data: repriced } = await supabase.from('asset_holdings').update({ current_price: Number(lot.price), priced_at: new Date().toISOString() }).eq('id', holding_id).eq('line_user_id', line_user_id).select().single();
         if (repriced) cached = repriced;
       }

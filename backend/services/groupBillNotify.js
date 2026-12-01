@@ -9,6 +9,7 @@ const flex = require('./groupBillFlex');
 const { reminderDigest, leaderboard, paidPositions, unpaidShares, unpaidTotal } = require('./groupBillMath');
 const { bangkokParts, bangkokMidnight } = require('./bangkokDay');
 const { say, langOf } = require('./voice');
+const { memberPictures } = require('./memberPictures');
 
 const nameOf = (names, id) => names.get(id) || `Member ${String(id).slice(-4)}`;
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -25,23 +26,33 @@ async function pushToGroup(groupId, messages) {
   }
 }
 
+// Pictures for the avatar stack: only the first few payers the card shows
+// (a new bill usually has none, so no lookups). ~2 s at most, else initials.
+function stackPictures(bill, ids) {
+  return memberPictures(bill.group_id, ids.slice(0, flex.MAX_AVATARS)).catch(() => new Map());
+}
+
 // Bill card + a mention line asking those who owe to pay.
-function billMembers(bill, names) {
+// pictures: Map(line_user_id -> LINE picture URL), optional.
+function billMembers(bill, names, pictures = new Map()) {
   return bill.shares.map((s) => ({
     name: nameOf(names, s.line_user_id),
     share: s.share,
     isOwner: s.line_user_id === bill.payer_line_user_id,
     paid: !!s.paid_at,
     slip: !s.paid_at && s.slip_status === 'pending',
+    pictureUrl: pictures.get(s.line_user_id) || null,
   })).sort((a, b) => Number(b.isOwner) - Number(a.isOwner));
 }
 
-function billMessages(bill, names) {
+async function billMessages(bill, names) {
   const lang = langOf(bill.description);
   const owing = unpaidShares(bill).map((s) => s.line_user_id);
   const title = bill.description || (lang === 'en' ? 'the bill' : 'บิลนี้');
+  const payerIds = bill.shares.filter((s) => s.paid_at && s.line_user_id !== bill.payer_line_user_id).map((s) => s.line_user_id);
+  const pictures = payerIds.length ? await stackPictures(bill, payerIds) : new Map();
   return [
-    flex.billCard({ bill, ownerName: nameOf(names, bill.payer_line_user_id), members: billMembers(bill, names), lang }),
+    flex.billCard({ bill, ownerName: nameOf(names, bill.payer_line_user_id), members: billMembers(bill, names, pictures), lang }),
     flex.mentionMessage(owing, say('group.newbill.tag', lang, { tags: '', title }), { lang }),
   ].filter(Boolean);
 }
@@ -89,8 +100,10 @@ async function notifyPaid(bill, memberId, method) {
   const messages = [];
   if (bill.status === 'paid') {
     // The fully-paid card says it all: no separate "X paid" line, no tags.
-    const payers = [...positions.entries()].sort((a, b) => a[1] - b[1]).map(([id, position]) => ({
-      name: nameOf(names, id), share: bill.shares.find((s) => s.line_user_id === id).share, position,
+    const order = [...positions.entries()].sort((a, b) => a[1] - b[1]);
+    const pictures = await stackPictures(bill, order.map(([id]) => id));
+    const payers = order.map(([id, position]) => ({
+      name: nameOf(names, id), share: bill.shares.find((s) => s.line_user_id === id).share, position, pictureUrl: pictures.get(id) || null,
     }));
     const days = Math.max(0, Math.round((Date.now() - new Date(bill.created_at).getTime()) / 86400000));
     messages.push(flex.fullyPaidCard({ bill, payers, ownerName: nameOf(names, bill.payer_line_user_id), days }));

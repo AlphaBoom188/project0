@@ -1067,7 +1067,8 @@ function switchTab(tabName) {
 
 function renderSummary(transactions, periodLabel) {
   el.periodLabel.dataset.range = periodLabel.replace(/^This cycle · /, '');
-  el.periodLabel.textContent = periodLabel;
+  // Until the budget report lands (renderHomeBudgets), the hero shows what's spent.
+  el.periodLabel.textContent = `Spent this cycle · ${el.periodLabel.dataset.range}`;
   const moneyKicker = document.getElementById('money-kicker');
   if (moneyKicker) moneyKicker.textContent = periodLabel;
   const totals = transactions.reduce(

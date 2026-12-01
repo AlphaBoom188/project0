@@ -78,7 +78,7 @@ async function handleExpense(event, group, sourceType, userId, parsed) {
   }
   const names = await ledger.memberNames(group.group_id);
   const fresh = await ledger.getBill(bill.id);
-  return replyMessages(event.replyToken, notify.billMessages(fresh, names));
+  return replyMessages(event.replyToken, await notify.billMessages(fresh, names));
 }
 
 async function handleRemind(event, group) {

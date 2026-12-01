@@ -41,7 +41,7 @@ async function openApp(browser, setup) {
   await api(`/recurring/${U}`, { method: 'POST', body: JSON.stringify({ category_id: food.id, amount: 300, type: 'expense', frequency: 'weekly', start_date: '2030-01-01', description: 'Gym' }) });
   // Three monthly NETFLIX payments -> a real repeat-payment suggestion.
   const daysAgo = (n) => new Date(Date.now() - n * 86400000).toISOString().replace(/T.*/, 'T05:00:00Z');
-  await db.from('transactions').insert([1, 31, 61].map((d) => ({ line_user_id: U, type: 'expense', amount: 419, category_id: food.id, description: 'NETFLIX.COM', transaction_date: daysAgo(d) })));
+  await db.from('transactions').insert([1, 2, 3].map((k) => ({ line_user_id: U, type: 'expense', amount: 419, category_id: food.id, description: 'NETFLIX.COM', transaction_date: new Date(Date.UTC(new Date(Date.now() + 7 * 3600000).getUTCFullYear(), new Date(Date.now() + 7 * 3600000).getUTCMonth() - k, 10, 5)).toISOString() }))); // same day each month, whatever today is
 
   const browser = await chromium.launch({ channel: 'chrome' });
   try {

@@ -41,6 +41,46 @@ function statusRow(name, amount, status, lang) {
   };
 }
 
+// Avatar stack (2.12 item 7): everyone who paid as ONE overlapping row of
+// 28px circles, at most 5 pictures then a "+n" circle, one label beside it.
+// Fixed height and at most 6 circles, so the card is the same for 4 or 40.
+// Pictures only from LINE's HTTPS CDN; otherwise initials on beige.
+const MAX_AVATARS = 5;
+const AVATAR = 28;
+const AVATAR_STEP = 20; // 8px overlap
+const isLinePicture = (u) => typeof u === 'string' && u.length <= 1000 && /^https:\/\/(profile|sprofile|obs)\.line-scdn\.net\/[^\s"'<>\\]*$/.test(u);
+const THAI_LEAD_VOWEL = /[\u0E40-\u0E44]/;
+function initials(name) {
+  const words = String(name || '').trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return '?';
+  const first = (w) => Array.from(w).find((ch) => !THAI_LEAD_VOWEL.test(ch)) || Array.from(w)[0];
+  const latin = /^[A-Za-z]/.test(words[0]);
+  return (latin && words[1] && /^[A-Za-z]/.test(words[1]) ? first(words[0]) + first(words[1]) : first(words[0])).toUpperCase();
+}
+function circle(i, contents) {
+  return {
+    type: 'box', layout: 'vertical', position: 'absolute', offsetTop: '0px', offsetStart: `${i * AVATAR_STEP}px`,
+    width: `${AVATAR}px`, height: `${AVATAR}px`, cornerRadius: `${AVATAR / 2}px`, borderWidth: '2px', borderColor: C.surface,
+    backgroundColor: C.beige, justifyContent: 'center', alignItems: 'center', contents,
+  };
+}
+function avatarStack(people, label) {
+  const shown = people.slice(0, MAX_AVATARS);
+  const more = people.length - shown.length;
+  const circles = shown.map((p, i) => circle(i, [isLinePicture(p.pictureUrl)
+    ? { type: 'image', url: p.pictureUrl, size: 'full', aspectMode: 'cover', aspectRatio: '1:1' }
+    : text(initials(p.name), { size: 'xxs', weight: 'bold', align: 'center', wrap: false, color: C.text })]));
+  if (more > 0) circles.push(circle(shown.length, [text(`+${more}`, { size: 'xxs', weight: 'bold', align: 'center', wrap: false, color: C.text })]));
+  const width = AVATAR + (circles.length - 1) * AVATAR_STEP;
+  return {
+    type: 'box', layout: 'horizontal', margin: 'md', spacing: 'md', alignItems: 'center', height: `${AVATAR}px`,
+    contents: [
+      ...(circles.length ? [{ type: 'box', layout: 'vertical', width: `${width}px`, height: `${AVATAR}px`, flex: 0, contents: circles }] : []),
+      muted(label, { size: 'sm', wrap: false, flex: 1 }),
+    ],
+  };
+}
+
 // "Pay by 5 Dec" for a bill created in the app with a due date (YYYY-MM-DD).
 const MON_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const MON_TH = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
@@ -52,7 +92,7 @@ function dueLine(ymd, lang) {
 // The bill card (new bill, "bills" link, card link): total in the title,
 // each row = that person's own share, progress, up to 3 who still owe.
 // bill: { id, description, amount, created_at, split_type? }, ownerName,
-// members: [{ name, share, isOwner, paid, slip }]
+// members: [{ name, share, isOwner, paid, slip, pictureUrl? }]
 function billCard({ bill, ownerName, members, lang = langOf(bill.description) }) {
   const title = bill.description || L(lang, 'Shared bill', 'บิลรวม');
   const total = Number(bill.amount);
@@ -72,7 +112,7 @@ function billCard({ bill, ownerName, members, lang = langOf(bill.description) })
     ...owing.slice(0, MAX_OWING).map((m) => statusRow(m.name, m.share, m.slip ? 'slip' : 'unpaid', lang)),
   ];
   if (owing.length > MAX_OWING) body.push(muted(L(lang, `and ${owing.length - MAX_OWING} more still owe`, `และอีก ${owing.length - MAX_OWING} คนที่ยังไม่จ่าย`), { margin: 'md' }));
-  if (paid.length) body.push(muted(L(lang, `${paid.length} paid`, `จ่ายแล้ว ${paid.length} คน`), { margin: 'md' }));
+  if (paid.length) body.push(avatarStack(paid, L(lang, `${paid.length} paid`, `จ่ายแล้ว ${paid.length} คน`)));
   const msg = bubble({
     icon: 'users', context: L(lang, `${ownerName} paid`, `${ownerName} จ่ายไปก่อน`), title: `${title} · ${baht(total)}`, body,
     button: undefined, alt: L(lang, `${title} ${baht(total)} · ${ownerName} paid`, `${title} ${baht(total)} · ${ownerName} จ่ายไปก่อน`),
@@ -86,7 +126,9 @@ function paidText({ payerName, amount, billTitle, paidCount, totalCount, lang = 
   return { type: 'text', text: say('group.paid', lang, { name: payerName, amount: baht(amount), title: billTitle || L(lang, 'the bill', 'บิล'), paid: paidCount, total: totalCount }) };
 }
 
-// Fully paid: Ember check, "12 of 12 paid", "฿3,600 back to Mint", full bar.
+// Fully paid: Ember check, "12 of 12 paid", "฿3,600 back to Mint", full bar,
+// then the payers' avatar stack with "Paid in 2 days".
+// payers: [{ name, share, position, pictureUrl? }] in paying order
 function fullyPaidCard({ bill, payers, ownerName = '', days = null, lang = langOf(bill.description) }) {
   const title = bill.description || L(lang, 'Shared bill', 'บิลรวม');
   const n = payers.length;
@@ -94,7 +136,9 @@ function fullyPaidCard({ bill, payers, ownerName = '', days = null, lang = langO
     { type: 'box', layout: 'horizontal', margin: 'lg', contents: [text(L(lang, `${n} of ${n} paid`, `จ่ายครบ ${n} จาก ${n}`), { size: 'sm', weight: 'bold' }), text(L(lang, `${baht(bill.amount)} back to ${ownerName}`, `${baht(bill.amount)} กลับถึง ${ownerName}`), { size: 'sm', align: 'end', color: C.muted })] },
     bar(100),
   ];
-  if (days !== null) body.push(muted(L(lang, `Paid in ${days} day${days === 1 ? '' : 's'}`, `จ่ายครบใน ${days} วัน`), { margin: 'md' }));
+  const label = days !== null ? L(lang, `Paid in ${days} day${days === 1 ? '' : 's'}`, `จ่ายครบใน ${days} วัน`) : L(lang, `${n} paid`, `จ่ายแล้ว ${n} คน`);
+  if (n) body.push(avatarStack(payers, label));
+  else if (days !== null) body.push(muted(label, { margin: 'md' }));
   const msg = bubble({ icon: 'check', done: true, context: L(lang, 'Fully paid', 'จ่ายครบแล้ว'), title, body, alt: L(lang, `${title}: fully paid`, `${title}: จ่ายครบแล้ว`) });
   msg.contents.footer = footer([linkButton(L(lang, 'See the bill', 'ดูบิล'), billUrl(bill.id))]);
   msg.contents.footer.paddingAll = '12px';
@@ -184,5 +228,5 @@ function mentionMessage(ids, suffix, { max = MAX_OWING, lang = 'en' } = {}) {
 
 module.exports = {
   billCard, paidText, fullyPaidCard, cancelledCard, reminderCard, leaderboardCard, welcomeCard, slipSentCard, slipRejectedCard, mentionMessage,
-  billUrl, groupUrl, ordinal, COLORS: C,
+  billUrl, groupUrl, ordinal, avatarStack, initials, isLinePicture, MAX_AVATARS, COLORS: C,
 };

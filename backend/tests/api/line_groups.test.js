@@ -32,6 +32,7 @@ stub('services/lineMessagingClient.js', {
   async getImageBuffer() { return Buffer.alloc(0); },
   async pushText() {},
   async getGroupMemberName(type, groupId, userId) { return NAMES[userId] || null; },
+  async getGroupMemberProfile(type, groupId, userId) { return { displayName: NAMES[userId] || null, pictureUrl: `https://profile.line-scdn.net/test-${userId}` }; },
   async getGroupName() { return 'Test Trip'; },
 });
 let oneToOneParses = 0;

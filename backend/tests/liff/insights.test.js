@@ -9,6 +9,8 @@ const db = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_R
 let failures = 0;
 const assert = (c, l) => { console.log(`${c ? 'PASS' : 'FAIL'}: ${l}`); if (!c) failures += 1; };
 const U = `test_insui_${Date.now()}`;
+// k months back on a fixed day of the month (Bangkok noon).
+const monthsAgoOn = (k, day) => { const b = new Date(Date.now() + 7 * 3600000); return new Date(Date.UTC(b.getUTCFullYear(), b.getUTCMonth() - k, day, 5)).toISOString(); };
 const daysAgo = (n) => new Date(Date.now() - n * 86400000).toISOString().replace(/T.*/, 'T05:00:00Z');
 // The 10th of last calendar month (the default billing cycle starts on the 1st).
 const lastMonth = (day) => { const d = new Date(Date.now() + 7 * 3600000); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 1, day, 5)).toISOString(); };
@@ -21,7 +23,7 @@ const lastMonth = (day) => { const d = new Date(Date.now() + 7 * 3600000); retur
   const income = cats.find((c) => c.type === 'income');
   await db.from('categories').update({ budget_amount: 3000, budget_period: 'monthly' }).eq('id', food.id);
   await db.from('transactions').insert([
-    ...[0, 30, 60, 90].map((d) => ({ line_user_id: U, amount: 419, type: 'expense', category_id: other.id, description: 'NETFLIX.COM', transaction_date: daysAgo(d + 1) })),
+    ...[1, 2, 3, 4].map((k) => ({ line_user_id: U, amount: 419, type: 'expense', category_id: other.id, description: 'NETFLIX.COM', transaction_date: monthsAgoOn(k, 10) })), // same day each month, whatever today is
     ...[0, 30, 60].map((d) => ({ line_user_id: U, amount: 799, type: 'expense', category_id: other.id, description: 'TRUEMOVE H', transaction_date: daysAgo(d + 2) })),
     { line_user_id: U, amount: 40000, type: 'income', category_id: income.id, description: 'Salary', transaction_date: lastMonth(3) },
     { line_user_id: U, amount: 3500, type: 'expense', category_id: food.id, description: 'Groceries', transaction_date: lastMonth(10) },
