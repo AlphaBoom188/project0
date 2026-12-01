@@ -999,6 +999,16 @@ Owner asked for a full group view (2026-11-28).
 - **API:** `GET /groups/:u/:group_id` adds `members` (`name, is_me, owes_me, i_owe, unpaid_total, unpaid_bills, rank, firsts`; no LINE ids) and `top_host`. Pure `groupBillMath.memberBalances(bills, me, memberIds)` (open bills, cents-exact); the rank reuses `leaderboard()` over the Bangkok month, like the chat `rank`.
 - **Tests:** `liff/groups_page` (page, hero, sheet members, back, See all, deep link, empty and error states, screenshots `groups_page.png` / `groups_sheet_members.png`), `api/groups_api` (members, no ids, rank, top host), `api/group_bill_math` (memberBalances).
 
+### Group bills from the app (2026-12-01, migration 031)
+
+MUEK_REDESIGN_HANDOFF.md section 3 + 2.12b: create and remind group bills from the LIFF app, not only with "+ข้าว 600" in the chat.
+
+- `GET /groups/:u/postable`: groups where the user is a current member (`left_at` null) and the bot is still in (`is_active`). Each: `group_id, name, source_type, member_count, members: [{ line_user_id, name, is_me }]`. Member ids are exposed here (and only to fellow members) because the create call takes them.
+- `POST /groups/:u/:group_id/bills`: 404 unknown group, 403 not a current member, 409 bot no longer in the group, 400 for bad input. `amount` > 0, <= 1,000,000, 2 decimals; `description` 1-100 chars. `split: 'equal'` (default): `participant_ids` (default every current member), `include_me` (default true; false = "I'm not in this bill": no share for me). `split: 'amounts'`: `amounts { id: baht }`, the people are exactly its keys, each > 0, sum must equal `amount` to the satang (400 "The amounts add up to X, not Y"); my key with `include_me: false` is a 400. `due_date` YYYY-MM-DD, not before today (Bangkok); shown on the card as "Pay by 5 Dec". Goes through `groupLedger.addBill` (new optional `shares`, `dueDate`; the chat passes neither, so chat bills are unchanged), then `pushToGroup(billMessages)` (a push: OA quota). Personal-ledger copies follow the same consent rule as chat bills. -> 201 `{ success, posted, split, bill: { id, group_id, group_name, description, amount, status, created_at, due_date, is_owner, unpaid_total, shares: [{ line_user_id, name, share, status, is_me }] } }`.
+- `POST /groups/:u/bills/:bill_id/remind`: host only (403), open bills only (409), 404 for non-members. One textV2 tagging up to 20 unpaid members with `group.digest.tag`. Once per bill per 6 h: 429 `remind_throttled` with `Retry-After`, `retry_after`, `next_at`. 502 `push_failed` if the push fails (not counted). -> `{ success, sent }` (0 and no push when nobody owes).
+- Migration 031 adds `group_expenses.due_date` and `last_reminded_at`. Without it the bill is saved without a due date (one warning) and the 6 h limit lives in memory only.
+- Test: `api/group_bills_app` (in process: router on a loopback port, LINE stubbed; postable, equal with/without me, amounts sum, validation, 403/404/409, card + textV2, remind + throttle incl. after a "restart" with 031, non-host 403, and the no-031 path simulated).
+
 ### Faster transaction save (2026-11-28)
 
 A save took 9 sequential Supabase calls (category check, account check, insert, balance read + write, budget category + spend sum, event budgets + spend sum), about 1.5-3 s at ~300 ms per call.

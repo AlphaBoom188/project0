@@ -126,7 +126,7 @@ backend/
                         reminderDispatch (every minute), morningBriefing (07:30, opt-in), monthlyReport (08:00 daily,
                         sends on each user's cycle start day), nightlyBackup (03:00, BACKUP=off), aiUsage (06:00: AI cost per feature, 2x alert, push quota projection, 30-day cleanup), onboardingTips (19:00, at most 3 in the first week), taxRulesCheck (10 Jan, 1 Mar: tells the owner
                         when tax rules need the yearly refresh, docs/TAX_RULES_REFRESH.md)
-  supabase/migrations/  001-030 (run in order in the Supabase SQL Editor; 028-030 degrade gracefully until applied)
+  supabase/migrations/  001-031 (run in order in the Supabase SQL Editor; 028-031 degrade gracefully until applied)
   tests/                see Tests
 liff-app/               index.html, app.js, style.css, tasks.js (Tasks tab), tax.js (Tax tab), insights.js (repeat payments, monthly report), money.js (CSV import, savings goals, subscriptions), slips.js (bulk slip import); bill.html/bill.js = public shared-bill page;
                         privacy(-th).html, terms(-th).html + legal.css = public legal pages (drafts)
@@ -153,7 +153,7 @@ deploy/macos/           LaunchAgents for self-hosting (backend, ngrok tunnel, ke
   - Views: `GET /portfolio/:u/performance?range=`, `GET /portfolio/:u/dividends?mode=`, `GET|PUT|DELETE /portfolio/:u/goal`.
 - **Event budgets:** `GET|POST /budget-events/:u?month=YYYY-MM-01`, `PUT|DELETE /budget-events/:u/:event_id`.
 - **Statements:** `POST /statements/:u/parse` (writes nothing), `POST /statements/:u/import`, `POST /statements/:u/undo`.
-- **Groups:** `GET /groups/:u`, `GET /groups/:u/:group_id` (also `members`, `top_host`), `GET /groups/:u/bills/:bill_id`, `POST /groups/:u/bills/:bill_id/slip`, `POST /groups/:u/bills/:bill_id/shares/:member_id/confirm|reject`, `POST /groups/:u/bills/:bill_id/cancel` (bills are created in the chat). Payment details: `PUT /users/:u/payment-details`.
+- **Groups:** `GET /groups/:u`, `GET /groups/:u/:group_id` (also `members`, `top_host`), `GET /groups/:u/bills/:bill_id`, `POST /groups/:u/bills/:bill_id/slip`, `POST /groups/:u/bills/:bill_id/shares/:member_id/confirm|reject`, `POST /groups/:u/bills/:bill_id/cancel`. Bills are created in the chat or from the app: `GET /groups/:u/postable` (groups where both the user and the bot are active, with members and ids, for the picker), `POST /groups/:u/:group_id/bills` (`{ description, amount, split: 'equal'|'amounts', participant_ids?, amounts?, include_me?, due_date? }`; posts the bill card + tag line to the group; 20/10 min), `POST /groups/:u/bills/:bill_id/remind` (host only, tags who still owes, once per bill per 6 h; 30/10 min). Payment details: `PUT /users/:u/payment-details`.
 - **Reminders:** `GET|POST /reminders/:u` (GET `from`/`to`, at most 62 days: open reminders, ones done in the window, occurrences with repeats expanded), `PUT|DELETE /reminders/:u/:reminder_id` (creator only), `POST /reminders/:u/:reminder_id/done|snooze|stop|reopen`.
 - **Notes:** `GET|POST /notes/:u` (GET `from`/`to` as YYYY-MM-DD), `PUT|DELETE /notes/:u/:note_id`.
 - **Calendar:** `GET /calendar/:u/status`, `GET /calendar/:u/login-url`, `GET /calendar/:u/events?from&to`, `DELETE /calendar/:u` (callback shares `/google/callback`).
@@ -200,6 +200,7 @@ deploy/macos/           LaunchAgents for self-hosting (backend, ngrok tunnel, ke
 | 028 | `allocations` (+ `transactions.allocation_id`), `allocation_templates`: Allocate as one record, saved splits |
 | 029 | `users.hide_on_open`, `setup_dismissed`, `reply_language`, `nudge_ignored`, `tips_sent`, `push_day`, `push_count` |
 | 030 | `ai_usage`: AI calls and pushes as counts (30 days, `jobs/aiUsage.js`) |
+| 031 | `group_expenses.due_date`, `last_reminded_at` (group bills from the app; optional) |
 
 ## Features (details in `docs/FEATURES.md`)
 

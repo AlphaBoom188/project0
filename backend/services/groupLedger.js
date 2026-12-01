@@ -121,15 +121,20 @@ async function writePersonalShares(expense, shares, groupName) {
 // A new bill: the payer (owner) paid `amount`; everyone in participantIds owes
 // an equal share. The owner's own share is paid at creation. A bill with
 // nobody else on it is born paid.
-async function addBill({ group, payerId, amount, description, participantIds }) {
-  const shares = equalShares(amount, participantIds, payerId);
+// The app (POST /groups/:u/:group_id/bills) may pass precomputed `shares`
+// ([{ line_user_id, share }], split by amount, or without the owner when
+// they're not in the bill) and a `dueDate` (YYYY-MM-DD, migration 031; dropped
+// if that column doesn't exist yet). The chat passes neither.
+async function addBill({ group, payerId, amount, description, participantIds, shares: given, dueDate }) {
+  const shares = given || equalShares(amount, participantIds, payerId);
   const now = new Date().toISOString();
   const onlyOwner = shares.every((s) => s.line_user_id === payerId);
-  const { data: bill, error } = await supabase
-    .from('group_expenses')
-    .insert({ group_id: group.group_id, kind: 'expense', payer_line_user_id: payerId, amount, description, status: onlyOwner ? 'paid' : 'open', closed_at: onlyOwner ? now : null })
-    .select()
-    .single();
+  const row = { group_id: group.group_id, kind: 'expense', payer_line_user_id: payerId, amount, description, status: onlyOwner ? 'paid' : 'open', closed_at: onlyOwner ? now : null };
+  let { data: bill, error } = await supabase.from('group_expenses').insert(dueDate ? { ...row, due_date: dueDate } : row).select().single();
+  if (error && dueDate && /due_date/.test(error.message || '')) {
+    console.warn('[group] group_expenses.due_date missing (migration 031?); bill saved without a due date');
+    ({ data: bill, error } = await supabase.from('group_expenses').insert(row).select().single());
+  }
   if (error) throw error;
   const rows = shares.map((s) => ({
     expense_id: bill.id, ...s,
@@ -142,6 +147,28 @@ async function addBill({ group, payerId, amount, description, participantIds }) 
   }
   await writePersonalShares(bill, shares, group.name);
   return { bill, shares };
+}
+
+// "Still owes" reminders from the app: at most one per bill per 6 hours.
+// Kept in memory, and in group_expenses.last_reminded_at (migration 031) when
+// that column exists so a restart doesn't reset it.
+const reminded = new Map(); // bill id -> ms
+async function lastRemindedAt(billId) {
+  let at = reminded.get(billId) || 0;
+  const { data, error } = await supabase.from('group_expenses').select('last_reminded_at').eq('id', billId).maybeSingle();
+  if (!error && data && data.last_reminded_at) at = Math.max(at, new Date(data.last_reminded_at).getTime());
+  return at;
+}
+async function markReminded(billId, at = Date.now()) {
+  reminded.set(billId, at);
+  const { error } = await supabase.from('group_expenses').update({ last_reminded_at: new Date(at).toISOString() }).eq('id', billId);
+  if (error && !/last_reminded_at/.test(error.message || '')) console.error('[group] saving last_reminded_at failed:', error.message);
+}
+
+// The bill's due date (migration 031), or null when unset or not migrated.
+async function dueDateOf(billId) {
+  const { data, error } = await supabase.from('group_expenses').select('due_date').eq('id', billId).maybeSingle();
+  return !error && data ? data.due_date || null : null;
 }
 
 const BILL_SELECT = 'id, group_id, kind, payer_line_user_id, amount, description, status, created_at, closed_at, group_expense_shares ( line_user_id, share, paid_at, paid_method, slip_path, slip_status, slip_uploaded_at, transaction_id )';
@@ -264,7 +291,8 @@ async function memberNames(groupId) {
 
 module.exports = {
   ensureGroup, deactivateGroup, ensureMember, markMemberLeft, listMembers, isMember, memberNames,
-  addBill, getBill, listBills, cancelBill, lastOpenBillBy, saveSlip, signSlip, markSharePaid, rejectSlip, removeSlipFiles,
+  addBill, getBill, listBills, lastRemindedAt, markReminded, dueDateOf, cancelBill, lastOpenBillBy, saveSlip, signSlip, markSharePaid, rejectSlip, removeSlipFiles,
   SLIP_BUCKET,
   _seen: seen, // tests clear it
+  _reminded: reminded,
 };

@@ -1,14 +1,17 @@
-// LIFF side of LINE group bills (migrations 016 + 019). Bills are created in
-// the group chat (controllers/lineGroupHandler.js); here members see them, pay
-// (PromptPay QR / bank details + slip upload), and the owner confirms, marks
+// LIFF side of LINE group bills (migrations 016 + 019, 031). Bills are created in
+// the group chat (controllers/lineGroupHandler.js) or from the app (createBill);
+// here members see them, pay (PromptPay QR / bank details + slip upload), and the owner confirms, marks
 // paid or cancels. Every change is announced back in the group chat.
 const supabase = require('../config/supabase');
 const ledger = require('../services/groupLedger');
 const notify = require('../services/groupBillNotify');
 const { memberStatus, paidPositions, unpaidShares, unpaidTotal, owesOn, memberBalances, leaderboard } = require('../services/groupBillMath');
-const { bangkokParts, bangkokMidnight } = require('../services/bangkokDay');
+const { bangkokParts, bangkokMidnight, getBangkokYmd } = require('../services/bangkokDay');
 const { promptPayPayload, formatPromptPayId } = require('../services/promptpay');
 const { fromCents, toCents } = require('../services/billSplit');
+const { equalShares } = require('../services/groupSplitMath');
+const flex = require('../services/groupBillFlex');
+const { say, langOf } = require('../services/voice');
 
 const nameOf = (names, id) => names.get(id) || `Member ${String(id).slice(-4)}`;
 
@@ -113,7 +116,167 @@ function groupMembers(bills, members, names, me, now = new Date()) {
   };
 }
 
+// ---- Bills created and reminded from the app ----
+
+const MAX_BILL = 1000000;
+const REMIND_EVERY_MS = 6 * 60 * 60 * 1000;
+const isYmd = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v) && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;
+
+// Validates a create-bill body against the group's current members.
+// -> { error } | { amount, description, shares, dueDate, split }
+function billFromBody(body, me, memberIds) {
+  const b = body || {};
+  const description = typeof b.description === 'string' ? b.description.trim() : '';
+  if (!description) return { error: 'description is required' };
+  if (description.length > 100) return { error: 'description must be at most 100 characters' };
+  const amount = Number(b.amount);
+  if (!Number.isFinite(amount) || amount <= 0) return { error: 'amount must be more than 0' };
+  if (amount > MAX_BILL) return { error: 'amount must be at most 1,000,000' };
+  const cents = toCents(amount);
+  if (Math.abs(cents - amount * 100) > 1e-6) return { error: 'amount can have at most 2 decimals' };
+  const split = b.split === undefined || b.split === null ? 'equal' : b.split;
+  if (split !== 'equal' && split !== 'amounts') return { error: "split must be 'equal' or 'amounts'" };
+  if (b.include_me !== undefined && typeof b.include_me !== 'boolean') return { error: 'include_me must be true or false' };
+  const includeMe = b.include_me !== false;
+  let dueDate = null;
+  if (b.due_date !== undefined && b.due_date !== null && b.due_date !== '') {
+    if (typeof b.due_date !== 'string' || !isYmd(b.due_date)) return { error: 'due_date must be YYYY-MM-DD' };
+    if (b.due_date < getBangkokYmd()) return { error: 'due_date is in the past' };
+    dueDate = b.due_date;
+  }
+  const members = new Set(memberIds);
+  let shares;
+  if (split === 'equal') {
+    let ids;
+    if (b.participant_ids !== undefined && b.participant_ids !== null) {
+      if (!Array.isArray(b.participant_ids) || b.participant_ids.some((id) => typeof id !== 'string')) return { error: 'participant_ids must be a list of member ids' };
+      ids = [...new Set(b.participant_ids)];
+      if (ids.some((id) => !members.has(id))) return { error: 'Everyone on the bill must be a member of this group' };
+    } else {
+      ids = [...members];
+    }
+    ids = ids.filter((id) => id !== me);
+    if (!ids.length) return { error: 'Pick at least one other member' };
+    shares = equalShares(amount, includeMe ? [me, ...ids] : ids, me);
+  } else {
+    const a = b.amounts;
+    if (!a || typeof a !== 'object' || Array.isArray(a)) return { error: 'amounts must be an object of member id -> amount' };
+    const entries = Object.entries(a);
+    if (entries.some(([id]) => !members.has(id))) return { error: 'Everyone on the bill must be a member of this group' };
+    if (!includeMe && entries.some(([id]) => id === me)) return { error: "amounts includes you, but include_me is false" };
+    let total = 0;
+    shares = [];
+    for (const [id, v] of entries) {
+      const n = Number(v);
+      if (!Number.isFinite(n) || n <= 0 || Math.abs(toCents(n) - n * 100) > 1e-6) return { error: 'Each amount must be more than 0, with at most 2 decimals' };
+      total += toCents(n);
+      shares.push({ line_user_id: id, share: fromCents(toCents(n)) });
+    }
+    if (!shares.some((x) => x.line_user_id !== me)) return { error: 'Pick at least one other member' };
+    if (total !== cents) return { error: `The amounts add up to ${fromCents(total)}, not ${fromCents(cents)}` };
+  }
+  return { amount: fromCents(cents), description, shares, dueDate, split };
+}
+
+function createdBillJson(bill, names, groupName, dueDate, me) {
+  return {
+    id: bill.id,
+    group_id: bill.group_id,
+    group_name: groupName,
+    description: bill.description,
+    amount: bill.amount,
+    status: bill.status,
+    created_at: bill.created_at,
+    due_date: dueDate,
+    is_owner: bill.payer_line_user_id === me,
+    unpaid_total: unpaidTotal(bill),
+    shares: bill.shares.map((s) => ({
+      line_user_id: s.line_user_id,
+      name: nameOf(names, s.line_user_id),
+      share: s.share,
+      status: memberStatus(bill, s.line_user_id),
+      is_me: s.line_user_id === me,
+    })),
+  };
+}
+
 const groupController = {
+  // GET /api/groups/:line_user_id/postable -- groups a bill can be posted to
+  // from the app: the user is a current member and the bot is still in it.
+  // Members (with ids) feed the "Who's in?" picker.
+  async postableGroups(req, res) {
+    try {
+      const { line_user_id } = req.params;
+      const memberships = (await groupsFor(line_user_id)).filter((m) => !m.left_at && m.line_groups && m.line_groups.is_active);
+      const groups = await Promise.all(memberships.map(async (m) => {
+        const members = await ledger.listMembers(m.group_id);
+        return {
+          group_id: m.group_id,
+          name: m.line_groups.name,
+          source_type: m.line_groups.source_type,
+          member_count: members.length,
+          members: members.map((x) => ({ line_user_id: x.line_user_id, name: x.display_name || `Member ${String(x.line_user_id).slice(-4)}`, is_me: x.line_user_id === line_user_id })),
+        };
+      }));
+      groups.sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
+      res.json({ success: true, groups });
+    } catch (error) {
+      fail(res, 'postableGroups')(error);
+    }
+  },
+
+  // POST /api/groups/:line_user_id/:group_id/bills -- the user paid; a bill
+  // split equally or by amount among members, posted to the group like
+  // "+ข้าว 600" (bill card + tag line; a push, so it uses the OA quota).
+  async createBill(req, res) {
+    try {
+      const { line_user_id, group_id } = req.params;
+      const { data: group, error } = await supabase.from('line_groups').select('group_id, name, is_active').eq('group_id', group_id).maybeSingle();
+      if (error) throw error;
+      if (!group) return res.status(404).json({ error: 'Group not found' });
+      const members = await ledger.listMembers(group_id);
+      const memberIds = members.map((m) => m.line_user_id);
+      if (!memberIds.includes(line_user_id)) return res.status(403).json({ error: "You're not in this group", code: 'forbidden' });
+      if (!group.is_active) return res.status(409).json({ error: 'Muek is no longer in this group', code: 'group_inactive' });
+      const parsed = billFromBody(req.body, line_user_id, memberIds);
+      if (parsed.error) return res.status(400).json({ error: parsed.error });
+      const { bill: created } = await ledger.addBill({
+        group, payerId: line_user_id, amount: parsed.amount, description: parsed.description, shares: parsed.shares, dueDate: parsed.dueDate,
+      });
+      const dueDate = parsed.dueDate ? created.due_date || null : null;
+      const [bill, names] = await Promise.all([ledger.getBill(created.id), ledger.memberNames(group_id)]);
+      bill.due_date = dueDate;
+      const posted = await notify.pushToGroup(group_id, notify.billMessages(bill, names));
+      res.status(201).json({ success: true, posted, split: parsed.split, bill: createdBillJson(bill, names, group.name, dueDate, line_user_id) });
+    } catch (error) {
+      fail(res, 'createBill')(error);
+    }
+  },
+
+  // POST /api/groups/:line_user_id/bills/:bill_id/remind -- the owner tags
+  // everyone who still owes on this bill in the group. Once per bill per 6 h.
+  async remindBill(req, res) {
+    try {
+      const bill = await loadOwnedOpenBill(req, res);
+      if (!bill) return;
+      const owing = unpaidShares(bill).map((s) => s.line_user_id);
+      if (!owing.length) return res.json({ success: true, sent: 0 });
+      const last = await ledger.lastRemindedAt(bill.id);
+      const wait = last + REMIND_EVERY_MS - Date.now();
+      if (wait > 0) {
+        res.set('Retry-After', String(Math.ceil(wait / 1000)));
+        return res.status(429).json({ error: 'You already reminded everyone about this bill. Try again later.', code: 'remind_throttled', retry_after: Math.ceil(wait / 1000), next_at: new Date(last + REMIND_EVERY_MS).toISOString() });
+      }
+      const lang = langOf(bill.description);
+      const message = flex.mentionMessage(owing, say('group.digest.tag', lang, { tags: '' }), { max: 20, lang });
+      const posted = await notify.pushToGroup(bill.group_id, [message]);
+      if (!posted) return res.status(502).json({ error: "Couldn't post in the group. Is Muek still in it?", code: 'push_failed' });
+      await ledger.markReminded(bill.id);
+      res.json({ success: true, sent: owing.length });
+    } catch (error) {
+      fail(res, 'remindBill')(error);
+    }
+  },
   // GET /api/groups/:line_user_id -- every group the user is (or was) in, with
   // open-bill totals. Newest activity first.
   async listGroups(req, res) {

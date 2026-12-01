@@ -58,7 +58,7 @@ async function cleanup() {
   assert((await stat('realized-gain')) === '+$0.00' && (await stat('win-rate')) === '—' && (await stat('lots')) === '1 open / 0 closed', 'Realized / Win rate / Lots before any sell');
 
   const addLot = async ({ side, quantity, price, fee }) => {
-    await page.click('#holding-add-lot');
+    await page.click('#holding-buy');
     await page.waitForSelector('#lot-modal:not([hidden])');
     await page.click(`[data-lot-side="${side}"]`);
     await page.fill('#lot-field-quantity', String(quantity));
@@ -68,7 +68,7 @@ async function cleanup() {
   };
 
   // Buy 1 @ 120 (cost/share prefilled with the current price first).
-  await page.click('#holding-add-lot');
+  await page.click('#holding-buy');
   await page.waitForSelector('#lot-modal:not([hidden])');
   assert((await page.inputValue('#lot-field-price')) === '150', `cost/share prefilled with the current price (got "${await page.inputValue('#lot-field-price')}")`);
   const today = new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);

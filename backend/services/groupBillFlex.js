@@ -41,6 +41,14 @@ function statusRow(name, amount, status, lang) {
   };
 }
 
+// "Pay by 5 Dec" for a bill created in the app with a due date (YYYY-MM-DD).
+const MON_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const MON_TH = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+function dueLine(ymd, lang) {
+  const [, m, d] = String(ymd).split('-').map(Number);
+  return L(lang, `Pay by ${d} ${MON_EN[m - 1]}`, `จ่ายภายใน ${d} ${MON_TH[m - 1]}`);
+}
+
 // The bill card (new bill, "bills" link, card link): total in the title,
 // each row = that person's own share, progress, up to 3 who still owe.
 // bill: { id, description, amount, created_at, split_type? }, ownerName,
@@ -58,6 +66,7 @@ function billCard({ bill, ownerName, members, lang = langOf(bill.description) })
   const progress = paid.length === 0 ? L(lang, 'Nobody has paid yet', 'ยังไม่มีใครจ่าย') : L(lang, `${paid.length} of ${others.length} paid`, `จ่ายแล้ว ${paid.length} จาก ${others.length}`);
   const body = [
     muted(split, { size: 'sm', margin: 'md' }),
+    ...(bill.due_date ? [muted(dueLine(bill.due_date, lang), { size: 'sm', margin: 'sm' })] : []),
     { type: 'box', layout: 'horizontal', margin: 'lg', contents: [text(progress, { size: 'sm', weight: 'bold', flex: 3 }), text(L(lang, `${baht(toGo)} to go`, `เหลือ ${baht(toGo)}`), { size: 'sm', align: 'end', color: C.muted, flex: 2 })] },
     bar(others.length ? (paid.length / others.length) * 100 : 100),
     ...owing.slice(0, MAX_OWING).map((m) => statusRow(m.name, m.share, m.slip ? 'slip' : 'unpaid', lang)),

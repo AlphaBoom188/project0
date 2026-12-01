@@ -1734,7 +1734,13 @@
       <ul id="holding-lots-list" class="transaction-list holding-lots-list"></ul>
       <p id="holding-lots-empty" class="empty-state" hidden>No lots yet.</p>
       <p id="holding-detail-error" class="modal-error" hidden></p>
-      <button type="button" id="holding-add-lot" class="primary-button btn-icon share-line-button"><span class="icon"><svg class="lucide lucide-plus" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14" /><path d="M12 5v14" /></svg></span><span>Add Lot</span></button>
+      <!-- Redesign 2.6: Buy / Sell / Dividend at the bottom (down arrow = buy, up arrow = sell). -->
+      <div class="holding-actions" role="group" aria-label="Record">
+        <button type="button" class="holding-action" id="holding-buy"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg><span>Buy</span></button>
+        <button type="button" class="holding-action" id="holding-sell"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg><span>Sell</span></button>
+        <button type="button" class="holding-action" id="holding-dividend"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M14.5 9.5a2.5 2 0 0 0-2.5-1.5c-1.4 0-2.5.9-2.5 2s1.1 1.7 2.5 2 2.5.9 2.5 2-1.1 2-2.5 2a2.5 2 0 0 1-2.5-1.5"/><path d="M12 6v12"/></svg><span>Dividend</span></button>
+      </div>
+      <button type="button" id="holding-add-lot" hidden></button>
       <div class="modal-actions">
         <button type="button" id="holding-detail-edit" class="secondary-button">Edit Holding</button>
         <button type="button" id="holding-detail-delete" class="danger-button">Delete Holding</button>
@@ -1745,20 +1751,22 @@
 
   <div id="holding-modal" class="modal" hidden>
     <div class="modal-content">
-      <h2 class="section-title" id="holding-modal-title">Add Holding</h2>
+      <h2 class="section-title" id="holding-modal-title">Add a new asset</h2>
       <form id="holding-form">
         <label class="field">
           Asset type
           <select id="holding-field-type">
-            <option value="stock">Stock</option>
+            <option value="th_stock">Thai stock</option>
+            <option value="us_stock">US stock</option>
             <option value="etf">ETF</option>
             <option value="crypto">Crypto</option>
-            <option value="mutual_fund">Mutual Fund</option>
+            <option value="mutual_fund">Mutual fund</option>
             <option value="gold">Gold</option>
+            <option value="other">Other</option>
           </select>
         </label>
         <label class="field" id="holding-symbol-field">
-          Symbol
+          <span id="holding-symbol-label">Symbol</span>
           <input id="holding-field-symbol" type="text" maxlength="32" required />
         </label>
         <p id="holding-symbol-hint" class="scan-status"></p>

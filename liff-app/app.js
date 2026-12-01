@@ -449,7 +449,10 @@ let goalLoadSeq = 0;
 // portfolio fetch finishes, so the sheet awaits this promise rather than
 // reading a total that may not be set yet.
 let portfolioPromise = null;
-const MANUAL_PRICE_ASSET_TYPES = ['mutual_fund', 'gold']; // mirrors backend/services/marketPrices.js -- no live price source for these
+const MANUAL_PRICE_ASSET_TYPES = ['mutual_fund', 'gold', 'other']; // mirrors backend/services/marketPrices.js -- no live price source for these
+// The add sheet's types (handoff 2.6): Thai and US stocks are both asset_type 'stock' (Thai = .BK, THB).
+const holdingApiType = (v) => (v === 'th_stock' || v === 'us_stock' ? 'stock' : v);
+const holdingFormType = (h) => (h.asset_type === 'stock' ? (/\.BK$/i.test(h.symbol) ? 'th_stock' : 'us_stock') : h.asset_type);
 
 // ---- API + in-memory cache ----
 //
@@ -3048,19 +3051,28 @@ async function handleRefreshPrices() {
 // ---- Holding modal ----
 
 function updateHoldingFieldsForType() {
-  const isManual = MANUAL_PRICE_ASSET_TYPES.includes(el.holdingFieldType.value);
-  el.holdingPriceField.hidden = !isManual;
+  const type = el.holdingFieldType.value;
+  const isManual = MANUAL_PRICE_ASSET_TYPES.includes(type);
+  // Manual assets (fund, gold, other): a name is enough, the code is optional,
+  // and the price is the latest buy price unless you set one (editing).
+  el.holdingPriceField.hidden = !isManual || !editingHoldingId;
+  document.getElementById('holding-symbol-label').textContent = isManual ? 'Code (optional)' : type === 'crypto' ? 'CoinGecko id' : 'Ticker';
+  el.holdingFieldSymbol.required = !isManual;
+  el.holdingFieldName.required = isManual && !editingHoldingId;
   el.holdingSymbolHint.textContent =
-    el.holdingFieldType.value === 'crypto'
+    type === 'crypto'
       ? 'Use the CoinGecko id (e.g. "bitcoin"), not a ticker like "BTC".'
       : isManual
-        ? 'No live price source for this type -- enter the current price manually.'
-        : 'Use the exchange ticker (e.g. "AAPL", "VOO").';
+        ? 'No live price for this type: its price is your latest buy price until you change it.'
+        : type === 'th_stock'
+          ? 'The SET ticker, e.g. "PTT" (".BK" is added for you).'
+          : 'The exchange ticker, e.g. "AAPL" or "VOO".';
 }
 
 function syncHoldingCurrencyDefault() {
   if (!holdingCurrencyTouched && !editingHoldingId) {
-    el.holdingFieldCurrency.value = defaultHoldingCurrency(el.holdingFieldType.value, el.holdingFieldSymbol.value.trim());
+    const ft = el.holdingFieldType.value;
+    el.holdingFieldCurrency.value = ft === 'th_stock' ? 'THB' : ft === 'us_stock' ? 'USD' : defaultHoldingCurrency(ft, el.holdingFieldSymbol.value.trim());
   }
 }
 
@@ -3069,12 +3081,12 @@ function syncHoldingCurrencyDefault() {
 function openHoldingModal(holding) {
   editingHoldingId = holding ? holding.id : null;
   holdingCurrencyTouched = false;
-  el.holdingModalTitle.textContent = holding ? 'Edit Holding' : 'Add Holding';
+  el.holdingModalTitle.textContent = holding ? 'Edit holding' : 'Add a new asset';
   el.holdingQuantityField.hidden = !!holding;
   el.holdingCostField.hidden = !!holding;
   el.holdingFieldQuantity.required = !holding;
   el.holdingFieldCost.required = !holding;
-  el.holdingFieldType.value = holding ? holding.asset_type : 'stock';
+  el.holdingFieldType.value = holding ? holdingFormType(holding) : 'th_stock';
   el.holdingFieldType.disabled = !!holding;
   el.holdingFieldSymbol.value = holding ? holding.symbol : '';
   el.holdingFieldSymbol.disabled = !!holding;
@@ -3102,7 +3114,7 @@ async function handleHoldingSubmit(event) {
   clearModalError(el.holdingModalError);
 
   try {
-    const isManual = MANUAL_PRICE_ASSET_TYPES.includes(el.holdingFieldType.value);
+    const isManual = MANUAL_PRICE_ASSET_TYPES.includes(holdingApiType(el.holdingFieldType.value));
     if (editingHoldingId) {
       await apiRequest(`/portfolio/${lineUserId}/${editingHoldingId}`, {
         method: 'PUT',
@@ -3113,16 +3125,22 @@ async function handleHoldingSubmit(event) {
         }),
       });
     } else {
+      const formType = el.holdingFieldType.value;
+      let symbol = el.holdingFieldSymbol.value.trim();
+      if (formType === 'th_stock' && symbol && !/\.BK$/i.test(symbol)) symbol = `${symbol.toUpperCase()}.BK`;
+      // A manual asset without a code gets one from its name ("K Fixed Income" -> "KFIXEDINCOME").
+      if (!symbol && isManual) symbol = (el.holdingFieldName.value.toUpperCase().replace(/[^A-Z0-9]+/g, '') || 'ASSET').slice(0, 20);
+      const cost = parseFloat(el.holdingFieldCost.value);
       await apiRequest(`/portfolio/${lineUserId}`, {
         method: 'POST',
         body: JSON.stringify({
-          asset_type: el.holdingFieldType.value,
-          symbol: el.holdingFieldSymbol.value,
+          asset_type: holdingApiType(formType),
+          symbol,
           name: el.holdingFieldName.value || undefined,
-          currency: el.holdingFieldCurrency.value,
+          currency: formType === 'th_stock' ? 'THB' : formType === 'us_stock' ? 'USD' : el.holdingFieldCurrency.value,
           quantity: parseFloat(el.holdingFieldQuantity.value),
-          average_cost: parseFloat(el.holdingFieldCost.value),
-          current_price: isManual && el.holdingFieldPrice.value ? parseFloat(el.holdingFieldPrice.value) : undefined,
+          average_cost: cost,
+          current_price: isManual ? (el.holdingFieldPrice.value ? parseFloat(el.holdingFieldPrice.value) : cost) : undefined,
         }),
       });
     }
@@ -3424,7 +3442,7 @@ function perfDatasets(points) {
   }
   return [
     line('Portfolio', points.map((p) => p.twr_pct), '--brand', { borderWidth: 2.5 }),
-    line('S&P 500', points.map((p) => p.sp500_pct), '--muted-foreground', { borderWidth: 1.5 }),
+    // Redesign 2.6: no S&P compare line (the S&P card above still shows the index).
     line('SET', points.map((p) => p.set_pct), '--muted-foreground', { borderWidth: 1.5, borderDash: [2, 3] }),
   ];
 }

@@ -68,7 +68,7 @@ async function fetchCryptoPrice(coinId) {
   return (await fetchCryptoQuote(coinId)).price;
 }
 
-const MANUAL_ONLY_TYPES = ['mutual_fund', 'gold'];
+const MANUAL_ONLY_TYPES = ['mutual_fund', 'gold', 'other'];
 
 // Dispatches by asset_type. Throws (with a message safe to show the user) for
 // a type that has no live source, or when the upstream lookup itself fails.

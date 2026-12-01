@@ -91,7 +91,7 @@ const chartState = (page) => page.evaluate(() => {
   // --- Value | Return ---
   await page.click('[data-perf-view="return"]');
   chart = await chartState(page);
-  assert(chart.datasets.map((d) => d.label).join() === 'Portfolio,S&P 500,SET', `Return view: TWR vs S&P 500 vs SET (got ${chart.datasets.map((d) => d.label)})`);
+  assert(chart.datasets.map((d) => d.label).join() === 'Portfolio,SET', `Return view: TWR vs SET, no S&P line (got ${chart.datasets.map((d) => d.label)})`);
   const pillBox = await page.$eval('[data-perf-range="ytd"]', (b) => b.getBoundingClientRect().height);
   const toggleBox = await page.$eval('[data-perf-view="value"]', (b) => b.getBoundingClientRect().height);
   assert(pillBox >= 44 && toggleBox >= 44, `range pills and toggle are >= 44px tall (got ${pillBox}, ${toggleBox})`);
@@ -124,7 +124,7 @@ const chartState = (page) => page.evaluate(() => {
   await page.evaluate(() => setTheme('dark'));
   const darkChart = await chartState(page);
   const darkText = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--muted-foreground').trim());
-  assert(darkChart.id !== chart.id && darkChart.datasets[2].color === darkText && darkText !== lightText, `theme change re-creates the chart with dark token colors (SET line ${darkChart.datasets[2].color})`);
+  assert(darkChart.id !== chart.id && darkChart.datasets[1].color === darkText && darkText !== lightText, `theme change re-creates the chart with dark token colors (SET line ${darkChart.datasets[1].color})`);
   await page.$eval('#perf-card', (c) => c.scrollIntoView());
   await page.screenshot({ path: `${OUTPUT}/performance_dark.png` });
   await page.evaluate(() => setTheme('system'));

@@ -14,7 +14,7 @@ const {
 } = require('../services/dividendMath');
 const { buildGoalProjection } = require('../services/goalMath');
 
-const ASSET_TYPES = ['stock', 'etf', 'crypto', 'mutual_fund', 'gold'];
+const ASSET_TYPES = ['stock', 'etf', 'crypto', 'mutual_fund', 'gold', 'other']; // 'other' needs migration 032
 const CURRENCIES = ['THB', 'USD'];
 
 // Thai listings (.BK), mutual funds and gold are THB; everything else (US
@@ -690,6 +690,7 @@ const portfolioController = {
         })
         .select()
         .single();
+      if (error && error.code === '23514' && asset_type === 'other') return res.status(400).json({ error: 'Other assets need database migration 032' });
       if (error) throw error;
 
       const { data: lot, error: lotError } = await supabase
@@ -867,7 +868,12 @@ const portfolioController = {
         .select()
         .single();
       if (error) throw error;
-      const cached = await saveHoldingCache(holding_id, summary);
+      let cached = await saveHoldingCache(holding_id, summary);
+      // Hand-priced assets (fund, gold, other): the price is the latest buy price (handoff 2.6).
+      if (MANUAL_ONLY_TYPES.includes(holding.asset_type) && lot.side === 'buy' && Number(lot.price) > 0) {
+        const { data: repriced } = await supabase.from('asset_holdings').update({ current_price: Number(lot.price), priced_at: new Date().toISOString() }).eq('id', holding_id).eq('line_user_id', line_user_id).select().single();
+        if (repriced) cached = repriced;
+      }
 
       const allLots = [...lots, lot];
       res.status(201).json({

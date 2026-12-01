@@ -172,3 +172,16 @@ openEntrySheet = function openEntryPageOrSheet(t) {
   if (!t || t._allocation || t.type === 'transfer') return baseOpenEntrySheetFinancial(t);
   return openEntryPage(t);
 };
+
+// ---- Invest › holding page: Buy / Sell / Dividend (redesign 2.6) ----
+document.getElementById('holding-buy')?.addEventListener('click', () => { openLotModal(null); setLotSide('buy'); });
+document.getElementById('holding-sell')?.addEventListener('click', () => { openLotModal(null); setLotSide('sell'); });
+// A dividend received is income into your account: the Add sheet, filled in.
+document.getElementById('holding-dividend')?.addEventListener('click', async () => {
+  const h = detailHolding;
+  if (!h) return;
+  document.getElementById('holding-detail-modal').hidden = true;
+  await openAddExpenseModal('income');
+  el.fieldDescription.value = `Dividend · ${h.name || h.symbol}`;
+  setTimeout(() => el.fieldAmount.focus(), 50);
+});
