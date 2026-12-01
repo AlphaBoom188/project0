@@ -266,7 +266,7 @@ el.addExpenseModal.addEventListener('submit', async (event) => {
   if (!el.fieldCategory.value) { showModalError(el.modalError, 'Choose a category for this entry.'); return; }
   submitButton.disabled = true;
   try {
-    await apiRequest(`/transactions/${lineUserId}/${t.id}`, {
+    const put = await apiRequest(`/transactions/${lineUserId}/${t.id}`, {
       method: 'PUT',
       body: JSON.stringify({
         amount,
@@ -275,8 +275,9 @@ el.addExpenseModal.addEventListener('submit', async (event) => {
         transaction_date: new Date(`${el.fieldDate.value}T12:00:00Z`).toISOString(),
       }),
     });
+    // The server corrects balances on an edit (balances_adjusted); an older server didn't.
     const diff = amount - Number(t.amount);
-    if (diff) for (const [id, delta] of balanceEffects({ ...t, amount: diff })) await shiftAccountBalance(id, delta);
+    if (diff && !put.balances_adjusted) for (const [id, delta] of balanceEffects({ ...t, amount: diff })) await shiftAccountBalance(id, delta);
     closeAddExpenseModal();
     refreshAfterEntryChange();
     showToast({ title: 'Entry updated', description: `${el.fieldDescription.value || t.categories?.name || 'Entry'} · ${formatBaht(amount)}` });

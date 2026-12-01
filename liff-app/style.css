@@ -5275,3 +5275,14 @@ body.has-summary:is([data-tab="budgets"], [data-tab="networth"], [data-tab="tax"
 .tv-mcell.is-today .tv-mn { background: var(--brand); color: var(--brand-foreground); }
 .tv-mchip { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 1px 3px; border-radius: 3px; background: var(--brand-subtle); color: var(--foreground); font-size: 10px; }
 .tv-mchip.tv-event, .tv-mchip.tv-note { background: var(--muted); }
+
+/* ---- History account tabs and the entry page (financial.js) ---- */
+.acct-tabs { display: flex; gap: var(--space-2); overflow-x: auto; padding: 0 var(--space-page) var(--space-3); scrollbar-width: none; -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); }
+.acct-tabs::-webkit-scrollbar { display: none; }
+.acct-tab { flex: none; min-height: 44px; padding: 0 var(--space-4); border: none; border-radius: 22px; background: var(--muted); color: var(--foreground); font: inherit; font-size: 15px; }
+.acct-tab[aria-pressed="true"] { background: var(--primary); color: var(--primary-foreground); font-weight: 600; }
+.entry-page .entry-amount { display: flex; align-items: baseline; gap: var(--space-1); margin: var(--space-2) 0 var(--space-4); }
+.entry-page .entry-baht { font-family: var(--font-title); font-size: 32px; font-weight: 700; color: var(--muted-foreground); }
+.entry-page .entry-amount input { flex: 1; min-width: 0; border: none; background: none; color: var(--foreground); font-family: var(--font-title); font-size: 40px; font-weight: 700; letter-spacing: -1px; }
+.entry-page .entry-actions { margin-top: var(--space-4); }
+.entry-page .entry-foot { position: sticky; bottom: 0; padding-top: var(--space-3); background: var(--card); }

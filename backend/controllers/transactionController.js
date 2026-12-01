@@ -276,7 +276,7 @@ const transactionController = {
   async updateTransaction(req, res) {
     try {
       const { line_user_id, transaction_id } = req.params;
-      const { category_id, amount, type, description, thumbnail_url, transaction_date } = req.body;
+      const { category_id, amount, type, description, thumbnail_url, transaction_date, from_account_id, to_account_id } = req.body;
 
       const updateData = {};
       if (category_id !== undefined) updateData.category_id = category_id;
@@ -291,6 +291,22 @@ const transactionController = {
         updateData.thumbnail_url = thumbnail_url;
       }
       if (transaction_date !== undefined) updateData.transaction_date = transaction_date;
+      if (from_account_id !== undefined) updateData.from_account_id = from_account_id || null;
+      if (to_account_id !== undefined) updateData.to_account_id = to_account_id || null;
+
+      // The row before the change: an edit moves balances by the difference
+      // (old effect out, new effect in), the way createTransaction moved them.
+      // Statement and CSV imports never moved balances, so their edits don't.
+      const { data: before, error: beforeError } = await supabase.from('transactions')
+        .select('id, type, amount, from_account_id, to_account_id, slip_hash')
+        .eq('id', transaction_id).eq('line_user_id', line_user_id).maybeSingle();
+      if (beforeError) throw beforeError;
+      if (!before) return res.status(404).json({ error: 'Transaction not found' });
+      const newAccounts = [updateData.from_account_id, updateData.to_account_id].filter(Boolean);
+      if (newAccounts.length) {
+        const { data: owned } = await supabase.from('accounts').select('id').eq('line_user_id', line_user_id).in('id', newAccounts);
+        if ((owned || []).length !== new Set(newAccounts).size) return res.status(400).json({ error: 'Invalid account or account does not belong to user' });
+      }
 
       // If updating category_id, verify it belongs to user
       if (category_id !== undefined) {
@@ -329,7 +345,26 @@ const transactionController = {
         throw error;
       }
 
-      res.json({ success: true, transaction: await withSignedThumbnails(transaction) });
+      // Balance correction (server side since 2026-12-01; the client no longer adjusts).
+      let balancesAdjusted = false;
+      if (!/^(stmt|csv):/.test(before.slip_hash || '')) {
+        const effects = (t) => {
+          const n = Number(t.amount);
+          if (t.type === 'transfer') return [[t.from_account_id, -n], [t.to_account_id, n]];
+          if (t.type === 'expense') return [[t.from_account_id, -n]];
+          if (t.type === 'income') return [[t.to_account_id, n]];
+          return [];
+        };
+        const delta = new Map();
+        for (const [id, d] of effects(before)) if (id) delta.set(id, (delta.get(id) || 0) - d);
+        for (const [id, d] of effects(transaction)) if (id) delta.set(id, (delta.get(id) || 0) + d);
+        const { adjustAccountBalance } = require('../services/accountBalance');
+        const moves = [...delta].filter(([, d]) => Math.abs(d) >= 0.005).map(([id, d]) => adjustAccountBalance(id, Math.round(d * 100) / 100));
+        if (moves.length) await Promise.all(moves).catch((e) => console.error('Failed to correct balances for edited transaction', transaction.id, ':', e.message));
+        balancesAdjusted = true;
+      }
+
+      res.json({ success: true, transaction: await withSignedThumbnails(transaction), balances_adjusted: balancesAdjusted });
     } catch (error) {
       console.error('Error in updateTransaction:', error);
       res.status(500).json({ error: error.message });

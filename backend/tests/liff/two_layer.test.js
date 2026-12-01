@@ -1,6 +1,6 @@
 // v6 two-layer actions (liff-app/actions.js) on the synthetic QA seed
 // (scripts/qa-seed.js): + menu, Scan, Split, budget sheet (Home and Money),
-// entry sheet (Edit, Add again, Delete with Undo), and + on Tasks unchanged.
+// entry page (edit in place, Add again, Delete with Undo), and + on Tasks.
 const { BASE, BACKEND, OUTPUT } = require('../lib');
 const { chromium } = require('playwright-core');
 const { execFileSync } = require('child_process');
@@ -82,41 +82,37 @@ const amounts = async () => ((await db.from('transactions').select('amount').eq(
   await page.selectOption('#txn-filter-category', '');
   await page.waitForTimeout(2000);
 
-  // --- 6. Entry sheet: Edit, Add again, Delete + Undo ---
+  // --- 6. Entry page (redesign 2.5): edit in place, Add again, Delete + Undo ---
   const firstRow = '#tab-transactions .transaction-row[role="button"] >> nth=0';
   await page.waitForSelector(firstRow, { timeout: 15000 });
   const before = await countEntries();
-  await page.click(firstRow);
-  await page.waitForSelector('#action-sheet:not([hidden])');
-  const entryOpts = await options();
-  assert(entryOpts.includes('Add again') && entryOpts.includes('Delete') && entryOpts.length >= 2, `entry sheet options (got ${JSON.stringify(entryOpts)})`);
-  await page.screenshot({ path: `${OUTPUT}/two_layer_entry_sheet.png` });
-  await page.click('#action-sheet-cancel');
-
-  // Find an expense row to exercise every option.
   const expenseIdx = await page.$$eval('#tab-transactions .transaction-row[role="button"]', (rows) => rows.findIndex((r) => r.querySelector('.transaction-amount.expense')));
   const row = `#tab-transactions .transaction-row[role="button"] >> nth=${expenseIdx}`;
   await page.click(row);
-  assert(JSON.stringify(await options()) === JSON.stringify(['Edit', 'Add again', 'Split with friends', 'Delete']), 'expense entry: Edit, Add again, Split with friends, Delete');
-  await page.click('#action-sheet-list .row >> nth=0'); // Edit
-  await page.waitForSelector('#add-expense-modal:not([hidden])');
-  const oldAmount = Number(await page.inputValue('#field-amount'));
-  assert(oldAmount > 0 && (await page.textContent('#add-entry-save')) === 'Save changes' && await page.isHidden('#add-expense-modal .entry-type-seg'), 'Edit opens the entry prefilled, "Save changes", no type switch');
-  await page.fill('#field-amount', String(oldAmount + 1));
-  await page.click('#add-entry-save');
-  assert(await waitToast('Entry updated'), `Edit saves with PUT (toast: ${await toastTitle()})`);
+  await page.waitForSelector('#entry-page:not([hidden])');
+  await page.waitForSelector('#entry-page-cats .chip', { timeout: 10000 });
+  const oldAmount = Number(await page.inputValue('#entry-page-amount'));
+  assert(oldAmount > 0 && await page.isDisabled('#entry-page-save'), 'an expense row opens the entry page; Save changes waits for a change');
+  assert(await page.isVisible('#entry-page-split') && await page.isVisible('#entry-page-repeat') && await page.isVisible('#entry-page-again') && await page.isVisible('#entry-page-delete'), 'Split with a LINE group, Repeat every month, Add again, Delete');
+  await page.screenshot({ path: `${OUTPUT}/two_layer_entry_page.png` });
+  await page.fill('#entry-page-amount', String(oldAmount + 1));
+  assert(!(await page.isDisabled('#entry-page-save')), 'a change enables Save changes');
+  await page.click('#entry-page-save');
+  assert(await waitToast('Changes saved') && await visible('#toast .toast-undo'), `Save changes saves with PUT, toast with Undo (toast: ${await toastTitle()})`);
   assert(await countEntries() === before && (await amounts()).includes(oldAmount + 1), 'the edit changed the amount, no new entry');
   await page.waitForTimeout(1500);
 
   await page.click(row);
-  await page.click('#action-sheet-list .row >> nth=1'); // Add again
-  assert(await page.waitForFunction(() => /Saved|budget/i.test(document.querySelector('#toast .toast-title')?.textContent || ''), null, { timeout: 15000 }).then(() => true, () => false), 'Add again saves a copy with a toast');
+  await page.waitForSelector('#entry-page:not([hidden])');
+  await page.click('#entry-page-again');
+  assert(await page.waitForFunction(() => /^Saved ฿|budget/i.test(document.querySelector('#toast .toast-title')?.textContent || ''), null, { timeout: 15000 }).then(() => true, () => false), 'Add again saves a copy with a toast');
   const afterAgain = await countEntries();
   assert(afterAgain === before + 1, `Add again adds one entry (${before} -> ${afterAgain})`);
   await page.waitForTimeout(1500);
 
   await page.click(row);
-  await page.click('#action-sheet-list .row.is-danger'); // Delete
+  await page.waitForSelector('#entry-page:not([hidden])');
+  await page.click('#entry-page-delete');
   assert(await waitToast('Entry deleted') && await visible('#toast .toast-undo'), 'Delete shows "Entry deleted" with Undo');
   assert(await countEntries() === before, 'Delete removed it');
   await page.click('#toast .toast-undo');
