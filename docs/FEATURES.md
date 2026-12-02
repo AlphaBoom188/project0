@@ -917,7 +917,7 @@ Before this, any member of a shared LINE group could log `+x 99999 @you`, and a 
 
 Spec: the owner's `LIFF_UXUI_REFRESH_SPEC.md` (v5) and the prototype export. LIFF only, no backend changes. Nine commits, one per delivery step.
 
-- **Tokens:** ivory `#FAF9F5` / slate `#141413`, Clay `--brand #D97757` for graphics only, `--brand-text #AE5630` for clay text, slate `--primary` buttons, `--income` green, category tints `--c-*` (owner-approved exception), serif + sans font tokens, 12px cards, 16px sheets. Dark values from the spec; the Tax hero stays inverted. `--qr-bg` keeps QR codes black on white.
+- **Tokens:** ivory `#FAF9F5` / slate `#141413`, Clay `--brand #D97757` for graphics only, `--brand-text #AE5630` for clay text, slate `--primary` buttons, `--income` green, category tints `--c-*` (owner-approved exception), serif + sans font tokens, 12px cards, 16px sheets. Dark values from the spec; the Tax hero stays inverted (bright card in dark mode; owner confirmed 2026-12-02, keep as is). `--qr-bg` keeps QR codes black on white.
 - **Helpers (app.js):** `formatBaht(value, { sign })` (U+2212 minus), `entryAmount(t)`, `categoryTile(name)` (`CATEGORY_ICONS`, Lucide paths), `showToast({ title, description, kind, undo })`, a pixel loader inside `setAiStatus` working lines (empty spans, so the status text is unchanged).
 - **Colour meaning:** expenses in the foreground colour, income green, transfers muted; red only for over budget and errors.
 - **Shell:** page headers (kicker, serif title, avatar with the LINE photo or initials); 5-item nav; Money switch remembered in `localStorage.moneyView`; More panel; Help sheet of bot commands; Settings has a back button to More.
