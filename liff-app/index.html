@@ -86,6 +86,10 @@
         <section id="home-groups" hidden>
           <div class="section-head"><h2>LINE groups</h2><button type="button" id="home-groups-all" class="section-action">See all</button></div>
           <ul id="groups-list" class="card card-flush row-list"></ul>
+          <div id="home-people" hidden>
+            <div class="section-head section-head-sub"><h3>People</h3><button type="button" id="home-people-add" class="section-action">Add</button></div>
+            <ul id="home-people-list" class="card card-flush row-list"></ul>
+          </div>
         </section>
 
         <section id="home-money">
@@ -528,6 +532,14 @@
           </div>
           <button type="button" class="btn btn-block txn-retry" id="groups-retry">Try again</button>
         </div>
+        <div id="people-section">
+          <div class="section-head"><h2>People</h2><button type="button" id="people-add" class="section-action">Add</button></div>
+          <ul id="people-page-list" class="card card-flush row-list" hidden></ul>
+          <div id="people-empty" class="empty-dashed" hidden>
+            <p class="row-title">Nothing owed outside groups</p>
+            <p class="row-meta">Money between you and one friend, like "Ann owes you ฿450". Add it here, or forward the chat to Muek in LINE.</p>
+          </div>
+        </div>
       </section>
 
       <section id="tab-settings" class="tab-panel" hidden>
@@ -661,7 +673,7 @@
           <button id="clear-history-button" class="btn btn-destructive btn-block">Clear transaction history</button>
         </div>
         <div class="settings-card">
-          <p class="danger-text">Deletes your account and everything in it: transactions, categories, accounts, budgets, investments, shared bills, group history, payment details, payment slips, reminders, notes, tax records and receipt images, and disconnects Google Calendar. This cannot be undone.</p>
+          <p class="danger-text">Deletes your account and everything in it: transactions, categories, accounts, budgets, investments, shared bills, group history, payment details, payment slips, reminders, notes, people who owe you or you owe, tax records and receipt images, and disconnects Google Calendar. This cannot be undone.</p>
           <button id="delete-account-button" class="btn btn-destructive btn-block">Delete my account</button>
         </div>
         <p class="legal-links"><a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a><a href="terms.html" target="_blank" rel="noopener">Terms of Service</a></p>
@@ -1391,6 +1403,7 @@
         <input type="text" id="quick-add-text" maxlength="200" autocomplete="off" enterkeyhint="done" placeholder="coffee 60" />
       </label>
       <div class="chip-row qa-examples" id="quick-add-examples"></div>
+      <p class="field-note qa-hint" id="quick-add-hint">In LINE, forward any message to Muek: it finds what you spent, who owes whom and what to do.</p>
       <p id="quick-add-status" class="scan-status" hidden></p>
       <div class="card card-flush sheet-card qa-trace" id="quick-add-trace" hidden>
         <p class="qa-trace-title">How I read this</p>
@@ -1514,6 +1527,29 @@
         </div>
       </div>
       <button type="button" id="csv-close" class="secondary-button recurring-add-button">Close</button>
+    </div>
+  </div>
+
+  <div id="iou-modal" class="modal" hidden>
+    <div class="modal-content sheet-scroll">
+      <h2 class="section-title tasks-sheet-title" id="iou-title">Add someone</h2>
+      <form id="iou-form" novalidate>
+        <div class="seg" role="tablist" aria-label="Who owes">
+          <button type="button" role="tab" data-iou-dir="they_owe_me" aria-selected="true">They owe me</button>
+          <button type="button" role="tab" data-iou-dir="i_owe_them" aria-selected="false">I owe them</button>
+        </div>
+        <label class="field">Name<input type="text" id="iou-name" maxlength="60" autocomplete="off" placeholder="Ann" /></label>
+        <label class="field">Amount (THB)<input type="text" id="iou-amount" inputmode="decimal" autocomplete="off" placeholder="450" /></label>
+        <label class="field">What for (optional)<input type="text" id="iou-note" maxlength="120" autocomplete="off" placeholder="Lunch" /></label>
+        <label class="field">Pay back by (optional)<input type="date" id="iou-due" /></label>
+        <label class="toggle-row" id="iou-remind-row"><span>Remind me</span><input type="checkbox" role="switch" id="iou-remind" /></label>
+        <p id="iou-error" class="modal-error" hidden></p>
+        <div class="modal-actions">
+          <button type="button" id="iou-cancel" class="secondary-button">Cancel</button>
+          <button type="submit" id="iou-save" class="primary-button">Save</button>
+        </div>
+      </form>
+      <input type="file" id="iou-slip-input" accept="image/*" hidden />
     </div>
   </div>
 
@@ -1999,6 +2035,7 @@
   <script src="tasksviews.js?v=20261203a"></script>
   <script src="financial.js?v=20261203a"></script>
   <script src="groupbill.js?v=20261203a"></script>
+  <script src="people.js?v=20261203a"></script>
   <script src="states.js?v=20261203a"></script>
 </body>
 </html>

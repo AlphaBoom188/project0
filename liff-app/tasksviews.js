@@ -92,7 +92,7 @@ function renderSchedule() {
     out.push(`<section class="tv-day${ymd === today ? ' is-today' : ''}" data-ymd="${ymd}"><div class="tv-date"><span class="tv-wd">${WEEKDAY_SHORT[weekdayOf(ymd)]}</span><span class="tv-n">${Number(ymd.slice(8))}</span></div>
       <div class="tv-items">${items.length ? items.map((it) => tvItemHtml(it)).join('') : '<p class="tv-empty">Nothing planned</p>'}</div></section>`);
   }
-  tv.el.schedule.innerHTML = out.join('') || '<p class="empty-state">Nothing planned. Tap + to add a reminder.</p>';
+  tv.el.schedule.innerHTML = out.join('') || '<p class="empty-state">Nothing planned. Tap + to add a reminder, or forward any message to Muek in LINE and it finds the to-dos.</p>';
   tv.el.range.textContent = `From ${longDate(from)}`;
 }
 

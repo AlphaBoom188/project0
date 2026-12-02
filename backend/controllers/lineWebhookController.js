@@ -177,6 +177,15 @@ async function handleEntryText(event, lineUserId, text, { heard = null, lang = '
 
   await ensureUserExists(lineUserId);
   if (!heard && overLimit('text', lineUserId)) return reply(event, say('rate.limited', lang));
+  // A forwarded or pasted chat ("Name: text" lines): Forward to Muek.
+  if (!heard) {
+    try {
+      if (await require('./lineForwardHandler').handleForwardText(event, lineUserId, text, { lang })) return;
+    } catch (error) {
+      if (error instanceof AiOffError) return reply(event, say('err.text', lang));
+      throw error;
+    }
+  }
   // Reminders, to-dos and notes first; anything else carries on as an entry.
   if (await reminders.handlePersonalText(event, lineUserId, text, { heard })) return;
 
@@ -265,7 +274,22 @@ async function handleImageMessage(event) {
     console.error('[line-webhook] image: extraction failed:', error.message);
     return reply(event, cards.couldntReadCard({ lang, kind: 'photo' }));
   }
-  log('image: extracted', lineUserId, extracted.amount != null ? 'amount found' : 'no amount');
+  log('image: extracted', lineUserId, extracted.kind, extracted.amount != null ? 'amount found' : 'no amount');
+  // A chat screenshot: Forward to Muek. Its thumbnail is a picture of the
+  // chat, so it's deleted at once (only extracted fields are ever kept).
+  if (extracted.kind === 'chat') {
+    if (extracted.thumbnail_path) {
+      const { BUCKET } = require('../services/receiptThumbnail');
+      await supabase.storage.from(BUCKET).remove([extracted.thumbnail_path]).catch(() => {});
+    }
+    try {
+      return await require('./lineForwardHandler').handleForwardImage(event, lineUserId, imageBuffer.toString('base64'), { lang });
+    } catch (error) {
+      if (error instanceof AiOffError) return reply(event, say('ai.off', lang));
+      console.error('[line-webhook] image: chat read failed:', error.message);
+      return reply(event, cards.couldntReadCard({ lang, kind: 'photo' }));
+    }
+  }
   if (extracted.amount == null) return reply(event, cards.couldntReadCard({ lang, kind: 'photo' }));
 
   const heroUrl = await signThumbnailPath(extracted.thumbnail_path).catch(() => null);
@@ -305,6 +329,7 @@ async function handlePostback(event) {
 // Quick replies on the cards (act=...). Every id is checked against the tapper.
 async function handleCardAction(event, lineUserId, act, params, lang) {
   const id = params.get('id');
+  if (/^fwd(save|remind|ignore)$/.test(act)) return require('./lineForwardHandler').handleForwardAction(event, lineUserId, act, params, lang);
   switch (act) {
     case 'undo': {
       if (!isUuid(id)) return;

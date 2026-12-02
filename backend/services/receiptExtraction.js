@@ -71,13 +71,14 @@ async function maybeUploadThumbnail(lineUserId, imageBase64) {
 async function extractReceiptFromImage(lineUserId, imageBase64) {
   const categories = await fetchExpenseCategories(lineUserId);
   const categoryNames = categories.map((c) => c.name);
-  const system = `You read a receipt or payment slip image. Return JSON only: {"amount": the total paid as a number or null, "date": "YYYY-MM-DD" or null, "merchant": the shop name or null, "category": one of [${categoryNames.join(', ') || 'none'}] or null}.`;
+  const system = `You read a receipt or payment slip image. Return JSON only: {"kind": "receipt" (a receipt, bill or payment slip) | "chat" (a screenshot of a chat conversation) | "other", "amount": the total paid as a number or null, "date": "YYYY-MM-DD" or null, "merchant": the shop name or null, "category": one of [${categoryNames.join(', ') || 'none'}] or null}.`;
   const [x, thumbnailPath] = await Promise.all([
-    visionJson({ feature: 'receipt', lineUserId, system, imageBase64, maxTokens: 400, hasAnswer: (r) => validAmount(r.amount) !== null }),
+    visionJson({ feature: 'receipt', lineUserId, system, imageBase64, maxTokens: 400, hasAnswer: (r) => validAmount(r.amount) !== null || r.kind === 'chat' }),
     maybeUploadThumbnail(lineUserId, imageBase64),
   ]);
   const matchedCategory = matchCategoryByName(categories, x.category);
   return {
+    kind: ['receipt', 'chat', 'other'].includes(x.kind) ? x.kind : 'receipt',
     amount: validAmount(x.amount),
     date: validDate(x.date),
     merchant: cleanText(x.merchant, 60),
@@ -113,4 +114,4 @@ async function extractSlipFromImage(imageBase64, lineUserId = null) {
   };
 }
 
-module.exports = { findDuplicateBySlipHash, extractReceiptFromImage, extractSlipFromImage };
+module.exports = { findDuplicateBySlipHash, extractReceiptFromImage, extractSlipFromImage, visionJson };

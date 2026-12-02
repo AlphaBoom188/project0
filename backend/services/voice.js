@@ -72,7 +72,7 @@ const COPY = {
   // ---- Welcome and summary ----
   'welcome.title': { th: 'หวัดดี {name} Muek เอง', en: 'Hi {name}, I’m Muek' },
   'welcome.title.noname': { th: 'หวัดดี Muek เอง', en: 'Hi, I’m Muek' },
-  'welcome.line': { th: 'พิมพ์สิ่งที่จ่าย เช่น “กาแฟ 60”', en: 'Type what you spent, like “coffee 60”' },
+  'welcome.line': { th: 'พิมพ์สิ่งที่จ่าย เช่น “กาแฟ 60” หรือส่งต่อข้อความไหนก็ได้มาให้ Muek', en: 'Type what you spent, like “coffee 60”, or forward any message to Muek' },
   'welcome.open': { th: 'เปิด Muek', en: 'Open Muek' },
   'welcome.example': { th: 'กาแฟ 60', en: 'coffee 60' },
   'summary.title': { th: 'ใช้ไป {spent}', en: '{spent} spent' },
@@ -122,6 +122,22 @@ const COPY = {
   'qr.open_today': { th: 'เปิดวันนี้', en: 'Open today' },
   'qr.add_reminder': { th: 'เพิ่มเตือน', en: 'Add reminder' },
   'qr.open_history': { th: 'ดูประวัติ', en: 'Open history' },
+
+  // ---- Forward to Muek ----
+  'fwd.title': { th: 'เจอในข้อความนี้', en: 'Found in this message' },
+  'fwd.context': { th: 'ข้อความที่ส่งต่อ · ยังไม่ได้บันทึก', en: 'Forwarded · not saved yet' },
+  'fwd.context.image': { th: 'ภาพแชท · ยังไม่ได้บันทึก', en: 'Chat screenshot · not saved yet' },
+  'fwd.they_owe': { th: '{name} ติดคุณ', en: '{name} owes you' },
+  'fwd.i_owe': { th: 'คุณติด {name}', en: 'You owe {name}' },
+  'fwd.todo': { th: 'ต้องทำ', en: 'To-do' },
+  'fwd.spent': { th: 'รายจ่าย', en: 'Spent' },
+  'fwd.sub': { th: 'บันทึกไว้ หรือให้ Muek เตือน', en: 'Save them, or have Muek remind you' },
+  'fwd.none': { th: 'ไม่เจอรายจ่าย เงินที่ติดกัน หรือสิ่งที่ต้องทำในข้อความนี้ ลองส่งแบบนี้ เช่น “Ann: ข้าวเที่ยง 450 โอนคืนด้วยนะ”', en: 'I didn’t find spending, a payback or a to-do in that. Forward something like “Ann: lunch 450, pay me back”.' },
+  'fwd.saved': { th: 'บันทึกแล้ว: {list}', en: 'Saved: {list}' },
+  'fwd.saved.remind': { th: 'บันทึกแล้ว และจะเตือน: {list}', en: 'Saved, with a reminder: {list}' },
+  'fwd.partial': { th: 'บางรายการบันทึกไม่ได้ ลองเพิ่มในแอปนะ', en: 'Some of it couldn’t be saved. Add it in the app.' },
+  'qr.remind': { th: 'เตือนด้วย', en: 'Remind me' },
+  'qr.ignore': { th: 'ไม่ต้อง', en: 'Ignore' },
 
   // ---- Groups ----
   'group.joined.title': { th: 'Muek มาแล้ว', en: 'Muek is here' },

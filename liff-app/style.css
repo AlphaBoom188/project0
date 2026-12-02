@@ -3604,6 +3604,21 @@ button.row {
 }
 
 /* Section header: title left, optional clay action right. */
+.qa-hint {
+  font-size: 14px;
+  color: var(--muted-foreground);
+  margin: var(--space-2) 0 0;
+}
+
+.section-head-sub h3 {
+  font-size: 15px;
+  font-weight: 600;
+  margin: 0;
+  color: var(--muted-foreground);
+}
+
+.iou-row.is-settled .row-title { color: var(--muted-foreground); }
+
 .section-head {
   display: flex;
   align-items: center;

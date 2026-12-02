@@ -91,6 +91,25 @@ function couldntReadCard({ lang, kind = 'photo' }) {
   return withQuick(msg, [kind === 'photo' ? { label: say('qr.try_again', lang), camera: true } : null, { label: say('qr.type_instead', lang), data: 'act=typehint', display: say('qr.type_instead', lang) }].filter(Boolean));
 }
 
+// Forward to Muek: "Found in this message", one row per item (3 at most),
+// Save · Remind me · Ignore. Nothing is saved until a tap.
+function foundCard({ token, lang, items, image = false }) {
+  const rows = items.slice(0, 3).map((i) => {
+    if (i.kind === 'payback') return row(say(i.direction === 'they_owe_me' ? 'fwd.they_owe' : 'fwd.i_owe', lang, { name: i.person }), baht(i.amount), { weight: 'bold' });
+    if (i.kind === 'expense') return row(cap(i.title) || say('fwd.spent', lang), baht(i.amount), { weight: 'bold' });
+    return row(cap(i.title) || say('fwd.todo', lang), i.date ? dayLabel(`${i.date}T05:00:00Z`, lang) : say('fwd.todo', lang));
+  });
+  const title = say('fwd.title', lang);
+  const alt = `${title}: ${items.map((i) => (i.kind === 'payback' ? `${say(i.direction === 'they_owe_me' ? 'fwd.they_owe' : 'fwd.i_owe', lang, { name: i.person })} ${baht(i.amount)}` : `${cap(i.title) || ''} ${i.amount ? baht(i.amount) : ''}`.trim())).join(', ')}`;
+  const msg = bubble({ icon: 'file', context: say(image ? 'fwd.context.image' : 'fwd.context', lang), title, sub: say('fwd.sub', lang), body: rows, alt });
+  const remindable = items.some((i) => i.kind !== 'expense');
+  return withQuick(msg, [
+    { label: say('qr.save', lang), data: `act=fwdsave&token=${token}`, display: say('qr.save', lang) },
+    remindable && { label: say('qr.remind', lang), data: `act=fwdremind&token=${token}`, display: say('qr.remind', lang) },
+    { label: say('qr.ignore', lang), data: `act=fwdignore&token=${token}`, display: say('qr.ignore', lang) },
+  ].filter(Boolean));
+}
+
 // Welcome (follow): octopus hero band, one line, Open Muek, a quick reply example.
 function welcomeCard({ lang, name }) {
   const base = String(process.env.PUBLIC_BASE_URL || '').replace(/\/+$/, '');
@@ -226,4 +245,4 @@ function reportCard({ lang, report }) {
   return msg;
 }
 
-module.exports = { briefingCard, reportCard, shortRange, savedCard, whichCategoryCard, confirmCard, couldntReadCard, welcomeCard, summaryCard, digestCard, nudgeCard, loggedCard, billDueCard, eventBudgetCard, budgetPushCard, goalCard, dayLabel, hhmm, when, iconUrl };
+module.exports = { foundCard, briefingCard, reportCard, shortRange, savedCard, whichCategoryCard, confirmCard, couldntReadCard, welcomeCard, summaryCard, digestCard, nudgeCard, loggedCard, billDueCard, eventBudgetCard, budgetPushCard, goalCard, dayLabel, hhmm, when, iconUrl };
