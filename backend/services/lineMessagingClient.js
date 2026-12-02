@@ -39,50 +39,20 @@ async function pushMessages(to, messages, { silent = false } = {}) {
 }
 
 // Confirm/Cancel card for a parsed-but-unsaved transaction.
-function buildConfirmationFlex({ title, rows, confirmData, cancelData, heroImageUrl }) {
-  return {
-    type: 'flex',
-    altText: title,
-    contents: {
-      type: 'bubble',
-      ...(heroImageUrl
-        ? { hero: { type: 'image', url: heroImageUrl, size: 'full', aspectRatio: '4:3', aspectMode: 'cover' } }
-        : {}),
-      body: {
-        type: 'box',
-        layout: 'vertical',
-        spacing: 'sm',
-        contents: [
-          { type: 'text', text: title, weight: 'bold', size: 'md', wrap: true },
-          ...rows.map((row) => ({
-            type: 'box',
-            layout: 'baseline',
-            contents: [
-              { type: 'text', text: row.label, size: 'sm', color: '#888888', flex: 2 },
-              { type: 'text', text: row.value, size: 'sm', wrap: true, flex: 5 },
-            ],
-          })),
-        ],
-      },
-      footer: {
-        type: 'box',
-        layout: 'horizontal',
-        spacing: 'sm',
-        contents: [
-          {
-            type: 'button',
-            style: 'secondary',
-            action: { type: 'postback', label: 'Cancel', data: cancelData, displayText: 'Cancel' },
-          },
-          {
-            type: 'button',
-            style: 'primary',
-            action: { type: 'postback', label: 'Confirm', data: confirmData, displayText: 'Confirm' },
-          },
-        ],
-      },
-    },
-  };
+// Confirm card (reminders set by chat): the LineAssetsV2 recipe (lineCards):
+// tile, "not saved" context, title, label/value rows, one dark pill
+// (Set it / Save) and Cancel as a quick reply. Labels follow `lang`.
+function buildConfirmationFlex({ title, rows, confirmData, cancelData, heroImageUrl, lang = 'en', icon = 'bell' }) {
+  const { bubble, row, pill, withQuick } = require('./lineCards');
+  const { say } = require('./voice');
+  const time = new Date(Date.now() + 7 * 3600000).toISOString().slice(11, 16);
+  const msg = bubble({
+    icon, context: say('notsaved.context', lang, { time }), title, heroUrl: heroImageUrl,
+    body: rows.map((r) => row(r.label, String(r.value || ''), {})),
+    button: pill(say('qr.save', lang), { type: 'postback', data: confirmData, displayText: say('qr.save', lang) }),
+    alt: title,
+  });
+  return withQuick(msg, [{ label: say('qr.cancel', lang), data: cancelData, display: say('qr.cancel', lang) }]);
 }
 
 async function replyConfirmationCard(replyToken, options) {

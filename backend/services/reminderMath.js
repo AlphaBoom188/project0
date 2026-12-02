@@ -181,20 +181,27 @@ const MO = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct'
 const pad = (n) => String(n).padStart(2, '0');
 
 // "Today 09:00", "Tomorrow 18:30", "Fri 21 Nov 09:00", "Mon 4 Jan 2027 09:00".
-function formatWhen(at, now) {
-  if (!at) return 'No time';
+const WD_TH = ['อา.', 'จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.'];
+const MO_TH = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+// "Today 09:00" / "Tomorrow 09:00" / "Fri 27 Nov 09:00"; Thai: "วันนี้ 09:00", "ศ. 27 พ.ย. 09:00".
+function formatWhen(at, now, lang = 'en') {
+  const th = lang === 'th';
+  if (!at) return th ? 'ไม่มีเวลา' : 'No time';
   const l = local(at);
   const n = local(now);
   const time = `${pad(l.getUTCHours())}:${pad(l.getUTCMinutes())}`;
   const dayNum = (d) => Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) / DAY;
   const diff = dayNum(l) - dayNum(n);
-  if (diff === 0) return `Today ${time}`;
-  if (diff === 1) return `Tomorrow ${time}`;
+  if (diff === 0) return `${th ? 'วันนี้' : 'Today'} ${time}`;
+  if (diff === 1) return `${th ? 'พรุ่งนี้' : 'Tomorrow'} ${time}`;
   const year = l.getUTCFullYear() !== n.getUTCFullYear() ? ` ${l.getUTCFullYear()}` : '';
+  if (th) return `${WD_TH[l.getUTCDay()]} ${l.getUTCDate()} ${MO_TH[l.getUTCMonth()]}${year} ${time}`;
   return `${WD[l.getUTCDay()]} ${l.getUTCDate()} ${MO[l.getUTCMonth()]}${year} ${time}`;
 }
 
 const REPEAT_LABEL = { none: null, daily: 'Every day', weekdays: 'Every weekday', weekly: 'Every week', monthly: 'Every month' };
+const REPEAT_LABEL_TH = { none: null, daily: 'ทุกวัน', weekdays: 'ทุกวันทำงาน', weekly: 'ทุกสัปดาห์', monthly: 'ทุกเดือน' };
+const repeatLabel = (repeat, lang = 'en') => (lang === 'th' ? REPEAT_LABEL_TH : REPEAT_LABEL)[repeat] || null;
 
 // Validates and normalizes reminder input from the API or the chat parser.
 // -> { value } or { error }.
@@ -237,7 +244,7 @@ function normalizeInput(body, { partial = false } = {}) {
 }
 
 module.exports = {
-  FOLLOWUPS, REPEATS, CATEGORIES, IMPORTANCE, SNOOZE_MIN, REPEAT_LABEL,
+  FOLLOWUPS, REPEATS, CATEGORIES, IMPORTANCE, SNOOZE_MIN, REPEAT_LABEL, repeatLabel,
   resolveRemindAt, nextOccurrence, occurrencesBetween, initialSchedule, finishOccurrence,
   nextFollowup, pushKind, afterFire, applyAction, formatWhen, normalizeInput, fromLocal,
 };

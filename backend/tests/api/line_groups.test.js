@@ -138,7 +138,7 @@ async function cleanup() {
   assert(out[0] === 'You have no open bill from the last 7 days to cancel.', 'nothing left to cancel');
   text = '+ข้าว 50 @Zed';
   out = await say(A, text, [mention(text, '@Zed', null)]);
-  assert(out[0] && out[0].startsWith("I don't know @zed yet"), 'an unknown @mention is refused, nothing recorded');
+  assert(out[0] && out[0].startsWith('Muek ยังไม่รู้จัก @zed'), 'an unknown @mention is refused, nothing recorded');
   // Mentioning the bot works like "+".
   text = '@ExpenseBot กาแฟ 60';
   out = await say(A, text, [mention(text, '@ExpenseBot', null, { isSelf: true })]);
@@ -158,7 +158,7 @@ async function cleanup() {
   const boardJson = JSON.stringify(lastMessages[0]);
   assert(out[0].startsWith('[flex] Fastest payers, ') && /top host: (Ann|Cee)/.test(boardJson) && boardJson.includes('"text":"Bo"') && boardJson.includes('1 ×1') && !/slowest|\d{1,2}:\d{2}/i.test(boardJson), `rank -> medals and counts, top host, no times (got ${JSON.stringify(out)})`);
   out = await say(C, 'จ่ายแล้ว');
-  assert(out[0].startsWith('To pay a bill, tap Pay'), '"จ่ายแล้ว" explains how to pay in the app');
+  assert(out[0].startsWith('แตะ จ่าย ในการ์ดบิล'), '"จ่ายแล้ว" explains how to pay in the app');
 
   // --- Consent: Settings opt-out, and a group-only member who starts using the app ---
   await db.from('users').update({ group_ledger_copies: false }).eq('line_user_id', B); // Bo turns it off in Settings

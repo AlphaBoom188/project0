@@ -41,7 +41,8 @@ const userController = {
         throw error;
       }
 
-      res.json({ success: true, user });
+      // is_owner shows the Ops dashboard row (services/opsDashboard.js); the API checks again.
+      res.json({ success: true, user: { ...user, is_owner: require('../services/opsDashboard').isOwner(line_user_id) } });
     } catch (error) {
       console.error('Error in getUser:', error);
       res.status(500).json({ error: error.message });

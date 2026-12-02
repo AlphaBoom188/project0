@@ -59,7 +59,7 @@ const at = (h, mi, dayOffset = 0) => { const d = new Date(Date.now() + 7 * 36000
 
     // --- "today" in chat (a free reply, works even with the briefing off) ---
     await controller.webhook({ body: { events: [{ type: 'message', replyToken: 'r', timestamp: Date.now(), mode: 'active', source: { type: 'user', userId: U }, message: { id: 'm1', type: 'text', text: 'วันนี้' } }] } }, { status() { return this; }, end() {} });
-    assert(replies.length === 1 && replies[0].startsWith('Good morning.') && replies[0].includes('Dentist'), '"วันนี้" replies with the briefing');
+    assert(replies.length === 1 && replies[0].startsWith('อรุณสวัสดิ์') && replies[0].includes('Dentist'), '"วันนี้" replies with the briefing');
   } finally {
     await db.from('categories').delete().eq('line_user_id', U);
     await db.from('users').delete().eq('line_user_id', U);

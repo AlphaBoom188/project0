@@ -134,6 +134,7 @@ app.use('/api/slips', slipRoutes);
 app.use('/api/search', require('./routes/searchRoutes'));
 app.use('/api/allocations', require('./routes/allocationRoutes'));
 app.use('/api/ious', require('./routes/iouRoutes'));
+app.use('/api/ops', require('./routes/opsRoutes'));
 app.use('/b', require('./routes/billShareRoutes')); // public shared-bill link with link-preview tags
 
 // Production serves a pinned release copy (LIFF_DIR, set only in the launchd

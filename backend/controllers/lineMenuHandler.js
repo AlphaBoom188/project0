@@ -6,20 +6,21 @@ const { replyText, replyMessages } = require('../services/lineMessagingClient');
 const { allow, LIMITS } = require('../services/rateLimit');
 
 const MENU_POSTBACKS = ['scan', 'summary', 'today'];
-const RATE_LIMITED_REPLY = "You're sending a lot right now. Please wait a few minutes and try again.";
+const { say } = require('../services/voice');
 
 // A rich menu can't open the camera itself: this reply's quick replies can.
 // The photo then goes through the normal receipt flow (Confirm card, slip_hash, OCR limit).
-const SCAN_MESSAGE = {
+const scanMessage = (lang = 'th') => ({
   type: 'text',
-  text: 'Send a photo of your receipt or slip.',
+  text: say('menu.scan', lang),
   quickReply: {
     items: [
-      { type: 'action', action: { type: 'camera', label: 'Camera' } },
-      { type: 'action', action: { type: 'cameraRoll', label: 'Photos' } },
+      { type: 'action', action: { type: 'camera', label: say('qr.camera', lang) } },
+      { type: 'action', action: { type: 'cameraRoll', label: say('qr.photos', lang) } },
     ],
   },
-};
+});
+const SCAN_MESSAGE = scanMessage('en');
 
 // -> true when handled. `summary(event, lineUserId)` is the chat "summary" reply.
 async function handleMenuPostback(event, menu, { summary }) {
@@ -27,13 +28,14 @@ async function handleMenuPostback(event, menu, { summary }) {
   const lineUserId = event.source && event.source.userId;
   if (!lineUserId) return true;
   if (!allow('text', lineUserId, LIMITS.text.max, LIMITS.text.windowMs)) {
-    await replyText(event.replyToken, RATE_LIMITED_REPLY);
+    await replyText(event.replyToken, say('rate.limited', await require('../services/userLanguage').get(lineUserId)));
     return true;
   }
-  if (menu === 'scan') await replyMessages(event.replyToken, [SCAN_MESSAGE]);
+  const lang = await require('../services/userLanguage').get(lineUserId);
+  if (menu === 'scan') await replyMessages(event.replyToken, [scanMessage(lang)]);
   else if (menu === 'summary') await summary(event, lineUserId);
-  else await require('./lineReminderHandler').handlePersonalText(event, lineUserId, 'today'); // same as typing "today"
+  else await require('./lineReminderHandler').handlePersonalText(event, lineUserId, 'today', { lang }); // same as typing "today"
   return true;
 }
 
-module.exports = { handleMenuPostback, MENU_POSTBACKS, SCAN_MESSAGE };
+module.exports = { handleMenuPostback, MENU_POSTBACKS, SCAN_MESSAGE, scanMessage };

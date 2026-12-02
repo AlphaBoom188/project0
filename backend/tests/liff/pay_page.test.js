@@ -54,7 +54,7 @@ async function openPage(browser, query, { blockQr = false } = {}) {
     assert(await page.isHidden('#list-view') && await page.isHidden('#pay-no-pp'), 'list view and the no-PromptPay note stay hidden');
     const qr = await page.getAttribute('#pay-qr svg', 'data-qr').catch(() => null);
     assert(qr && qr.startsWith('000201010212') && qr.includes('5406250.00'), 'PromptPay QR for exactly ฿250.00');
-    assert((await page.textContent('#pay-qr-card')).includes('Scan in any Thai bank app') && (await page.textContent('#pay-qr-card')).includes('PromptPay'), 'white QR card with "PromptPay" text and the scan hint');
+    assert((await page.textContent('#pay-qr-card')).includes('Scan in any Thai bank app') && (await page.getAttribute('#pay-qr-card img.pp-logo', 'alt')) === 'PromptPay', 'white QR card with the PromptPay logo and the scan hint');
     const body = await page.textContent('body');
     assert(!body.includes('Ben') && !body.includes('350') && !body.includes('600') && !body.includes('0812345678'), 'no other payer, their amount, the total or the full number on the page');
     const qrBg = await page.$eval('#pay-qr-card', (n) => getComputedStyle(n).backgroundColor);

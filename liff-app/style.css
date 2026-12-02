@@ -3604,6 +3604,34 @@ button.row {
 }
 
 /* Section header: title left, optional clay action right. */
+/* PromptPay logo (img/promptpay-logo.svg, shown as supplied: no recolour, crop
+   or redraw). Clear space on every side and a minimum width; conservative
+   values until checked against the official Thai QR Payment Brand Guidelines
+   (TODO before launch, with the official artwork). */
+.pp-logo {
+  display: block;
+  width: 160px;
+  min-width: 120px;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto var(--space-4);
+  padding: 12px;
+  box-sizing: content-box;
+}
+
+.ops-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.ops-at, .ops-empty { font-size: 14px; color: var(--muted-foreground); margin: var(--space-2) 0; }
+.ops-empty { padding: var(--space-3) var(--space-4); }
+.ops-section { margin-top: var(--space-4); }
+.ops-row.is-warn .row-value { color: var(--brand-text); }
+.ops-row.is-bad .row-value { color: var(--destructive); }
+.ops-row .row-meta { white-space: normal; overflow-wrap: anywhere; }
+.ops-bars { padding: var(--space-2) var(--space-4); display: grid; gap: var(--space-1); }
+.ops-bar-row { display: grid; grid-template-columns: 56px 1fr 64px; align-items: center; gap: var(--space-2); font-size: 13px; color: var(--muted-foreground); }
+.ops-bar { margin: 0; }
+.ops-bar-value { text-align: right; font-variant-numeric: tabular-nums; color: var(--foreground); }
+.ops-quota { display: block; margin: 0 var(--space-4) var(--space-3); }
+
 .qa-hint {
   font-size: 14px;
   color: var(--muted-foreground);

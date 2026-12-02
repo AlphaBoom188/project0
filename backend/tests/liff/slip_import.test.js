@@ -118,7 +118,7 @@ const key = (n) => `slipqr:${String(n).repeat(64).slice(0, 64)}`;
     assert(sent.length === 3 && !sent.some((r) => r.slip_key === key(3)) && sent.find((r) => r.slip_key === key(1)).description === 'Noodle shop', 'the 3 ticked rows are sent (not the duplicate), with the edit');
     assert(income.type === 'income' && incomeCat && incomeCat.type === 'income', 'the re-typed row goes as income with an income category');
     assert((await page.textContent('.toast')).includes('Imported 3 slips'), 'toast');
-    assert(!(await page.isHidden('#budget-alert-banner')) && (await page.textContent('#budget-alert-banner')).includes('"Food" monthly budget'), 'one budget banner');
+    assert(!(await page.isHidden('#budget-alert-banner')) && (await page.textContent('#budget-alert-banner')).includes('monthly Food budget'), 'one budget banner');
     await Promise.all([page.waitForRequest((r) => r.url().endsWith('/undo')), page.click('.toast-undo')]);
     assert(undoBody && undoBody.rows.length === 3 && undoBody.rows[0].id === 'id0', 'Undo sends the imported rows back');
 

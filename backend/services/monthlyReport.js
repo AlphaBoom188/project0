@@ -109,13 +109,14 @@ async function loadReport(lineUserId, { offset = -1, now = new Date() } = {}) {
 const baht = (n) => `฿${Math.round(Number(n) || 0).toLocaleString('en-US')}`;
 
 // Plain-text version for chat.
-function reportText(r) {
-  if (!r.count) return `${r.label}: nothing was logged in that period.`;
-  const lines = [`${r.label}`, `Income ${baht(r.income)} · Spent ${baht(r.expense)} · ${r.net >= 0 ? 'Saved' : 'Over by'} ${baht(Math.abs(r.net))}${r.savingsRate != null ? ` (${r.savingsRate}%)` : ''}`];
-  if (r.expenseChangePct != null) lines.push(`Spending ${r.expenseChangePct >= 0 ? 'up' : 'down'} ${Math.abs(r.expenseChangePct)}% on the period before.`);
+function reportText(r, lang = 'en') {
+  const { say } = require('./voice');
+  if (!r.count) return say('report.empty', lang, { label: r.label });
+  const lines = [`${r.label}`, `${say('report.totals', lang, { income: baht(r.income), spent: baht(r.expense), verb: say(r.net >= 0 ? 'report.saved' : 'report.over', lang), net: baht(Math.abs(r.net)) })}${r.savingsRate != null ? ` (${r.savingsRate}%)` : ''}`];
+  if (r.expenseChangePct != null) lines.push(say(r.expenseChangePct >= 0 ? 'report.up' : 'report.down', lang, { pct: Math.abs(r.expenseChangePct) }));
   const top = r.categories.filter((c) => c.spent > 0).slice(0, 5);
-  if (top.length) lines.push('', 'Where it went', ...top.map((c) => `- ${c.name} ${baht(c.spent)}${c.pct != null ? ` (${c.pct}% of budget)` : ''}`));
-  if (r.overBudget.length) lines.push('', `Over budget: ${r.overBudget.join(', ')}`);
+  if (top.length) lines.push('', say('report.where', lang), ...top.map((c) => `- ${c.name} ${baht(c.spent)}${c.pct != null ? ` (${say('report.ofbudget', lang, { pct: c.pct })})` : ''}`));
+  if (r.overBudget.length) lines.push('', say('report.overbudget', lang, { list: r.overBudget.join(', ') }));
   return lines.join('\n');
 }
 

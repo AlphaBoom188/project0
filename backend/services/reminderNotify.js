@@ -4,31 +4,33 @@
 const { pushMessages } = require('./lineMessagingClient');
 const m = require('./reminderMath');
 
+const { say } = require('./voice');
+
 const postback = (label, action, id) => ({
   type: 'action',
   action: { type: 'postback', label, data: `rem=${action}&id=${id}`, displayText: label },
 });
 
-function quickReply(r) {
-  const items = [postback('Done', 'done', r.id), postback(`Snooze ${m.SNOOZE_MIN} min`, 'snooze', r.id)];
-  if (r.importance > 0 || r.repeat !== 'none') items.push(postback('Stop reminding', 'stop', r.id));
+function quickReply(r, lang = 'en') {
+  const items = [postback(say('qr.done', lang), 'done', r.id), postback(say('qr.snooze', lang, { min: m.SNOOZE_MIN }), 'snooze', r.id)];
+  if (r.importance > 0 || r.repeat !== 'none') items.push(postback(say('qr.stop', lang), 'stop', r.id));
   return { items };
 }
+const levelLabel = (importance, lang) => (importance === 2 || importance === 1 ? say(`rem.level.${importance}`, lang) : null);
 
 // Text of a push. kind: 'first' | 'followup' | 'last' (reminderMath.pushKind).
 // Follow-ups count down (MUEK_VOICE_AND_GUARDRAILS.md section 1): each says
 // when the next one comes, and the last one says it's the last.
 function pushText(r, kind, { lang = 'en', now = new Date() } = {}) {
-  const { say } = require('./voice');
   if (kind === 'followup') {
     const next = m.nextFollowup(r, now);
     if (next) return say('rem.followup', lang, { title: r.title, next: new Date(next.getTime() + 7 * 3600000).toISOString().slice(11, 16) });
     return say('rem.last', lang, { title: r.title });
   }
   if (kind === 'last') return say('rem.last', lang, { title: r.title });
-  const lines = [`Reminder: ${r.title}`];
+  const lines = [say('rem.push', lang, { title: r.title })];
   if (r.details) lines.push(r.details);
-  if (m.REPEAT_LABEL[r.repeat]) lines.push(m.REPEAT_LABEL[r.repeat]);
+  if (m.repeatLabel(r.repeat, lang)) lines.push(m.repeatLabel(r.repeat, lang));
   return lines.join('\n');
 }
 
@@ -38,17 +40,16 @@ function pushText(r, kind, { lang = 'en', now = new Date() } = {}) {
 // carries a Done button and the tag goes in a separate message.
 function reminderCard(r, { lang = 'en', group = false } = {}) {
   const { bubble, muted, withQuick } = require('./lineCards');
-  const { say } = require('./voice');
-  const level = r.importance === 2 ? (lang === 'en' ? 'Must not miss' : 'ห้ามพลาด') : r.importance === 1 ? (lang === 'en' ? 'Important' : 'สำคัญ') : null;
+  const level = levelLabel(r.importance, lang);
   const time = r.remind_at ? new Date(new Date(r.remind_at).getTime() + 7 * 3600000).toISOString().slice(11, 16) : null;
   const context = [say('rem.context', lang, { time: '' }).replace(/\s*·\s*$/, ''), level, time].filter(Boolean).join(' · ');
-  const body = [r.details && muted(r.details, { margin: 'md', size: 'sm' }), m.REPEAT_LABEL[r.repeat] && muted(m.REPEAT_LABEL[r.repeat], { margin: 'sm' })].filter(Boolean);
-  const msg = bubble({ icon: 'bell', context, title: r.title, body, alt: `Reminder: ${r.title}` });
+  const body = [r.details && muted(r.details, { margin: 'md', size: 'sm' }), m.repeatLabel(r.repeat, lang) && muted(m.repeatLabel(r.repeat, lang), { margin: 'sm' })].filter(Boolean);
+  const msg = bubble({ icon: 'bell', context, title: r.title, body, alt: say('rem.push', lang, { title: r.title }) });
   if (group) {
-    msg.contents.footer = { type: 'box', layout: 'vertical', paddingAll: '12px', paddingTop: '0px', contents: [{ type: 'button', style: 'primary', color: '#303236', height: 'sm', action: { type: 'postback', label: lang === 'en' ? 'Done' : 'เสร็จแล้ว', data: `rem=done&id=${r.id}`, displayText: lang === 'en' ? 'Done' : 'เสร็จแล้ว' } }] };
+    msg.contents.footer = { type: 'box', layout: 'vertical', paddingAll: '12px', paddingTop: '0px', contents: [{ type: 'button', style: 'primary', color: '#303236', height: 'sm', action: { type: 'postback', label: say('qr.done', lang), data: `rem=done&id=${r.id}`, displayText: say('qr.done', lang) } }] };
     return msg;
   }
-  return { ...msg, quickReply: quickReply(r) };
+  return { ...msg, quickReply: quickReply(r, lang) };
 }
 
 // -> { to, messages }. Group reminders @mention the people they're for (or
@@ -56,7 +57,7 @@ function reminderCard(r, { lang = 'en', group = false } = {}) {
 function buildPush(r, kind, { lang = 'en', now = new Date() } = {}) {
   if (!r.group_id) {
     if (kind === 'first') return { to: r.line_user_id, messages: [reminderCard(r, { lang })] };
-    return { to: r.line_user_id, messages: [{ type: 'text', text: pushText(r, kind, { lang, now }), quickReply: quickReply(r) }] };
+    return { to: r.line_user_id, messages: [{ type: 'text', text: pushText(r, kind, { lang, now }), quickReply: quickReply(r, lang) }] };
   }
   const ids = [...new Set(r.mention_ids.length ? r.mention_ids : [r.line_user_id])].slice(0, 20);
   const substitution = {};
@@ -74,26 +75,27 @@ async function push(r, kind, now = new Date()) {
 }
 
 // Reply after a button tap or an app action.
-function actionReply(action, r, now = new Date()) {
-  const next = r.repeat !== 'none' && r.remind_at ? ` Next: ${m.formatWhen(r.remind_at, now)}.` : '';
+function actionReply(action, r, now = new Date(), lang = 'en') {
+  const next = r.repeat !== 'none' && r.remind_at ? `\n${say('rem.next', lang, { when: m.formatWhen(r.remind_at, now, lang) })}` : '';
   switch (action) {
-    case 'done': return `Done: ${r.title}.${next}`;
-    case 'stop': return `Okay, no more reminders for "${r.title}" this time.${next}`;
+    case 'done': return `${say('rem.done', lang, { title: r.title })}${next}`;
+    case 'stop': return `${say('rem.stopped', lang, { title: r.title })}${next}`;
     case 'snooze': {
-      // "at 09:25", "tomorrow at 00:10" (a snooze late at night), "on Fri 27 Nov at 09:00"
-      const when = m.formatWhen(r.next_fire_at, now);
+      // en: "at 09:25", "tomorrow at 00:10" (a snooze late at night), "on Fri 27 Nov at 09:00"; th: "ตอน 09:25", "พรุ่งนี้ 00:10"
+      const when = m.formatWhen(r.next_fire_at, now, lang);
+      if (lang === 'th') return say('rem.snoozed', lang, { when: /^วันนี้ /.test(when) ? `ตอน ${when.replace(/^วันนี้ /, '')}` : when });
       const at = when.replace(/^(Today|Tomorrow) /, '');
-      return `Okay, I'll remind you again ${when.startsWith('Today') ? `at ${at}` : when.startsWith('Tomorrow') ? `tomorrow at ${at}` : `on ${when.replace(/ (\d{2}:\d{2})$/, ' at $1')}`}.`;
+      return say('rem.snoozed', lang, { when: when.startsWith('Today') ? `at ${at}` : when.startsWith('Tomorrow') ? `tomorrow at ${at}` : `on ${when.replace(/ (\d{2}:\d{2})$/, ' at $1')}` });
     }
-    default: return 'Okay.';
+    default: return say('rem.ok', lang);
   }
 }
 
 // "Reminder set" confirmation line.
-function setReply(r, now = new Date()) {
-  const when = r.remind_at ? m.formatWhen(r.remind_at, now) : 'no time (on your to-do list)';
-  const extra = [m.REPEAT_LABEL[r.repeat], r.importance === 2 ? 'Must not miss' : r.importance === 1 ? 'Important' : null].filter(Boolean);
-  return `Reminder set: ${r.title}\n${when}${extra.length ? ` · ${extra.join(' · ')}` : ''}`;
+function setReply(r, now = new Date(), lang = 'en') {
+  const when = r.remind_at ? m.formatWhen(r.remind_at, now, lang) : say('rem.set.todo', lang);
+  const extra = [m.repeatLabel(r.repeat, lang), levelLabel(r.importance, lang)].filter(Boolean);
+  return `${say('rem.set', lang, { title: r.title })}\n${when}${extra.length ? ` · ${extra.join(' · ')}` : ''}`;
 }
 
 module.exports = { buildPush, push, pushText, reminderCard, actionReply, setReply, quickReply };

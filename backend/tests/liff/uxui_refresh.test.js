@@ -59,7 +59,7 @@ const toastText = (page) => page.textContent('#toast');
   for (let d = 1; d <= 8; d += 1) rows.push({ line_user_id: U, type: 'expense', amount: 50 + d, category_id: food.id, description: `Seed ${d}`, transaction_date: new Date(Date.now() - d * 86400000).toISOString() });
   await db.from('transactions').insert(rows);
   // A reminder later today (Bangkok) for the timeline.
-  const later = new Date(Math.min(Date.now() + 3 * 3600000, new Date(`${new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10)}T23:30:00+07:00`).getTime()));
+  const later = new Date(Math.min(Date.now() + 3 * 3600000, new Date(`${new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10)}T23:59:59+07:00`).getTime())); // still today, also late in the evening
   await api(`/reminders/${U}`, { method: 'POST', body: JSON.stringify({ title: 'Pay the rent', remind_at: later.toISOString(), repeat: 'none', importance: 1 }) });
 
   const browser = await chromium.launch({ channel: 'chrome' });

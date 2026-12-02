@@ -81,7 +81,7 @@ const inMin = (n) => new Date(Date.now() + n * 60000).toISOString();
     let out = await dispatchDueReminders({ lineUserId: U });
     assert(out.sent === 1 && pushes.length === 1 && pushes[0].to === U, `due reminder pushed once (got ${JSON.stringify(out)})`);
     const msg = pushes[0].messages[0];
-    assert(msg.type === 'flex' && msg.altText === 'Reminder: Call the bank' && JSON.stringify(msg).includes('Ask about the fee') && msg.quickReply.items.map((i) => i.action.label).join('|') === 'Done|Snooze 15 min|Stop reminding', 'the reminder card (title, details) with Done/Snooze/Stop quick replies');
+    assert(msg.type === 'flex' && msg.altText === 'เตือน: Call the bank' && JSON.stringify(msg).includes('Ask about the fee') && msg.quickReply.items.map((i) => i.action.label).join('|') === 'เสร็จแล้ว|เลื่อน 15 นาที|ไม่ต้องเตือนแล้ว', `the reminder card (title, details) with Done/Snooze/Stop quick replies, Thai by default (got ${msg.altText})`);
     let row = (await db.from('reminders').select('fire_count, next_fire_at, remind_at').eq('id', bank.id).single()).data;
     assert(row.fire_count === 1 && Math.abs(new Date(row.next_fire_at) - new Date(row.remind_at) - 30 * 60000) < 1000, 'important: next push is the +30 min follow-up');
     out = await dispatchDueReminders({ lineUserId: U });

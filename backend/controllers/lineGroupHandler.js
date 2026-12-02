@@ -67,7 +67,7 @@ async function resolveMentions(event, group, sourceType) {
 async function handleExpense(event, group, sourceType, userId, parsed) {
   const { ids, unresolved } = await resolveMentions(event, group, sourceType);
   if (unresolved.length) {
-    return replyText(event.replyToken, `I don't know ${unresolved.join(', ')} yet. Ask them to send any message here (or "join"), then log it again.`);
+    return replyText(event.replyToken, say('group.unknown', langOf(event.message.text), { names: unresolved.join(', ') }));
   }
   const members = await ledger.listMembers(group.group_id);
   const participantIds = ids.length ? [userId, ...ids] : members.map((m) => m.line_user_id);
@@ -83,13 +83,13 @@ async function handleExpense(event, group, sourceType, userId, parsed) {
 
 async function handleRemind(event, group) {
   const messages = await notify.digestMessages(group.group_id);
-  if (!messages) return replyText(event.replyToken, 'No unpaid bills here. Everyone is square.');
+  if (!messages) return replyText(event.replyToken, say('group.square', langOf(event.message.text)));
   return replyMessages(event.replyToken, messages);
 }
 
 async function handleUndo(event, group, userId) {
   const bill = await ledger.lastOpenBillBy(group.group_id, userId);
-  if (!bill) return replyText(event.replyToken, 'You have no open bill from the last 7 days to cancel.');
+  if (!bill) return replyText(event.replyToken, say('group.undo.nothing', langOf(event.message.text)));
   const names = await ledger.memberNames(group.group_id);
   const unpaid = bill.shares.filter((s) => s.line_user_id !== userId && !s.paid_at).reduce((sum, s) => sum + s.share, 0);
   const paidCount = bill.shares.filter((s) => s.line_user_id !== userId && s.paid_at).length;
@@ -125,17 +125,18 @@ async function handleGroupMessage(event) {
 
   switch (parsed.command) {
     case 'remind': return handleRemind(event, group);
-    case 'reminders': return reminders.handleGroupList(event, groupId);
+    case 'reminders': return reminders.handleGroupList(event, groupId, langOf(event.message.text));
     case 'leaderboard': return replyMessages(event.replyToken, [await notify.leaderboardMessage(group.group_id)]);
-    case 'paid': return replyText(event.replyToken, 'To pay a bill, tap Pay on its card (or send "bills"), transfer, then send your slip in the app. The person who paid confirms it, and I post it here.');
+    case 'paid': return replyText(event.replyToken, say('group.howpay', langOf(event.message.text)));
     case 'undo': return handleUndo(event, group, userId);
     case 'members': {
       const members = await ledger.listMembers(groupId);
-      return replyText(event.replyToken, `Members (${members.length}): ${members.map((m) => m.display_name || `Member ${m.line_user_id.slice(-4)}`).join(', ')}`);
+      const lang = langOf(event.message.text);
+      return replyText(event.replyToken, say('group.members', lang, { n: members.length, names: members.map((m) => m.display_name || say('group.member', lang, { id: m.line_user_id.slice(-4) })).join(', ') }));
     }
     case 'join':
       await ledger.ensureMember(groupId, sourceType, userId, { force: true });
-      return replyText(event.replyToken, `${name || 'You'} joined. New bills here will include you.`);
+      return replyText(event.replyToken, say('group.joined.me', langOf(event.message.text), { name: name || say('group.you', langOf(event.message.text)) }));
     default:
       return replyMessages(event.replyToken, [welcomeCard({ groupId, lang: langOf(event.message.text) === 'en' && /help/i.test(event.message.text) ? 'en' : 'th' })]);
   }

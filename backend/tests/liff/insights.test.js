@@ -24,7 +24,7 @@ const lastMonth = (day) => { const d = new Date(Date.now() + 7 * 3600000); retur
   await db.from('categories').update({ budget_amount: 3000, budget_period: 'monthly' }).eq('id', food.id);
   await db.from('transactions').insert([
     ...[1, 2, 3, 4].map((k) => ({ line_user_id: U, amount: 419, type: 'expense', category_id: other.id, description: 'NETFLIX.COM', transaction_date: monthsAgoOn(k, 10) })), // same day each month, whatever today is
-    ...[0, 30, 60].map((d) => ({ line_user_id: U, amount: 799, type: 'expense', category_id: other.id, description: 'TRUEMOVE H', transaction_date: daysAgo(d + 2) })),
+    ...[1, 2, 3].map((k) => ({ line_user_id: U, amount: 799, type: 'expense', category_id: other.id, description: 'TRUEMOVE H', transaction_date: monthsAgoOn(k, 20) })), // one per calendar month, any day of the month
     { line_user_id: U, amount: 40000, type: 'income', category_id: income.id, description: 'Salary', transaction_date: lastMonth(3) },
     { line_user_id: U, amount: 3500, type: 'expense', category_id: food.id, description: 'Groceries', transaction_date: lastMonth(10) },
     { line_user_id: U, amount: 6000, type: 'expense', category_id: other.id, description: 'New phone case', transaction_date: lastMonth(12) },

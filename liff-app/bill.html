@@ -8,7 +8,7 @@
   <meta property="og:title" content="Shared bill · Muek" />
   <meta property="og:description" content="See your share and pay with PromptPay" />
   <title>Pay · Muek</title>
-  <link rel="stylesheet" href="bill.css?v=1" />
+  <link rel="stylesheet" href="bill.css?v=2" />
   <script>
     (function () {
       try {
@@ -40,7 +40,8 @@
       <p id="pay-status" class="pay-pill" hidden>Paid</p>
 
       <div id="pay-qr-card" class="pay-qr-card" hidden>
-        <p class="pay-pp">PromptPay</p>
+        <!-- TODO before launch: replace img/promptpay-logo.svg (a third-party trace, @thai-qr-payment/assets PromptPay1) with the official PromptPay artwork, and check clear space / minimum size against the official Thai QR Payment Brand Guidelines. Never recolour, crop or redraw it. -->
+        <img class="pp-logo pay-pp" src="img/promptpay-logo.svg" width="384" height="129" alt="PromptPay" />
         <div id="pay-qr" class="pay-qr" aria-label="PromptPay QR code"></div>
         <p class="pay-qr-hint">Scan in any Thai bank app</p>
       </div>

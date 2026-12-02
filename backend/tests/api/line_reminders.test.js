@@ -83,23 +83,23 @@ async function cleanup() {
 
     // --- 1:1: set a reminder ---
     let out = await dm(A, 'พรุ่งนี้ 9 โมง เตือนประชุม');
-    assert(out[0] === '[card]' && cards[0].title === 'Set this reminder?', 'reminder text -> confirm card');
+    assert(out[0] === '[card]' && cards[0].title === 'ตั้งเตือนนี้ไหม', 'reminder text -> confirm card, in the language of the message');
     const cardRows = Object.fromEntries(cards[0].rows.map((r) => [r.label, r.value]));
-    assert(cardRows.Remind === 'ประชุม' && cardRows.When === 'Tomorrow 09:00' && cardRows.Level === 'Important', `card rows (got ${JSON.stringify(cardRows)})`);
+    assert(cardRows['เตือน'] === 'ประชุม' && cardRows['เมื่อไร'] === 'พรุ่งนี้ 09:00' && cardRows['ระดับ'] === 'สำคัญ', `card rows (got ${JSON.stringify(cardRows)})`);
     assert(expenseParses === 0, 'not sent to the expense parser');
     out = await tap(A, cards.length ? cards[0].confirmData : '');
-    assert(/^Reminder set: ประชุม\nTomorrow 09:00 · Important$/.test(out[0]), `confirm -> saved (got ${JSON.stringify(out)})`);
+    assert(/^ตั้งเตือนแล้ว: ประชุม\nพรุ่งนี้ 09:00 · สำคัญ$/.test(out[0]), `confirm -> saved (got ${JSON.stringify(out)})`);
     let mine = await rows(A);
     assert(mine.length === 1 && mine[0].importance === 1 && mine[0].group_id === null, 'row saved');
     const meeting = mine[0];
 
     await dm(A, 'อย่าลืมจ่ายค่าเน็ตทุกเดือน');
-    assert(cards[0].rows.some((r) => r.label === 'Repeat' && r.value === 'Every month'), 'repeating reminder card');
+    assert(cards[0].rows.some((r) => r.label === 'ซ้ำ' && r.value === 'ทุกเดือน'), 'repeating reminder card');
     out = await tap(A, cards[0].cancelData);
     assert(/Okay, not saved|ไม่บันทึกแล้ว|discarded/.test(out[0]) && (await rows(A)).length === 1, 'cancel -> nothing saved');
 
     await dm(A, 'todo ซื้อนม');
-    assert(cards[0].title === 'Add this to your to-do list?' && cards[0].rows.find((r) => r.label === 'When').value === 'No time', 'to-do card');
+    assert(cards[0].title === 'เพิ่มในรายการที่ต้องทำไหม' && cards[0].rows.find((r) => r.label === 'เมื่อไร').value === 'ไม่มีเวลา', 'to-do card');
     await tap(A, cards[0].confirmData);
     assert((await rows(A)).some((r) => r.title === 'ซื้อนม' && r.remind_at === null), 'to-do saved without a time');
 
@@ -114,11 +114,11 @@ async function cleanup() {
     // --- Notes + list ---
     out = await dm(A, 'จด รหัส wifi ออฟฟิศ 1234');
     const notes = (await db.from('notes').select('body, note_date').eq('line_user_id', A)).data;
-    assert(out[0].startsWith('Noted.') && notes.length === 1 && notes[0].body === 'รหัส wifi ออฟฟิศ 1234' && notes[0].note_date === getBangkokYmd(), 'note saved for today');
-    out = await dm(A, 'reminders');
+    assert(out[0].startsWith('จดไว้แล้ว') && notes.length === 1 && notes[0].body === 'รหัส wifi ออฟฟิศ 1234' && notes[0].note_date === getBangkokYmd(), 'note saved for today');
+    out = await dm(A, 'reminders'); // English: A's replies are English from here on
     assert(out[0].includes('Coming up:') && out[0].includes('Tomorrow 09:00  ประชุม') && out[0].includes('To-do:\n- ซื้อนม'), `list (got ${JSON.stringify(out[0])})`);
     out = await dm(B, 'เตือน');
-    assert(out[0].startsWith('Nothing to remind you about'), 'empty list');
+    assert(out[0].startsWith('ยังไม่มีอะไรต้องเตือน'), 'empty list (Thai for a Thai message)');
 
     // --- Push + buttons ---
     await db.from('reminders').update({ remind_at: new Date(Date.now() - 60000).toISOString(), next_fire_at: new Date(Date.now() - 60000).toISOString() }).eq('id', meeting.id);
@@ -127,13 +127,13 @@ async function cleanup() {
     assert(push.to === A && push.messages[0].type === 'flex' && push.messages[0].altText === 'Reminder: ประชุม', 'the reminder card is pushed to the person');
     const doneData = push.messages[0].quickReply.items[0].action.data;
     out = await tap(B, doneData);
-    assert(out[0] === 'Only the people this reminder is for can do that.', "someone else can't tick it");
+    assert(out[0] === 'เฉพาะคนที่ถูกเตือนเท่านั้นที่กดได้', "someone else can't tick it (B writes Thai)");
     out = await tap(A, push.messages[0].quickReply.items[1].action.data);
-    assert(/^Okay, I'll remind you again (at|tomorrow at) \d{2}:\d{2}\.$/.test(out[0]), `snooze (got ${out[0]})`);
+    assert(/^Okay, I’ll remind you again (at|tomorrow at) \d{2}:\d{2}\.$/.test(out[0]), `snooze (got ${out[0]})`);
     out = await tap(A, doneData);
-    assert(out[0] === 'Done: ประชุม.' && (await db.from('reminders').select('status').eq('id', meeting.id).single()).data.status === 'done', 'done');
+    assert(out[0] === 'Done: ประชุม' && (await db.from('reminders').select('status').eq('id', meeting.id).single()).data.status === 'done', 'done');
     out = await tap(A, doneData);
-    assert(out[0] === '"ประชุม" is already done.', 'done twice');
+    assert(out[0] === '“ประชุม” is already done.', 'done twice');
     out = await tap(A, 'rem=done&id=nope');
     assert(out.length === 0, 'malformed id ignored');
 
@@ -144,9 +144,9 @@ async function cleanup() {
     out = await gsay(A, text, [{ index: text.indexOf('@Bo'), length: 3, type: 'user', userId: B }]);
     const grp = (await db.from('reminders').select('*').eq('group_id', G)).data;
     assert(grp.length === 1 && grp[0].line_user_id === A && grp[0].mention_ids.join() === B && grp[0].title === 'ส่งงาน', 'group reminder saved for the mentioned person');
-    assert(out[0].startsWith('Reminder set: ส่งงาน\nTomorrow 09:00') && out[0].endsWith('For 1 person mentioned') && lastMessages[0].quickReply.items[0].action.label === 'Cancel', 'group reply with a Cancel button');
+    assert(out[0].startsWith('ตั้งเตือนแล้ว: ส่งงาน\nพรุ่งนี้ 09:00') && out[0].endsWith('สำหรับ 1 คนที่แท็ก') && lastMessages[0].quickReply.items[0].action.label === 'ยกเลิก', 'group reply with a Cancel button');
     out = await gsay(A, 'เตือน ส่งงาน');
-    assert(out[0].startsWith('Tell me when'), 'group reminder needs a time');
+    assert(out[0].startsWith('บอกเวลาด้วย'), 'group reminder needs a time');
     out = await gsay(C, 'reminders');
     assert(out[0].startsWith('Reminders in this group:') && out[0].includes('ส่งงาน'), 'group list');
     out = await gsay(C, 'remind');
@@ -155,16 +155,16 @@ async function cleanup() {
     await db.from('reminders').update({ next_fire_at: new Date(Date.now() - 1000).toISOString() }).eq('id', grp[0].id);
     await dispatchDueReminders({ ids: [grp[0].id] });
     const gp = pushes[pushes.length - 1];
-    assert(gp.to === G && gp.messages[0].type === 'flex' && !gp.messages[0].quickReply && gp.messages[1].type === 'textV2' && gp.messages[1].text === '{m0} Reminder: ส่งงาน' && gp.messages[1].substitution.m0.mentionee.userId === B && !gp.messages[1].quickReply, 'group push: the card (no quick replies), then a tag for Bo');
+    assert(gp.to === G && gp.messages[0].type === 'flex' && !gp.messages[0].quickReply && gp.messages[1].type === 'textV2' && gp.messages[1].text === '{m0} เตือน: ส่งงาน' && gp.messages[1].substitution.m0.mentionee.userId === B && !gp.messages[1].quickReply, 'group push: the card (no quick replies), then a tag for Bo');
     const gsrc = (u) => ({ type: 'group', groupId: G, userId: u });
     out = await tap(C, gp.messages[0].contents.footer.contents[0].action.data, gsrc(C));
-    assert(out[0] === 'Only the people this reminder is for can do that.', "Cee (not mentioned) can't tick it");
+    assert(out[0] === 'เฉพาะคนที่ถูกเตือนเท่านั้นที่กดได้', "Cee (not mentioned) can't tick it");
     out = await tap(B, `rem=cancel&id=${grp[0].id}`, gsrc(B));
-    assert(out[0] === 'Only the person who set this reminder can cancel it.', 'only the creator cancels');
+    assert(out[0] === 'เฉพาะคนที่ตั้งเตือนนี้ที่ยกเลิกได้', 'only the creator cancels');
     out = await tap(B, gp.messages[0].contents.footer.contents[0].action.data, gsrc(B));
-    assert(out[0] === 'Done: ส่งงาน.', 'Bo ticks it in the group');
+    assert(out[0] === 'เสร็จแล้ว: ส่งงาน', 'Bo ticks it in the group (group replies follow the reminder text)');
     out = await tap(A, `rem=cancel&id=${grp[0].id}`, gsrc(A));
-    assert(out[0] === 'Cancelled: ส่งงาน.' && (await db.from('reminders').select('id').eq('group_id', G)).data.length === 0, 'creator cancels -> deleted');
+    assert(out[0] === 'ยกเลิกแล้ว: ส่งงาน' && (await db.from('reminders').select('id').eq('group_id', G)).data.length === 0, 'creator cancels -> deleted');
   } finally {
     await cleanup();
   }

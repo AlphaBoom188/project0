@@ -187,7 +187,7 @@ async function handleEntryText(event, lineUserId, text, { heard = null, lang = '
     }
   }
   // Reminders, to-dos and notes first; anything else carries on as an entry.
-  if (await reminders.handlePersonalText(event, lineUserId, text, { heard })) return;
+  if (await reminders.handlePersonalText(event, lineUserId, text, { heard, lang })) return;
 
   let parsed;
   try {

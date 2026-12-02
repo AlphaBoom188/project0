@@ -27,7 +27,7 @@ const post = async (data, source = { type: 'user', userId: U }) => {
   const summary = await post('menu=summary');
   assert(summary.length === 1 && summary[0].type === 'flex' && /spent|ใช้ไป/.test(summary[0].altText), 'menu=summary reuses the chat summary card');
   const today = await post('menu=today');
-  assert(today.length === 1 && /Nothing on today|Good morning/.test(today[0].text), `menu=today reuses the "today" reply (got ${JSON.stringify(today[0] && today[0].text)})`);
+  assert(today.length === 1 && /Nothing on today|Good morning|วันนี้ว่าง|อรุณสวัสดิ์/.test(today[0].text), `menu=today reuses the "today" reply (got ${JSON.stringify(today[0] && today[0].text)})`);
   assert((await post('menu=bogus')).length === 0, 'an unknown menu= value is ignored');
   assert((await post('menu=summary', { type: 'group', groupId: `C${crypto.randomBytes(16).toString('hex')}`, userId: U })).length === 0, 'groups never get menu replies');
   process.exit(failures ? 1 : 0);

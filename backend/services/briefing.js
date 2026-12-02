@@ -10,40 +10,46 @@ const OFFSET = 7 * 3600 * 1000;
 const hm = (iso) => new Date(new Date(iso).getTime() + OFFSET).toISOString().slice(11, 16);
 const WD = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const MO = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const WD_TH = ['วันอาทิตย์', 'วันจันทร์', 'วันอังคาร', 'วันพุธ', 'วันพฤหัสบดี', 'วันศุกร์', 'วันเสาร์'];
+const MO_TH = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+const { say } = require('./voice');
 
 // items: { timed: [{ at, title, importance, kind: 'reminder'|'event' }], allDay: [title],
 //          overdue: [{ title, at }], todos: [title], bills: ['Netflix ฿419'] } -> text, or null when nothing's on.
-function buildBriefing({ now, timed = [], allDay = [], overdue = [], todos = [], bills = [] }) {
+function buildBriefing({ now, timed = [], allDay = [], overdue = [], todos = [], bills = [], lang = 'en' }) {
   if (!timed.length && !allDay.length && !overdue.length && !todos.length && !bills.length) return null;
   const { weekday, day, month } = bangkokParts(now);
-  const lines = [`Good morning. ${WD[weekday]} ${day} ${MO[month]}:`];
+  const date = lang === 'th' ? `${WD_TH[weekday]} ${day} ${MO_TH[month]}` : `${WD[weekday]} ${day} ${MO[month]}:`;
+  const lines = [say('brief.hello', lang, { date })];
+  const more = (n) => `- ${say('brief.more', lang, { n })}`;
+  const level = (i) => (i === 2 || i === 1 ? ` (${say(`rem.level.${i}`, lang).toLowerCase()})` : '');
   if (timed.length || allDay.length) {
-    lines.push('', 'Today');
-    allDay.slice(0, 5).forEach((t) => lines.push(`- All day  ${t}`));
+    lines.push('', say('brief.today', lang));
+    allDay.slice(0, 5).forEach((t) => lines.push(`- ${say('brief.allday', lang)}  ${t}`));
     [...timed].sort((a, b) => new Date(a.at) - new Date(b.at)).slice(0, 10)
-      .forEach((t) => lines.push(`- ${hm(t.at)}  ${t.title}${t.importance === 2 ? ' (must not miss)' : t.importance === 1 ? ' (important)' : ''}${t.kind === 'event' ? ' · calendar' : ''}`));
+      .forEach((t) => lines.push(`- ${hm(t.at)}  ${t.title}${level(t.importance)}${t.kind === 'event' ? ` · ${say('brief.calendar', lang)}` : ''}`));
   }
   if (bills.length) {
-    lines.push('', 'Bills due today');
+    lines.push('', say('brief.bills', lang));
     bills.slice(0, 5).forEach((b) => lines.push(`- ${b}`));
-    if (bills.length > 5) lines.push(`- and ${bills.length - 5} more`);
+    if (bills.length > 5) lines.push(more(bills.length - 5));
   }
   if (overdue.length) {
-    lines.push('', 'Still open');
+    lines.push('', say('brief.open', lang));
     overdue.slice(0, 5).forEach((o) => lines.push(`- ${o.title}`));
-    if (overdue.length > 5) lines.push(`- and ${overdue.length - 5} more`);
+    if (overdue.length > 5) lines.push(more(overdue.length - 5));
   }
   if (todos.length) {
-    lines.push('', `To-do (${todos.length})`);
+    lines.push('', say('brief.todo', lang, { n: todos.length }));
     todos.slice(0, 5).forEach((t) => lines.push(`- ${t}`));
-    if (todos.length > 5) lines.push(`- and ${todos.length - 5} more`);
+    if (todos.length > 5) lines.push(more(todos.length - 5));
   }
   return lines.join('\n');
 }
 
 // -> { text, counts } for one user today (Bangkok). Calendar events only when
 // connected; a calendar failure just leaves them out.
-async function loadBriefing(lineUserId, now = new Date(), { withCalendar = true } = {}) {
+async function loadBriefing(lineUserId, now = new Date(), { withCalendar = true, lang = 'en' } = {}) {
   const { year, month, day } = bangkokParts(now);
   const from = bangkokMidnight(year, month, day);
   const to = bangkokMidnight(year, month, day + 1);
@@ -71,7 +77,7 @@ async function loadBriefing(lineUserId, now = new Date(), { withCalendar = true 
   } catch (error) {
     console.warn(`[briefing] bills skipped (${error.message})`);
   }
-  return { text: buildBriefing({ now, timed, allDay, overdue, todos, bills }), parts: { timed, allDay, overdue, todos, bills }, counts: { timed: timed.length, allDay: allDay.length, overdue: overdue.length, todos: todos.length, bills: bills.length } };
+  return { text: buildBriefing({ now, timed, allDay, overdue, todos, bills, lang }), parts: { timed, allDay, overdue, todos, bills }, counts: { timed: timed.length, allDay: allDay.length, overdue: overdue.length, todos: todos.length, bills: bills.length } };
 }
 
 module.exports = { buildBriefing, loadBriefing };

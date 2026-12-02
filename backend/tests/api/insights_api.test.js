@@ -32,7 +32,7 @@ const daysAgo = (n) => new Date(Date.now() - n * 86400000).toISOString().replace
     const income = cats.find((c) => c.type === 'income');
     const rows = [
       ...[1, 2, 3, 4].map((k) => ({ amount: 419, type: 'expense', category_id: other.id, description: 'NETFLIX.COM', transaction_date: monthsAgoOn(k, 10) })), // same day each month, whatever today is
-      ...[0, 30, 60].map((d) => ({ amount: 799, type: 'expense', category_id: other.id, description: 'TRUEMOVE H 0812345678', transaction_date: daysAgo(d + 2) })),
+      ...[1, 2, 3].map((k) => ({ amount: 799, type: 'expense', category_id: other.id, description: 'TRUEMOVE H 0812345678', transaction_date: monthsAgoOn(k, 20) })), // one per calendar month on any day
       ...[0, 30, 60].map((d) => ({ amount: 199, type: 'expense', category_id: other.id, description: 'YouTube Premium', transaction_date: daysAgo(d + 3) })),
       ...[0, 30, 60].map((d) => ({ amount: 149, type: 'expense', category_id: other.id, description: 'SPOTIFY', transaction_date: daysAgo(d + 6) })),
       { amount: 120, type: 'expense', category_id: other.id, description: 'coffee', transaction_date: daysAgo(4) },
@@ -109,7 +109,7 @@ const daysAgo = (n) => new Date(Date.now() - n * 86400000).toISOString().replace
   await db.from('users').insert({ line_user_id: L, display_name: 'Chat' });
   try {
     await controller.webhook({ body: { events: [{ type: 'message', replyToken: 'r', timestamp: Date.now(), mode: 'active', source: { type: 'user', userId: L }, message: { id: 'm', type: 'text', text: 'รายงาน' } }] } }, { status() { return this; }, end() {} });
-    assert(replies.length === 1 && replies[0].includes('nothing was logged'), `"รายงาน" replies with the report (got ${JSON.stringify(replies[0])})`);
+    assert(replies.length === 1 && /nothing was logged|ไม่มีรายการในช่วงนั้น/.test(replies[0]), `"รายงาน" replies with the report (got ${JSON.stringify(replies[0])})`);
   } finally {
     await db.from('categories').delete().eq('line_user_id', L);
     await db.from('users').delete().eq('line_user_id', L);
