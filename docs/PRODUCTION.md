@@ -55,10 +55,25 @@ Goal: a product that serves hundreds, then thousands, of users reliably. This fi
 - The cron jobs are already safe via `job_runs`.
 
 **Operations:**
-- An ops **dashboard** (owner: future) over `error_events`, `ops_alerts`, `job_runs` and usage.
+- Ops dashboard: done 2026-12-03 (Account › Owner › Ops dashboard).
+- Optional: more than one `OWNER_LINE_USER_ID` (comma-separated) so a co-developer also gets production alerts and the dashboard.
 - A **full AI ops agent** (owner: future): Claude investigates each new error type (logs and code) and proposes fixes, behind human approval.
 - Log rotation for `~/Library/Logs/expense-tracker/`, and an orphaned-thumbnail sweep.
 
 **Privacy and legal:**
 - **Finalize the legal pages** (drafts exist in English and Thai: `liff-app/privacy.html`, `privacy-th.html`, `terms.html`, `terms-th.html`). Fill in the [bracketed] items (operator name, address, contact email, bot name, Supabase region, effective date, backup retention), have them reviewed under Thai law, remove the draft notices, then set the privacy policy URL in the LINE Developers Console (LIFF app and Official Account).
-- A data export for users (PDPA access right), building on the CSV export.
+- Data export for users (PDPA access right): done 2026-12-03 (Settings › Privacy & data › Download my data).
+- Before launch: the official PromptPay artwork and the Thai QR Payment brand guidelines (clear space, minimum size) to replace the third-party `liff-app/img/promptpay-logo.svg`.
+
+**Next round (owner, 2026-12-03): model routing**
+- A model per task in config (receipts/slips, categories, summaries, Thai replies, voice), switchable without code changes, with a fallback model when one fails or times out.
+- Cost and quality per model in `ai_usage` and the ops dashboard; the test cases decide when a cheaper model is good enough.
+- Candidates: Typhoon 2.1 for Thai text, gpt-4.1-nano for categories. gpt-4o-mini stays the default and for receipts until a test proves otherwise.
+- No DeepSeek hosted API (data goes to China). A new provider must keep data in a region allowed under PDPA; update both privacy pages when one is added.
+
+**Backlog (owner, 2026-12-03; not scheduled):**
+- **Subscriptions via Opn Payments (Omise):** monthly by card with the Schedule API (renewal days 1-28), annual by card or one-off PromptPay. Retries for failed cards and a "Manage plan" page built by us. Blocked on registering a company and choosing pricing. PromptPay QR for bills stays as it is (generated locally, no gateway).
+- **Bank details with logos:** a bank picker with logos in Payment details; on pay pages "[logo] KBank ••2222 · Copy" next to the QR. "Save QR" needs a fallback for LINE's iPhone browser (long-press to save, or share the QR to yourself). Use the banks' official logo files.
+- Strict JSON-schema AI outputs (`json_schema` instead of `json_object`).
+- The paid persona eval suite (`tests/openai/persona.test.js`).
+- On hold: joint tax filing comparison; more statement banks (SCB, KTB, credit cards; needs sample PDFs).
