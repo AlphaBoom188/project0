@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#ECEBE5" />
   <title>Muek</title>
-  <link rel="stylesheet" href="style.css?v=20261202b" />
+  <link rel="stylesheet" href="style.css?v=20261203a" />
   <link rel="preload" href="fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="fonts/inter-tight-latin.woff2" as="font" type="font/woff2" crossorigin />
   <script>
@@ -643,12 +643,17 @@
           <button id="save-email" class="secondary-button">Save</button>
         </div>
         <h2 class="section-title settings-section" id="settings-privacy">Privacy &amp; data</h2>
-        <p class="group-hint settings-hint">What the app keeps, and deleting it.</p>
+        <p class="group-hint settings-hint">What the app keeps, downloading it and deleting it.</p>
         <div class="settings-card">
           <label class="toggle-row">
             <span>Save receipt thumbnails</span>
             <input type="checkbox" role="switch" id="setting-thumbnails" />
           </label>
+        </div>
+        <div class="settings-card">
+          <p class="settings-card-text">A zip of spreadsheets (CSV): entries, budgets, accounts, tasks, notes, tax, investments, goals and bills. Photos stay in the app.</p>
+          <button id="download-data-button" class="secondary-button btn-block">Download my data</button>
+          <p id="download-data-status" role="status" hidden></p>
         </div>
         <h3 class="settings-subtitle">Delete data</h3>
         <div class="settings-card">
@@ -1982,18 +1987,18 @@
   <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
   <script src="/liff-config.js"></script>
   <!-- Chart.js for the Net Worth performance chart; app.js renders everything else without it if this is blocked. -->
-  <script src="app.js?v=20261202b"></script>
-  <script src="tasks.js?v=20261202b"></script>
-  <script src="tax.js?v=20261202b"></script>
-  <script src="insights.js?v=20261202b"></script>
-  <script src="money.js?v=20261202b"></script>
-  <script src="slips.js?v=20261202b"></script>
-  <script src="actions.js?v=20261202b"></script>
-  <script src="home.js?v=20261202b"></script>
-  <script src="allocate.js?v=20261202b"></script>
-  <script src="tasksviews.js?v=20261202b"></script>
-  <script src="financial.js?v=20261202b"></script>
-  <script src="groupbill.js?v=20261202b"></script>
-  <script src="states.js?v=20261202b"></script>
+  <script src="app.js?v=20261203a"></script>
+  <script src="tasks.js?v=20261203a"></script>
+  <script src="tax.js?v=20261203a"></script>
+  <script src="insights.js?v=20261203a"></script>
+  <script src="money.js?v=20261203a"></script>
+  <script src="slips.js?v=20261203a"></script>
+  <script src="actions.js?v=20261203a"></script>
+  <script src="home.js?v=20261203a"></script>
+  <script src="allocate.js?v=20261203a"></script>
+  <script src="tasksviews.js?v=20261203a"></script>
+  <script src="financial.js?v=20261203a"></script>
+  <script src="groupbill.js?v=20261203a"></script>
+  <script src="states.js?v=20261203a"></script>
 </body>
 </html>

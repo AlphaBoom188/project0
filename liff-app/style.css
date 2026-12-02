@@ -306,10 +306,17 @@ body {
   color: var(--brand-text);
 }
 
-.danger-text {
+.danger-text,
+.settings-card-text {
   font-size: 14px;
   color: var(--muted-foreground);
   margin: 0 0 var(--space-4);
+}
+
+#download-data-status {
+  font-size: 14px;
+  color: var(--muted-foreground);
+  margin: var(--space-2) 0 0;
 }
 
 .danger-button {

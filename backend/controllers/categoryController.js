@@ -72,9 +72,13 @@ const categoryController = {
   async updateCategory(req, res) {
     try {
       const { line_user_id, category_id } = req.params;
-      const { name, budget_amount, budget_period } = req.body;
+      const { name, budget_amount, budget_period, alert_at_80 } = req.body;
 
       const updateData = {};
+      if (alert_at_80 !== undefined) {
+        if (typeof alert_at_80 !== 'boolean') return res.status(400).json({ error: 'alert_at_80 must be true or false' });
+        updateData.alert_at_80 = alert_at_80;
+      }
       if (name !== undefined) updateData.name = name;
       if (budget_amount !== undefined) updateData.budget_amount = budget_amount;
       if (budget_period !== undefined) updateData.budget_period = budget_period;
@@ -90,6 +94,10 @@ const categoryController = {
       if (error) {
         // .single() on zero matched rows (unknown id, or not this user's) -> PGRST116
         if (error.code === 'PGRST116') return res.status(404).json({ error: 'Category not found' });
+        // Column missing until migration 034 is applied.
+        if ('alert_at_80' in updateData && (error.code === 'PGRST204' || /alert_at_80/.test(error.message || ''))) {
+          return res.status(503).json({ error: 'Alert at 80% needs database migration 034', code: 'migration_needed' });
+        }
         throw error;
       }
 

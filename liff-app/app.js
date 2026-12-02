@@ -653,6 +653,13 @@ function showError(message) {
 // came from the LIFF channel -- this banner IS the one and only notification
 // for this budget crossing, so it has to actually show it, not just log it.
 let budgetAlertTimer = null;
+// A category budget alert (services/budgetAlert.js): used up, or the 80%
+// heads-up when the category's "Alert me at 80%" is on.
+function budgetAlertText(b) {
+  return b.level === 'warning'
+    ? `You've used ${Math.round((b.totalSpent / b.budgetAmount) * 100)}% of your ${b.budgetPeriod} ${b.categoryName} budget: ${formatBaht(b.totalSpent)} of ${formatBaht(b.budgetAmount)}.`
+    : `Your ${b.budgetPeriod} ${b.categoryName} budget of ${formatBaht(b.budgetAmount)} is used up: ${formatBaht(b.totalSpent)} spent.`;
+}
 // One banner for everything the add-expense response flagged: the category
 // budget crossing (budget_alert) plus any event/occasion buckets
 // (event_budget_alerts, 80% heads-up or used up). Amber when everything is
@@ -660,14 +667,12 @@ let budgetAlertTimer = null;
 function showBudgetAlerts(budgetAlert, eventAlerts = []) {
   const messages = [];
   const budgetAlerts = (Array.isArray(budgetAlert) ? budgetAlert : [budgetAlert]).filter(Boolean); // a list from the bulk slip import
-  for (const b of budgetAlerts) {
-    messages.push(`Budget alert: your "${b.categoryName}" ${b.budgetPeriod} budget of ${b.budgetAmount.toFixed(2)} has been reached (${b.totalSpent.toFixed(2)} spent).`);
-  }
+  for (const b of budgetAlerts) messages.push(budgetAlertText(b));
   for (const a of eventAlerts) messages.push(a.message); // wording comes from services/eventBudgetAlert.js
   if (messages.length === 0) return;
   clearTimeout(budgetAlertTimer);
   el.budgetAlertBanner.textContent = messages.join(' ');
-  el.budgetAlertBanner.classList.toggle('warning', !budgetAlerts.length && eventAlerts.every((a) => a.level === 'warning'));
+  el.budgetAlertBanner.classList.toggle('warning', [...budgetAlerts, ...eventAlerts].every((a) => a.level === 'warning'));
   el.budgetAlertBanner.hidden = false;
   budgetAlertTimer = setTimeout(() => {
     el.budgetAlertBanner.hidden = true;
@@ -2337,10 +2342,10 @@ function toastSavedEntry(t, budgetAlert, eventAlerts) {
     TAB_LOADERS[currentTab]().catch(() => {});
   };
   const messages = [];
-  if (budgetAlert) messages.push(`Your ${budgetAlert.budgetPeriod} ${budgetAlert.categoryName} budget of ${formatBaht(budgetAlert.budgetAmount)} is used up: ${formatBaht(budgetAlert.totalSpent)} spent.`);
+  if (budgetAlert) messages.push(budgetAlertText(budgetAlert));
   for (const a of eventAlerts) messages.push(a.message); // wording from services/eventBudgetAlert.js
   if (messages.length) {
-    const warnOnly = !budgetAlert && eventAlerts.every((a) => a.level === 'warning');
+    const warnOnly = [budgetAlert, ...eventAlerts].filter(Boolean).every((a) => a.level === 'warning');
     showToast({ title: warnOnly ? 'Close to a budget' : 'Over budget', description: messages.join(' '), kind: warnOnly ? 'warn' : 'bad', undo });
     return;
   }
@@ -4972,6 +4977,28 @@ async function handleExportCsv() {
     el.exportStatus.textContent = plainError(error);
   }
 }
+
+// "Download my data" (Settings › Privacy & data): one tap, a zip of CSVs
+// opened in the phone's browser via a 2-minute signed link.
+async function handleDownloadData() {
+  const button = document.getElementById('download-data-button');
+  const status = document.getElementById('download-data-status');
+  button.disabled = true;
+  status.hidden = false;
+  status.textContent = 'Preparing your file…';
+  try {
+    const { url } = await apiRequest(`/users/${lineUserId}/data-export-link`, { method: 'POST', keepCache: true });
+    const full = `${window.location.origin}${url}`;
+    if (window.liff && liff.openWindow) liff.openWindow({ url: full, external: true });
+    else window.open(full, '_blank');
+    status.textContent = 'Opening in your browser. The zip saves to your downloads.';
+  } catch (error) {
+    status.textContent = plainError(error);
+  } finally {
+    button.disabled = false;
+  }
+}
+document.getElementById('download-data-button')?.addEventListener('click', handleDownloadData);
 
 async function handleExportEmail() {
   el.exportEmailButton.disabled = true;

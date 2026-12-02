@@ -88,7 +88,8 @@ function combineAlerts(results) {
   const budget = new Map();
   const events = new Map();
   for (const r of results) {
-    if (r.budget_alert) budget.set(r.budget_alert.categoryName, r.budget_alert);
+    // "over" wins over an earlier 80% heads-up for the same category.
+    if (r.budget_alert && !(budget.get(r.budget_alert.categoryName)?.level === 'over' && r.budget_alert.level !== 'over')) budget.set(r.budget_alert.categoryName, r.budget_alert);
     for (const e of r.event_budget_alerts || []) events.set(e.title, e);
   }
   return { budget_alerts: [...budget.values()], event_budget_alerts: [...events.values()] };

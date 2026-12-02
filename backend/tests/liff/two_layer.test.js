@@ -71,7 +71,8 @@ const amounts = async () => ((await db.from('transactions').select('amount').eq(
   await page.waitForSelector('#action-sheet:not([hidden])');
   const summary = await page.textContent('#action-sheet-summary');
   assert((await page.textContent('#action-sheet-title')) === watchName && /of ฿[\d,]+ (monthly|weekly|daily|yearly|today)/.test(summary), `budget sheet: name and "฿X of ฿Y period" (got ${JSON.stringify(summary.trim().slice(0, 80))})`);
-  assert(JSON.stringify(await options()) === JSON.stringify(['Edit budget', 'See entries']), 'budget sheet: Edit budget, See entries (no dead "Alert me at 80%")');
+  assert(JSON.stringify(await options()) === JSON.stringify(['Edit budget', 'See entries', 'Alert me at 80%']), `budget sheet: Edit budget, See entries, Alert me at 80% (got ${JSON.stringify(await options())})`);
+  assert(/Off: alerts only when the budget is used up/.test(await page.textContent('#action-sheet-list')) && !(await page.$('#action-sheet-list .row.is-checked')), 'Alert me at 80% starts off');
   await page.screenshot({ path: `${OUTPUT}/two_layer_budget_sheet.png` });
   await page.click('#action-sheet-list .row >> nth=1');
   await page.waitForFunction(() => !document.getElementById('tab-transactions').hidden, null, { timeout: 10000 });

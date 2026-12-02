@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const { requireOwnUser, requireBodyUser } = require('../services/lineAuth');
+const { rateLimit } = require('../services/rateLimit');
 // Every :line_user_id route requires that user's LINE token (services/lineAuth.js).
 router.param('line_user_id', requireOwnUser);
 const userController = require('../controllers/userController');
@@ -22,6 +23,27 @@ router.put('/:line_user_id/emergency-fund', userController.updateEmergencyFund);
 
 // PUT /api/users/:line_user_id/payment-details - PromptPay ID / bank account for group bills
 router.put('/:line_user_id/payment-details', userController.updatePaymentDetails);
+
+// "Download my data" (PDPA access): POST .../data-export-link -> a 2-minute
+// signed URL for GET .../data-export (a zip of CSVs, opened in the phone's
+// browser, which can't send the Authorization header; same scheme as the CSV export).
+router.post('/:line_user_id/data-export-link', (req, res) => {
+  const { signExportLink } = require('../services/lineAuth');
+  const u = req.params.line_user_id;
+  res.json({ success: true, url: `/api/users/${encodeURIComponent(u)}/data-export?${signExportLink(u, { kind: 'data' })}` });
+});
+router.get('/:line_user_id/data-export', rateLimit('data-export', 10, 10 * 60 * 1000), async (req, res) => {
+  // Only a link made for this export (a transactions export link is signed for the same user but isn't meant for this).
+  if (req.query.sig && req.query.kind !== 'data') return res.status(401).json({ error: 'This link is for something else. Tap Download my data again.', code: 'link_invalid' });
+  try {
+    const { buffer, filename } = await require('../services/dataExport').buildDataExport(req.params.line_user_id);
+    res.set({ 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="${filename}"`, 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' });
+    res.send(buffer);
+  } catch (error) {
+    console.error('Error in data export:', error.message);
+    res.status(500).json({ error: "Couldn't build your data file. Try again." });
+  }
+});
 
 // DELETE /api/users/:line_user_id - Delete user account
 router.delete('/:line_user_id', userController.deleteUser);

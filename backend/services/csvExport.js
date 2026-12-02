@@ -35,4 +35,4 @@ function buildTransactionsCsv(transactions) {
   return [header, ...rows].map((row) => row.map(toCsvField).join(',')).join('\r\n');
 }
 
-module.exports = { buildTransactionsCsv };
+module.exports = { buildTransactionsCsv, toCsvField };

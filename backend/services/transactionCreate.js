@@ -63,7 +63,7 @@ async function createTransaction({
     const [categoryResult, accountError] = await Promise.all([
       supabase
         .from('categories')
-        .select('id, name, budget_amount, budget_period')
+        .select('*') // incl. alert_at_80 once migration 034 is in; '*' works before it too
         .eq('id', categoryId)
         .eq('line_user_id', lineUserId)
         .single(),

@@ -122,9 +122,21 @@ function openBudgetSheet(category, transactions) {
     actions: [
       { icon: 'pencil', title: hasBudget ? 'Edit budget' : 'Set a budget', hint: 'Amount and period', run: () => openCategoryModal(category) },
       { icon: 'list', title: 'See entries', hint: `History filtered to ${category.name}`, run: () => seeCategoryEntries(category.id) },
-      // "Alert me at 80%" is left out: there is no per-category alert setting yet.
-    ],
+      // Only with a budget: 80% of nothing means nothing.
+      hasBudget && category.type !== 'income' ? { icon: 'bell', title: 'Alert me at 80%', hint: category.alert_at_80 ? 'On: a heads-up when 80% is used' : 'Off: alerts only when the budget is used up', checked: category.alert_at_80 === true, run: () => toggleAlertAt80(category) } : null,
+    ].filter(Boolean),
   });
+}
+
+async function toggleAlertAt80(category) {
+  const on = category.alert_at_80 !== true;
+  try {
+    await apiRequest(`/categories/${lineUserId}/${category.id}`, { method: 'PUT', body: JSON.stringify({ alert_at_80: on }) });
+    category.alert_at_80 = on;
+    showToast({ title: on ? 'Alert at 80% on' : 'Alert at 80% off', description: on ? `A heads-up when ${category.name} reaches 80% of its budget.` : `${category.name} alerts only when the budget is used up.` });
+  } catch (error) {
+    showToast({ title: 'Couldn’t change the alert', description: /^\[503\]/.test(error.message) ? 'This needs a server update first.' : plainError(error), kind: 'warn' });
+  }
 }
 
 async function seeCategoryEntries(categoryId) {

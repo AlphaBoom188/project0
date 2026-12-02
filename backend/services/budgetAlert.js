@@ -3,6 +3,8 @@ const { getUserPreferences } = require('./userPreferences');
 const { pushMessages } = require('./lineMessagingClient');
 const { bangkokParts, bangkokMidnight } = require('./bangkokDay');
 
+const WARN_RATIO = 0.8;
+
 // Budget periods start at Bangkok midnight (weeks on Sunday), not UTC midnight --
 // otherwise a "daily" budget would reset at 07:00 and spending between midnight
 // and 7am would count toward the previous day/month.
@@ -23,7 +25,7 @@ function getPeriodStartISO(period, now = new Date()) {
 }
 
 // Pure check, no delivery: does the just-created transaction push its category
-// over budget for the current period, for the first time (not re-flagged on
+// over budget (or past 80% with alert_at_80 on) for the current period, for the first time (not re-flagged on
 // every subsequent transaction while still over budget)? Split out from
 // delivery so the caller can decide HOW to surface it -- a LINE push for the
 // bot/webhook channel (the only way to reach someone who isn't looking at a
@@ -37,7 +39,7 @@ async function evaluateBudgetAlert(lineUserId, categoryId, amount, prefetched = 
   if (!category) {
     const { data, error: catError } = await supabase
       .from('categories')
-      .select('name, budget_amount, budget_period')
+      .select('*')
       .eq('id', categoryId)
       .single();
     if (catError) return null;
@@ -61,10 +63,15 @@ async function evaluateBudgetAlert(lineUserId, categoryId, amount, prefetched = 
   const budgetAmount = parseFloat(category.budget_amount);
   const totalBeforeThisOne = totalSpent - parseFloat(amount);
 
-  const justCrossedThreshold = totalSpent >= budgetAmount && totalBeforeThisOne < budgetAmount;
-  if (!justCrossedThreshold) return null;
+  const crossed = (line) => totalSpent >= line && totalBeforeThisOne < line;
+  // 100% always alerts; 80% only when the category's "Alert me at 80%" is on
+  // (migration 034). One expense jumping past both says "over" only.
+  let level = null;
+  if (crossed(budgetAmount)) level = 'over';
+  else if (category.alert_at_80 === true && crossed(budgetAmount * WARN_RATIO)) level = 'warning';
+  if (!level) return null;
 
-  return { categoryName: category.name, budgetPeriod: category.budget_period, budgetAmount, totalSpent };
+  return { level, categoryName: category.name, budgetPeriod: category.budget_period, budgetAmount, totalSpent };
 }
 
 // Delivery for the bot/webhook channel -- fire-and-forget, never throws, and

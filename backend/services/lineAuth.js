@@ -158,7 +158,7 @@ function verifyState(state) {
 async function checkUser(req, res, next, lineUserId) {
   try {
     if (!authRequired() || isLocalTestRequest(req, lineUserId)) return next();
-    if (req.method === 'GET' && /\/export$/.test(req.path) && req.query.sig) {
+    if (req.method === 'GET' && /\/(data-)?export$/.test(req.path) && req.query.sig) {
       if (verifyExportLink(lineUserId, req.originalUrl.split('?')[1] || '')) return next();
       return res.status(401).json({ error: 'This download link has expired. Try again.', code: 'link_invalid' });
     }
