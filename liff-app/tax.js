@@ -230,31 +230,33 @@ const SG_CONFIDENCE = { high: 'From your portfolio', medium: 'Likely', low: 'Che
 const PLAN_SHORT = { donation_double: 'Donations counted 2x' };
 const planLabel = (it) => PLAN_SHORT[it.key] || String(it.label).replace(/\s*\(.*\)\s*$/, '');
 
-function impactText(sg) {
+function impactText(sg, money = taxBaht) {
   if (sg.impact == null) return '';
   if (Math.abs(sg.impact) < 0.01) return 'No change to your tax';
-  return sg.impact < 0 ? `Lowers your tax by ${taxBaht(-sg.impact)}` : `Raises your tax by ${taxBaht(sg.impact)}`;
+  return sg.impact < 0 ? `Lowers your tax by ${money(-sg.impact)}` : `Raises your tax by ${money(sg.impact)}`;
 }
 
 // Board TaxC finds: Ember spark, "<b>Title ฿x.</b> why, and the tax effect",
 // Not now / Add on the right.
 function suggestionCard(sg) {
+  // Compact cards show whole baht (the exact figure is what Add saves).
+  const money = sg.compact ? (n) => taxBaht(Math.round(Number(n) || 0)) : taxBaht;
   const hiddenState = sg.status === 'added' || sg.status === 'dismissed';
   const action = sg.status === 'dismissed'
     ? `<button type="button" class="tax-sg-btn is-primary" data-sg="${sg.id}" data-sg-action="restore">Show again</button>`
     : sg.status === 'added' ? '<span class="tax-sg-added">Added</span>'
       : `<button type="button" class="tax-sg-btn" data-sg="${sg.id}" data-sg-action="dismiss">Not now</button>
-         <button type="button" class="tax-sg-btn is-primary" data-sg="${sg.id}" data-sg-action="accept">${sg.status === 'changed' ? `Update to ${taxBaht(sg.amount)}` : sg.status === 'entered' ? `Use ${taxBaht(sg.amount)}` : 'Add to my tax'}</button>`;
+         <button type="button" class="tax-sg-btn is-primary" data-sg="${sg.id}" data-sg-action="accept">${sg.status === 'changed' ? `Update to ${money(sg.amount)}` : sg.status === 'entered' ? `Use ${money(sg.amount)}` : 'Add to my tax'}</button>`;
   const status = sg.status === 'changed' ? 'Your data changed since you added this.' : sg.status === 'entered' ? `You entered ${taxBaht(sg.entered)}.` : '';
-  const impact = impactText(sg);
+  const impact = impactText(sg, money);
   // Compact cards (salary) keep two lines: title, amount and the tax effect; the why opens with the sources.
   const why = sg.compact ? [sg.reason, sg.note].filter(Boolean).join(' ') : '';
   const sources = sg.sources && sg.sources.length
-    ? `<details class="tax-sg-sources"><summary>Based on ${sg.sources.length}${sg.sources.length === 20 ? '+' : ''} item${sg.sources.length === 1 ? '' : 's'}</summary>${why ? `<p class="tax-sg-why">${escapeHtml(why)}</p>` : ''}<ul>${sg.sources.map((src) => `<li><span>${escapeHtml([src.date, src.description].filter(Boolean).join(' · '))}</span><span>${taxBaht(src.amount)}</span></li>`).join('')}</ul></details>`
+    ? `<details class="tax-sg-sources"><summary>Based on ${sg.sources.length}${sg.sources.length === 20 ? '+' : ''} item${sg.sources.length === 1 ? '' : 's'}</summary>${why ? `<p class="tax-sg-why">${escapeHtml(why)}</p>` : ''}<ul>${sg.sources.map((src) => `<li><span>${escapeHtml([src.date, src.description].filter(Boolean).join(' · '))}</span><span>${money(src.amount)}</span></li>`).join('')}</ul></details>`
     : '';
   const body = (sg.compact ? [impact ? `${impact}.` : '', status] : [sg.reason, impact ? `${impact}.` : '', status, sg.note || '']).filter(Boolean).join(' ');
   return `<li class="tax-sg${sg.warning ? ' is-warning' : ''}${hiddenState ? ' is-muted' : ''}" data-sg-card="${sg.id}">
-    <p class="tax-sg-text"><span class="tax-sg-spark" aria-hidden="true">${wSvg('spark', 18)}</span><span><strong><span class="tax-sg-title">${escapeHtml(sg.title)}</span> ${taxBaht(sg.amount)}.</strong> ${escapeHtml(body)}</span></p>
+    <p class="tax-sg-text"><span class="tax-sg-spark" aria-hidden="true">${wSvg('spark', 18)}</span><span><strong><span class="tax-sg-title">${escapeHtml(sg.title)}</span> ${money(sg.amount)}.</strong> ${escapeHtml(body)}</span></p>
     ${sources}
     <div class="tax-sg-actions">${action}</div>
   </li>`;

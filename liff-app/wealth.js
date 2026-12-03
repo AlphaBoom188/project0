@@ -216,7 +216,7 @@ function renderInvestEvents() {
     const on = Boolean(investReminders[key]);
     const title = `${e.symbol} goes ex-dividend`;
     return `<li class="wealth-row wealth-event"><span class="wealth-date" aria-hidden="true"><span>${MON[Number(e.ex_date.slice(5, 7)) - 1]}</span><span>${Number(e.ex_date.slice(8))}</span></span>
-      <span class="wealth-row-body"><span class="wealth-row-main"><span class="wealth-row-title">${escapeHtml(title)}</span><span class="wealth-row-sub">${e.amount_thb === null ? 'Projected from last year' : `About ${formatBaht(Math.round(e.amount_thb))} before tax, projected from last year`}</span></span>
+      <span class="wealth-row-body"><span class="wealth-row-main"><span class="wealth-row-title">${escapeHtml(title)}</span><span class="wealth-row-sub">${e.amount_thb === null ? 'Projected from last year' : `About ${formatBaht(Math.round(e.amount_thb))} before tax`}</span></span>
       <button type="button" class="wealth-bell${on ? ' is-on' : ''}" data-ev="${i}" aria-pressed="${on}" aria-label="${on ? 'Remove reminder for ' : 'Remind me: '}${escapeHtml(title)}">${wSvg(on ? 'bell' : 'bellPlus', 20)}</button></span></li>`;
   }).join('');
   list.querySelectorAll('[data-ev]').forEach((b) => b.addEventListener('click', () => toggleInvestReminder(shown[Number(b.dataset.ev)])));

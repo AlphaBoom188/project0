@@ -26,6 +26,9 @@ const api = (method, p, body) => fetch(`${BASE}/api${p}`, { method, headers: { '
   const food = cats.find((c) => c.name === 'Food');
   await api('PUT', `/categories/${U}/${food.id}`, { budget_amount: 3000, budget_period: 'monthly' });
   await api('POST', `/transactions/${U}`, { channel: 'liff', type: 'expense', amount: 250, description: 'Lunch', category_id: food.id });
+  const bkk = new Date(Date.now() + 7 * 3600000);
+  const monday = new Date(Date.UTC(bkk.getUTCFullYear(), bkk.getUTCMonth(), bkk.getUTCDate() - ((bkk.getUTCDay() + 6) % 7), 3)); // 10:00 Bangkok
+  await api('POST', `/reminders/${U}`, { title: 'Weekday standup', remind_at: monday.toISOString(), repeat: 'weekdays' });
   const acct = (await api('POST', `/accounts/${U}`, { account_name: 'Review Card', account_type: 'credit_card', balance: -1000 })).account;
   // A group where Ann and Bo owe the user on one bill.
   await db.from('users').insert([{ line_user_id: ANN, display_name: 'Ann' }, { line_user_id: BO, display_name: 'Bo' }]);
@@ -127,6 +130,10 @@ const api = (method, p, body) => fetch(`${BASE}/api${p}`, { method, headers: { '
       assert(res.status() === 503 && saved.account_number_masked === '•••4417' && /due day can be saved after/.test(toast), `before migration 036 the rest saves and the toast says the card details wait (got ${res.status()} "${toast}")`);
     }
 
+    // Second review: switches are Ember when on (green is money in only).
+    const on = await page.evaluate(() => { const box = document.querySelector('[data-notify="budget"]'); const probe = document.createElement('span'); probe.style.color = 'var(--brand)'; document.body.appendChild(probe); const brand = getComputedStyle(probe).color; probe.remove(); return [box.checked, getComputedStyle(box).backgroundColor, brand]; });
+    assert(on[0] && on[1] === on[2], `a switch that is on uses Ember (got ${on[1]} vs ${on[2]})`);
+
     // Notifications: one switch per type, board order.
     await openTab(page, 'settings');
     const types = await page.$$eval('[data-notify]', (a) => a.map((x) => x.dataset.notify));
@@ -139,6 +146,22 @@ const api = (method, p, body) => fetch(`${BASE}/api${p}`, { method, headers: { '
       assert(pr.status() === 503 && await page.isChecked('[data-notify="digest"]'), 'before migration 036 the switch springs back');
     }
     await page.screenshot({ path: `${OUTPUT}/owner_review_settings.png`, fullPage: true });
+
+    // New account: the name hint follows the type.
+    await page.evaluate(() => openAccountModal(null));
+    await page.selectOption('#account-field-type', 'credit_card');
+    assert(await page.getAttribute('#account-field-name', 'placeholder') === 'KTC card', 'a credit card suggests "KTC card"');
+    await page.selectOption('#account-field-type', 'e_wallet');
+    assert(await page.getAttribute('#account-field-name', 'placeholder') === 'TrueMoney', 'an e-wallet suggests "TrueMoney"');
+    await page.evaluate(() => { document.getElementById('account-modal').hidden = true; });
+
+    // Tasks week view: a weekday repeat started Monday shows on every weekday so far, past days too.
+    await openTab(page, 'tasks');
+    await page.evaluate(() => { if (typeof tvSetView === 'function') tvSetView('week'); });
+    await page.waitForSelector('.tv-block[aria-label^="Weekday standup"]', { state: 'attached', timeout: 15000 });
+    const days = await page.$$eval('.tv-block[aria-label^="Weekday standup"]', (b) => b.length);
+    const weekdayNow = (new Date(Date.now() + 7 * 3600000).getUTCDay() + 6) % 7; // 0 = Monday
+    assert(days === 5, `Mon-Fri all show the stand-up (got ${days}, today is weekday ${weekdayNow + 1})`);
     assert(errors.length === 0, `no page errors (got ${JSON.stringify(errors)})`);
   } finally {
     await browser.close();

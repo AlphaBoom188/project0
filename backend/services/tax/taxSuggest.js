@@ -148,7 +148,7 @@ function buildSuggestions({ year, rules, transactions = [], holdings = [], lotsB
     const net = sum(buckets.dividend);
     const gross = round2(net / 0.9);
     out.push({
-      id: stableId('income', 'dividend_tx'), target: 'income', kind: 'dividend_th', amount: gross, withheld: round2(gross - net), creditRate: 0.2, confidence: 'low',
+      id: stableId('income', 'dividend_tx'), target: 'income', kind: 'dividend_th', compact: true, amount: gross, withheld: round2(gross - net), creditRate: 0.2, confidence: 'low',
       title: 'Dividends from your deposits', reason: `${buckets.dividend.length} dividend deposit${buckets.dividend.length === 1 ? '' : 's'} of ${net.toLocaleString('en-US')} after the 10% withheld (gross ${gross.toLocaleString('en-US')}).`,
       note: 'Optional: Thai dividends can stay out of your return (the 10% withheld is final). Add them when it lowers your tax.',
       sources: sourceRows(buckets.dividend),
@@ -286,7 +286,7 @@ function buildSuggestions({ year, rules, transactions = [], holdings = [], lotsB
       if (!rows.length) return;
       const amount = round2(rows.reduce((s, d) => s + d.received_thb, 0));
       out.push({
-        id: stableId('income', kind, 'portfolio'), target: 'income', kind, amount, confidence: 'high', title,
+        id: stableId('income', kind, 'portfolio'), target: 'income', kind, amount, confidence: 'high', title, compact: true, // two lines in the app, the why under "Based on
         reason: `From ${rows.map((d) => d.symbol).join(', ')} in your portfolio (ex-dates in ${year}).`,
         sources: rows.map((d) => ({ id: null, date: null, description: d.symbol, amount: round2(d.received_thb) })),
         ...extra(amount),

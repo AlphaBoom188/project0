@@ -5299,10 +5299,11 @@ body:not([data-tab]) .dock:not([hidden]) { gap: 6px; padding: 6px 60px 6px 6px; 
 body[data-tab="home"] #fab-add,
 body:not([data-tab]) #fab-add { right: calc(var(--space-3) + 7px); bottom: calc(76px + 12px + 7px + env(safe-area-inset-bottom)); }
 .nav-tab-label { font-size: 12px; }
-/* Board switch everywhere: 51x31, Beige off, green on, white 27px knob. */
+/* Board switch everywhere: 51x31, Beige off, Ember on (owner 2026-12-03: green is only money in and Paid), white 27px knob. */
 input[type="checkbox"][role="switch"] { flex: 0 0 51px; width: 51px; height: 31px; border: 0; background: var(--muted); }
 input[type="checkbox"][role="switch"]::after { width: 27px; height: 27px; background: var(--qr-bg); /* white in both modes */ box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); }
-input[type="checkbox"][role="switch"]:checked { background: var(--income); border: 0; }
+input[type="checkbox"].switch:checked,
+input[type="checkbox"][role="switch"]:checked { background: var(--brand); border: 0; }
 input[type="checkbox"][role="switch"]:checked::after { transform: translateX(20px); }
 /* Sub-pages (board PagesC): ground band, 44px Beige round back, centred 17px title (+ 13px sub). */
 .tab-panel > .page-head-back { position: sticky; top: 0; z-index: 4; min-height: 64px; margin-bottom: 0; padding: var(--space-2) var(--space-3) var(--space-1); gap: var(--space-2); background: var(--background); }
@@ -5831,13 +5832,13 @@ input[type="checkbox"]:not([role="switch"]) { accent-color: var(--brand); }
 #tab-more .acct-foot { margin: var(--space-3) 20px 120px; font-size: 13px; color: var(--muted-foreground); }
 #tab-more .acct-foot a { color: inherit; display: inline-flex; align-items: center; min-height: var(--tap-min); } /* 44px tap height, same look */
 #tab-more #more-shared-bills .row-list { margin: 0 var(--space-4) var(--space-2); }
-/* Board switch: 51x31, green when on, white knob. */
+/* Board switch: 51x31, Ember when on, white knob. */
 #tab-more input[type="checkbox"][role="switch"],
 #tab-settings input[type="checkbox"][role="switch"] { flex: 0 0 51px; width: 51px; height: 31px; border: 0; background: var(--muted); }
 #tab-more input[type="checkbox"][role="switch"]::after,
 #tab-settings input[type="checkbox"][role="switch"]::after { width: 27px; height: 27px; background: var(--qr-bg); /* white in both modes */ box-shadow: var(--shadow-fab); }
 #tab-more input[type="checkbox"][role="switch"]:checked,
-#tab-settings input[type="checkbox"][role="switch"]:checked { background: var(--income); }
+#tab-settings input[type="checkbox"][role="switch"]:checked { background: var(--brand); }
 
 /* ==== Financial (History + Budgets), final boards MoneyC ==== */
 .fin-head-tools { display: inline-flex; align-items: center; gap: var(--space-1); flex: none; }

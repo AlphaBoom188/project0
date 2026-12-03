@@ -4610,7 +4610,9 @@ function syncAccountFormType() {
   document.getElementById('account-card-fields').hidden = !card;
   document.getElementById('account-balance-label').textContent = card ? 'Amount you owe now' : 'Balance now';
   document.getElementById('account-last4-field').hidden = el.accountFieldType.value === 'cash';
+  el.accountFieldName.placeholder = ACCOUNT_NAME_HINTS[el.accountFieldType.value] || 'Account name';
 }
+const ACCOUNT_NAME_HINTS = { bank: 'KBank savings', credit_card: 'KTC card', e_wallet: 'TrueMoney', cash: 'Cash' };
 el.accountFieldType.addEventListener('change', syncAccountFormType);
 function openAccountModal(account = null) {
   editingAccount = account;

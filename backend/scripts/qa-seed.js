@@ -186,7 +186,8 @@ async function seedUser() {
   // Reminders (one Important), to-dos, a note.
   // Fixed Bangkok times, so the week view looks the same whenever it's seeded.
   const bkkAt = (daysAhead, hour) => new Date(bangkokMidnight(year, month, day).getTime() + (daysAhead * 24 + hour) * 3600000).toISOString();
-  const standUpDay = new Date(now + 7 * 3600000).getUTCHours() < 10 ? 0 : 1;
+  // The stand-up started on Monday this week, so the week view shows every weekday, past ones too.
+  const standUpDay = -((bangkokParts().weekday + 6) % 7);
   await api('POST', `/reminders/${USER}`, { title: 'Pay the room rent', remind_at: bkkAt(1, 9), repeat: 'none', importance: 1, category: 'finance' });
   await api('POST', `/reminders/${USER}`, { title: 'Team stand-up', remind_at: bkkAt(standUpDay, 10), repeat: 'weekdays', category: 'work' });
   await api('POST', `/reminders/${USER}`, { title: 'Call the dentist', remind_at: bkkAt(2, 14), repeat: 'none' });
