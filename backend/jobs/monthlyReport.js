@@ -19,7 +19,9 @@ async function sendMonthlyReports({ lineUserId, now = new Date(), force = false 
   }
   const today = getBangkokYmd(now);
   let sent = 0;
+  const muted = await require('../services/notifyPrefs').mutedFor('report', (users || []).map((u) => u.line_user_id));
   for (const u of users) {
+    if (muted.has(u.line_user_id)) continue;
     if (!force && getBangkokYmd(cycleRange(u.billing_cycle_start_day, 0, now).start) !== today) continue;
     try {
       const report = await loadReport(u.line_user_id, { offset: -1, now });

@@ -35,7 +35,8 @@ Goal: a product that serves hundreds, then thousands, of users reliably. This fi
 1. Run migration `017_ops_watchdog.sql`, then `NOTIFY pgrst, 'reload schema';`.
 2. Stop the hand-started backend and ngrok, then run `deploy/macos/install.sh <your-static-domain>`.
 3. Set up a free external uptime monitor (e.g. UptimeRobot) on `https://<domain>/health` with email alerts. The ops agent can't alert you if the whole Mac or tunnel is down.
-4. Optional: add `ANTHROPIC_API_KEY` to `backend/.env` and run `npm install @anthropic-ai/sdk` in `backend/` for AI diagnoses in alerts.
+4. Run migration `036_notify_off_card_details.sql` (per-type notification switches, card limit and due day), then `NOTIFY pgrst, 'reload schema';`. Until then the switches say they need a database update and card edits save without the limit and due day.
+5. Optional: add `ANTHROPIC_API_KEY` to `backend/.env` and run `npm install @anthropic-ai/sdk` in `backend/` for AI diagnoses in alerts.
 
 ## Planned
 
@@ -76,4 +77,6 @@ Goal: a product that serves hundreds, then thousands, of users reliably. This fi
 - **Bank details with logos:** a bank picker with logos in Payment details; on pay pages "[logo] KBank ••2222 · Copy" next to the QR. "Save QR" needs a fallback for LINE's iPhone browser (long-press to save, or share the QR to yourself). Use the banks' official logo files.
 - Strict JSON-schema AI outputs (`json_schema` instead of `json_object`).
 - The paid persona eval suite (`tests/openai/persona.test.js`).
+- **Tasks lists, stars and manual order** (board TasksC): to-do lists, starring and drag-to-order need new reminder columns (list, starred, position) and a list API.
+- **Holding sparklines and price alerts** (board InvestC): a small price line per holding (needs stored daily prices or a cached Yahoo series) and alerts when a price crosses a level (needs a price-watch job and a LINE push type).
 - On hold: joint tax filing comparison; more statement banks (SCB, KTB, credit cards; needs sample PDFs).

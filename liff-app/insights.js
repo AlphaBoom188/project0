@@ -124,7 +124,9 @@ async function openReport(offset = insState.offset) {
   const seq = ++insState.seq;
   ins.modal.hidden = false;
   ins.next.disabled = offset >= 0;
+  ins.next.style.visibility = offset >= -1 ? 'hidden' : ''; // forward only after going back
   ins.prev.disabled = offset <= -24;
+  document.getElementById('report-nav-label').textContent = offset === -1 ? 'Last month' : offset === 0 ? 'This month' : `${-offset} months ago`;
   ins.body.innerHTML = '';
   setAiStatus(ins.status, 'working', 'Loading…');
   try {

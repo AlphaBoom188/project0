@@ -81,6 +81,7 @@ async function pushBudgetAlertIfEnabled(lineUserId, alert) {
   try {
     const { notificationsEnabled } = await getUserPreferences(lineUserId);
     if (!notificationsEnabled) return;
+    if (!(await require('./notifyPrefs').wants(lineUserId, 'budget'))) return;
 
     if (!(await require('./pushPolicy').allowUnrequested(lineUserId))) return;
     const lang = await require('./userLanguage').get(lineUserId);

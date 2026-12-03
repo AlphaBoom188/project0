@@ -35,7 +35,9 @@ async function sendOnboardingTips({ lineUserId, now = new Date() } = {}) {
   }
   if (error) { console.error('job: onboarding tips failed to list users:', error.message); return { sent: 0 }; }
   let sent = 0;
+  const muted = await require('../services/notifyPrefs').mutedFor('nudges', (users || []).map((u) => u.line_user_id));
   for (const u of users || []) {
+    if (muted.has(u.line_user_id)) continue; // tips ride on "Gentle nudges"
     try {
       const already = new Set([...(u.tips_sent || []), ...(sentMem.get(u.line_user_id) || [])]);
       if (already.size >= 3 || already.has(`day:${getBangkokYmd(now)}`)) continue;

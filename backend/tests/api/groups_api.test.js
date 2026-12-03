@@ -35,6 +35,11 @@ let seed;
   const cee = (await get(`/groups/${ids.C}`)).body.groups;
   assert(cee.length === 1 && cee[0].my_owe === 200 && cee[0].my_owed === 45, 'Cee only sees Test Trip: owes 200, owed 45');
   assert((await get('/groups/test_grp_nobody')).body.groups.length === 0, 'a user in no groups gets an empty list');
+  // Who is behind the totals (Home rows): names, not ids.
+  assert(JSON.stringify(trip.owes_me) === '["Cee"]' && trip.my_bills_paid === 1 && trip.my_bills_shares === 2 && trip.i_owe.length === 0, `Ann: Cee owes her, 1 of 2 paid on her bills (got ${JSON.stringify([trip.owes_me, trip.my_bills_paid, trip.my_bills_shares, trip.i_owe])})`);
+  assert(JSON.stringify(bo.i_owe) === '["Cee"]' && bo.owes_me.length === 0 && bo.slip_waiting_on.length === 0, `Bo owes Cee (got ${JSON.stringify([bo.i_owe, bo.owes_me])})`);
+  assert(JSON.stringify(cee[0].i_owe) === '["Ann"]' && JSON.stringify(cee[0].owes_me) === '["Bo"]', 'Cee owes Ann and is owed by Bo');
+  assert(JSON.stringify(ann.body.groups).indexOf('test_grp_') === -1, 'the list carries no LINE ids');
 
   // --- Group detail ---
   const d = await get(`/groups/${ids.C}/${G}`);

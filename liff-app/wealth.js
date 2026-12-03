@@ -349,7 +349,7 @@ function renderWealthGroups(accounts, investments) {
   box.querySelectorAll('[data-group]').forEach((b) => b.addEventListener('click', () => { wealthOpen[b.dataset.group] = !wealthOpen[b.dataset.group]; renderWealthGroups(accounts, investments); }));
   box.querySelectorAll('[data-add-account]').forEach((b) => b.addEventListener('click', () => {
     openAccountModal();
-    if (b.dataset.addAccount === 'cards') el.accountFieldType.value = 'credit_card';
+    if (b.dataset.addAccount === 'cards') { el.accountFieldType.value = 'credit_card'; syncAccountFormType(); }
   }));
   box.querySelectorAll('[data-account]').forEach((b) => b.addEventListener('click', () => {
     document.getElementById('wealth-money-modal').hidden = true;

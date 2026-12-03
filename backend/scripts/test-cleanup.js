@@ -9,7 +9,7 @@
 //   node scripts/test-cleanup.js --min-age 60   only ones created 60+ min ago
 //   node scripts/test-cleanup.js --since <ISO>  only ones created after a time
 //   ... --prefix test_xyz_                  only ids with this (test_) prefix
-//   ... --keep test_qa                      never this id (repeatable; the runner keeps the manual-QA user)
+//   ... --keep test_qa                      never this id or ids starting with it plus _ (repeatable; the runner keeps the manual-QA users)
 //   ... --dry-run                           list, delete nothing
 //
 // Never touches anything else: random U<hex> ids from in-process webhook
@@ -32,7 +32,8 @@ async function cleanup() {
   if (since) query = query.gte('created_at', since);
   const { data: users, error } = await query;
   if (error) throw error;
-  const ids = users.map((u) => u.line_user_id).filter((id) => id.startsWith(PREFIX) && !keep.has(id)); // belt and braces
+  const kept = (id) => keep.has(id) || [...keep].some((k) => id.startsWith(`${k}_`)); // test_qa keeps test_qa_ann, test_qa_new...
+  const ids = users.map((u) => u.line_user_id).filter((id) => id.startsWith(PREFIX) && !kept(id)); // belt and braces
 
   // Groups where every member (including ones who left) is a test user.
   const { data: rows, error: mErr } = await supabase.from('line_group_members').select('group_id, line_user_id').in('group_id',

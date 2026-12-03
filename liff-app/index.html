@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#ECEBE5" />
   <title>Muek</title>
-  <link rel="stylesheet" href="style.css?v=20261203c" />
+  <link rel="stylesheet" href="style.css?v=20261203d" />
   <link rel="preload" href="fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="fonts/inter-tight-latin.woff2" as="font" type="font/woff2" crossorigin />
   <script>
@@ -242,6 +242,7 @@
         </div>
           <button type="button" class="section-action txn-data-link" id="txn-data-button" aria-haspopup="dialog">Import or export</button>
         </div>
+        <div class="hist-active" id="txn-active-filters" role="group" aria-label="Filters on" hidden></div>
         <section class="hist-hero" id="hist-hero" aria-label="Balance">
           <p class="hist-cap" id="hist-cap">All accounts · balance</p>
           <p class="hist-big" id="hist-big"><span class="skeleton skeleton-amount" aria-label="Loading"></span></p>
@@ -285,13 +286,13 @@
           <span class="bud-bar" id="budget-hero-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-label="Share of the budget spent" hidden><span></span></span>
         </section>
 
-        <div class="section-head fin-head"><h2>Categories</h2><button type="button" id="add-category-button" class="section-action">Add category</button></div>
-        <ul id="categories-list" class="card card-flush row-list categories-list"></ul>
-        <p id="categories-empty-state" class="empty-dashed" hidden>No categories yet.</p>
         <div class="seg type-toggle cat-type-seg">
           <button type="button" class="type-toggle-button active" id="categories-type-expense" data-type="expense">Expense</button>
           <button type="button" class="type-toggle-button" id="categories-type-income" data-type="income">Income</button>
         </div>
+        <div class="section-head fin-head"><h2>Categories</h2><button type="button" id="add-category-button" class="section-action">Add category</button></div>
+        <ul id="categories-list" class="card card-flush row-list categories-list"></ul>
+        <p id="categories-empty-state" class="empty-dashed" hidden>No categories yet.</p>
 
         <p id="budgets-status" class="settings-status" hidden></p>
 
@@ -311,7 +312,7 @@
             <p class="page-kicker">Wealth</p>
             <h1 class="page-title">Invest</h1>
           </div>
-          <span class="head-capsule"><button type="button" class="icon-button" data-hide-amounts aria-pressed="false" aria-label="Hide amounts"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button><button type="button" class="icon-button view-switch" data-switch-to="tax" aria-label="Show Tax"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/></svg></button></span>
+          <span class="fin-head-tools"><span class="head-capsule"><button type="button" class="icon-button" data-hide-amounts aria-pressed="false" aria-label="Hide amounts"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></span><span class="fin-seg" role="tablist" aria-label="Wealth views"><button type="button" class="fin-seg-btn" role="tab" aria-selected="true" aria-label="Invest"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 5-6"/></svg></button><button type="button" class="fin-seg-btn view-switch" role="tab" aria-selected="false" data-switch-to="tax" aria-label="Show Tax"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/><path d="M8 13h8"/><path d="M8 17h5"/></svg></button></span></span>
         </header>
         <div class="wealth-tabs" role="tablist" aria-label="Invest views">
           <button type="button" role="tab" class="wealth-tab" data-inv-view="holdings" aria-selected="true">Holdings</button>
@@ -389,7 +390,7 @@
           <div class="tax-head-end">
             <button type="button" class="tax-year-pill" id="tax-year-pill" aria-haspopup="true" aria-expanded="false" aria-label="Tax year, change"><span id="tax-year-label"></span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
             <div class="tax-years-menu" id="tax-years" role="tablist" aria-label="Tax year" hidden></div>
-            <span class="head-capsule"><button type="button" class="icon-button view-switch" data-switch-to="networth" aria-label="Show Invest"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/></svg></button></span>
+            <span class="fin-seg" role="tablist" aria-label="Wealth views"><button type="button" class="fin-seg-btn view-switch" role="tab" aria-selected="false" data-switch-to="networth" aria-label="Show Invest"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 5-6"/></svg></button><button type="button" class="fin-seg-btn" role="tab" aria-selected="true" aria-label="Tax"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/><path d="M8 13h8"/><path d="M8 17h5"/></svg></button></span>
           </div>
         </header>
         <div class="wealth-tabs" role="tablist" aria-label="Tax views">
@@ -569,13 +570,30 @@
         <h2 data-sp="all" class="section-title settings-section" id="settings-notifications">Notifications</h2>
         <p class="group-hint settings-hint" data-sp="all">What the bot sends you on LINE. Reminders you set are always sent.</p>
         <div class="settings-card acct-toggles" data-sp="all notif">
+          <input type="checkbox" id="setting-notifications" hidden aria-hidden="true" tabindex="-1" />
           <label class="toggle-row">
-            <span>Budget alerts, bills and summaries<span class="toggle-sub">80% and 100% budget alerts, bill reminders, the 21:00 digest, the monthly report and gentle nudges</span></span>
-            <input type="checkbox" role="switch" id="setting-notifications" />
+            <span>Budget alerts<span class="toggle-sub">When a category passes 80% and 100%</span></span>
+            <input type="checkbox" role="switch" data-notify="budget" />
+          </label>
+          <label class="toggle-row">
+            <span>Bill reminders<span class="toggle-sub">When a bill’s pay window opens, and if it’s late</span></span>
+            <input type="checkbox" role="switch" data-notify="bills" />
+          </label>
+          <label class="toggle-row">
+            <span>Daily digest<span class="toggle-sub">21:00 · what you spent today</span></span>
+            <input type="checkbox" role="switch" data-notify="digest" />
           </label>
           <label class="toggle-row">
             <span>Morning briefing<span class="toggle-sub">07:30 · today’s reminders and bills</span></span>
             <input type="checkbox" role="switch" id="setting-morning-briefing" />
+          </label>
+          <label class="toggle-row">
+            <span>Monthly report<span class="toggle-sub">On the first day of each cycle</span></span>
+            <input type="checkbox" role="switch" data-notify="report" />
+          </label>
+          <label class="toggle-row">
+            <span>Gentle nudges<span class="toggle-sub">20:00 if you haven’t logged anything, and first-week tips</span></span>
+            <input type="checkbox" role="switch" data-notify="nudges" />
           </label>
         </div>
         <p class="acct-note" data-sp="notif">Reminders you set yourself always arrive, even with these off.</p>
@@ -1080,30 +1098,45 @@
 
   <div id="account-modal" class="modal" hidden>
     <div class="modal-content">
-      <h2 class="section-title">Add Account</h2>
+      <h2 class="sheet-title" id="account-modal-title">New account</h2>
       <form id="account-form">
-        <label class="field">
-          Account name
-          <input id="account-field-name" type="text" maxlength="128" required />
-        </label>
         <label class="field">
           Type
           <select id="account-field-type">
             <option value="bank">Bank</option>
-            <option value="credit_card">Credit Card</option>
-            <option value="e_wallet">E-Wallet</option>
+            <option value="credit_card">Credit card</option>
+            <option value="e_wallet">E-wallet</option>
             <option value="cash">Cash</option>
           </select>
         </label>
         <label class="field">
-          Starting balance
+          Name
+          <input id="account-field-name" type="text" maxlength="128" required placeholder="KBank savings" />
+        </label>
+        <label class="field" id="account-last4-field">
+          Last 4 digits
+          <input id="account-field-last4" type="text" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" placeholder="Optional" />
+        </label>
+        <label class="field">
+          <span id="account-balance-label">Balance now</span>
           <input id="account-field-balance" type="number" inputmode="decimal" step="0.01" value="0" />
         </label>
+        <div id="account-card-fields" hidden>
+          <label class="field">
+            Credit limit
+            <input id="account-field-limit" type="number" inputmode="numeric" min="0" step="1" placeholder="Optional" />
+          </label>
+          <label class="field">
+            Payment due day
+            <input id="account-field-due" type="number" inputmode="numeric" min="1" max="31" step="1" placeholder="1–31" />
+          </label>
+        </div>
         <p id="account-modal-error" class="modal-error" hidden></p>
         <div class="modal-actions">
           <button type="button" id="cancel-account" class="secondary-button">Cancel</button>
-          <button type="submit" class="primary-button">Save</button>
+          <button type="submit" class="primary-button" id="account-save">Add account</button>
         </div>
+        <button type="button" id="account-remove" class="secondary-button danger-button recurring-add-button" hidden>Remove account</button>
       </form>
     </div>
   </div>
@@ -1368,7 +1401,7 @@
   <div id="report-modal" class="modal" hidden>
     <div class="modal-content sheet-scroll">
       <h2 class="sheet-title" id="report-title">Monthly report</h2>
-      <div hidden><button type="button" id="report-prev" aria-label="Previous period"></button><button type="button" id="report-next" aria-label="Next period"></button></div>
+      <div class="report-nav"><button type="button" class="icon-button report-arrow" id="report-prev" aria-label="Previous month"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><span class="report-nav-label" id="report-nav-label"></span><button type="button" class="icon-button report-arrow" id="report-next" aria-label="Next month"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></div>
       <p id="report-status" class="scan-status" hidden></p>
       <div id="report-body"></div>
       <button type="button" id="close-report" class="secondary-button recurring-add-button" hidden>Close</button>
@@ -1447,6 +1480,7 @@
         <ul class="row-list" id="quick-add-rows"></ul>
       </div>
       <button type="button" id="quick-add-save" class="qa-save-wide" disabled>Save expense</button>
+      <button type="button" id="quick-add-more" class="link-button qa-more">More details</button>
       <p class="field-note qa-hint" id="quick-add-hint">In LINE, forward any message to Muek: it finds what you spent, who owes whom and what to do.</p>
       <div class="modal-actions">
         <button type="button" id="quick-add-cancel" class="secondary-button">Cancel</button>
@@ -2104,21 +2138,21 @@
   <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
   <script src="/liff-config.js"></script>
   <!-- Chart.js for the Net Worth performance chart; app.js renders everything else without it if this is blocked. -->
-  <script src="app.js?v=20261203c"></script>
-  <script src="tasks.js?v=20261203c"></script>
-  <script src="tax.js?v=20261203c"></script>
-  <script src="insights.js?v=20261203c"></script>
-  <script src="money.js?v=20261203c"></script>
-  <script src="wealth.js?v=20261203c"></script>
-  <script src="slips.js?v=20261203c"></script>
-  <script src="actions.js?v=20261203c"></script>
-  <script src="home.js?v=20261203c"></script>
-  <script src="allocate.js?v=20261203c"></script>
-  <script src="tasksviews.js?v=20261203c"></script>
-  <script src="financial.js?v=20261203c"></script>
-  <script src="groupbill.js?v=20261203c"></script>
-  <script src="people.js?v=20261203c"></script>
-  <script src="ops.js?v=20261203c"></script>
-  <script src="states.js?v=20261203c"></script>
+  <script src="app.js?v=20261203d"></script>
+  <script src="tasks.js?v=20261203d"></script>
+  <script src="tax.js?v=20261203d"></script>
+  <script src="insights.js?v=20261203d"></script>
+  <script src="money.js?v=20261203d"></script>
+  <script src="wealth.js?v=20261203d"></script>
+  <script src="slips.js?v=20261203d"></script>
+  <script src="actions.js?v=20261203d"></script>
+  <script src="home.js?v=20261203d"></script>
+  <script src="allocate.js?v=20261203d"></script>
+  <script src="tasksviews.js?v=20261203d"></script>
+  <script src="financial.js?v=20261203d"></script>
+  <script src="groupbill.js?v=20261203d"></script>
+  <script src="people.js?v=20261203d"></script>
+  <script src="ops.js?v=20261203d"></script>
+  <script src="states.js?v=20261203d"></script>
 </body>
 </html>

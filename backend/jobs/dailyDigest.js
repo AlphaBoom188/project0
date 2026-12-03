@@ -23,7 +23,9 @@ async function sendDailyDigest({ lineUserId, now = new Date() } = {}) {
   const { startISO, endISO } = getBangkokDayRangeISO(now);
   const langs = await userLang.getMany((users || []).map((u) => u.line_user_id));
 
+  const muted = await require('../services/notifyPrefs').mutedFor('digest', (users || []).map((u) => u.line_user_id));
   for (const user of users || []) {
+    if (muted.has(user.line_user_id)) continue;
     try {
       const { data: today, error: txError } = await supabase.from('transactions').select('amount, type, categories(name)')
         .eq('line_user_id', user.line_user_id).eq('type', 'expense').gte('transaction_date', startISO).lt('transaction_date', endISO);

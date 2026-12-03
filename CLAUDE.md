@@ -49,7 +49,7 @@ Exploratory QA through the Playwright MCP, with seeded synthetic data (`npm run 
 
 - **Auth in tests.** Requests for `test_…` users made directly on this machine (loopback, no `X-Forwarded-For`) skip the LINE token check, so suites must use `test_` ids for any HTTP call. Random `U<hex>` ids are fine only for in-process webhook tests.
 - **Real database.** Suites run against the Supabase project in `.env`. Create only `test_`-prefixed or random `U<hex>` users, delete everything you create, and never call a job's all-users entry point unscoped (`processDueRecurringTransactions`, `sendDailyDigest`, `sendActivityReminder` and `sendPayWindowReminders` take `{ lineUserId }`).
-- **Leftovers:** a suite stopped part-way skips its cleanup, and its `test_` users stay in the real database (their reminders even try to push). `tests/run.js` runs `scripts/test-cleanup.js` at the start (`test_` users 60+ minutes old) and at the end or on Ctrl-C/kill (ones created during the run); `npm run test:cleanup` erases every `test_` user and the groups whose members were all `test_` (`--dry-run`, `--min-age`, `--since`, `--prefix`; `TEST_CLEANUP=off` skips it in the runner; the runner always keeps `test_qa`, the manual-QA seed user, via `--keep test_qa`). Two test runs at once erase each other's new users at their end-of-run cleanup: run suites one run at a time. It uses the same erase as account deletion (`services/accountErase.js`). Random `U<hex>` ids look like real ones and are never cleaned.
+- **Leftovers:** a suite stopped part-way skips its cleanup, and its `test_` users stay in the real database (their reminders even try to push). `tests/run.js` runs `scripts/test-cleanup.js` at the start (`test_` users 60+ minutes old) and at the end or on Ctrl-C/kill (ones created during the run); `npm run test:cleanup` erases every `test_` user and the groups whose members were all `test_` (`--dry-run`, `--min-age`, `--since`, `--prefix`; `TEST_CLEANUP=off` skips it in the runner; the runner always keeps `test_qa` and its `test_qa_*` helpers (group members, the first-week `test_qa_new`), via `--keep test_qa`). `liff/voice_entry` and `liff/listening_sheet` (fake microphone) time out on a busy machine: the runner retries a failure of either once after the rest of the run, and only the retry counts. Two test runs at once erase each other's new users at their end-of-run cleanup: run suites one run at a time. It uses the same erase as account deletion (`services/accountErase.js`). Random `U<hex>` ids look like real ones and are never cleaned.
 - **Testing changed backend code:** run a second instance with `DISABLE_CRON=1 PORT=3100 node index.js` and `TEST_BASE_URL=http://localhost:3100 npm test`. `DISABLE_CRON=1` is mandatory: two processes running the jobs means users get every LINE push twice.
 - **Layout:**
   - `tests/api/`: REST, pure-math and webhook-with-stubs suites.
@@ -128,7 +128,7 @@ backend/
                         reminderDispatch (every minute), morningBriefing (07:30, opt-in), monthlyReport (08:00 daily,
                         sends on each user's cycle start day), nightlyBackup (03:00, BACKUP=off), aiUsage (06:00: AI cost per feature, 2x alert, push quota projection, 30-day cleanup), onboardingTips (19:00, at most 3 in the first week), taxRulesCheck (10 Jan, 1 Mar: tells the owner
                         when tax rules need the yearly refresh, docs/TAX_RULES_REFRESH.md)
-  supabase/migrations/  001-035 (run in order in the Supabase SQL Editor; 028-031 degrade gracefully until applied)
+  supabase/migrations/  001-036 (run in order in the Supabase SQL Editor; 028-031 degrade gracefully until applied)
   tests/                see Tests
 liff-app/               index.html, app.js, style.css, tasks.js (Tasks tab), tax.js (Tax tab), insights.js (repeat payments, monthly report), money.js (CSV import, savings goals, subscriptions), slips.js (bulk slip import); bill.html/bill.js/bill.css = public shared-bill Pay page;
                         privacy(-th).html, terms(-th).html + legal.css = public legal pages (drafts)
@@ -138,7 +138,7 @@ deploy/macos/           LaunchAgents for self-hosting (backend, ngrok tunnel, ke
 ```
 
 **Endpoints** (all under `/api`, `:u` = `line_user_id`):
-- **Users:** `POST /users`, `GET /users/:u` (also `is_owner`), `POST /users/:u/data-export-link` -> a 2-minute signed `GET /users/:u/data-export` ("Download my data": a zip of CSVs, one per table, the user's rows only, no secrets or storage paths; 10/10 min), `DELETE /users/:u` (with `{ confirm: "DELETE" }`: erases all data and thumbnails, for PDPA), `PATCH /users/:u/preferences` (incl. `morning_briefing`), `PUT /users/:u/billing-cycle`, `PUT /users/:u/emergency-fund`.
+- **Users:** `POST /users`, `GET /users/:u` (also `is_owner`), `POST /users/:u/data-export-link` -> a 2-minute signed `GET /users/:u/data-export` ("Download my data": a zip of CSVs, one per table, the user's rows only, no secrets or storage paths; 10/10 min), `DELETE /users/:u` (with `{ confirm: "DELETE" }`: erases all data and thumbnails, for PDPA), `PATCH /users/:u/preferences` (incl. `morning_briefing`; `notify_off`: the types turned off, from `budget`, `bills`, `digest`, `report`, `nudges`, checked by every push through `services/notifyPrefs.js`; 503 before 036), `PUT /users/:u/billing-cycle`, `PUT /users/:u/emergency-fund`.
 - **Categories:** `GET|POST /categories/:u`, `PUT|DELETE /categories/:u/:category_id` (PUT takes `alert_at_80`: "Alert me at 80%", 503 before 034).
 - **Transactions:** `GET|POST /transactions/:u`.
   - GET filters: `type`, `category_id`, `start_date`, `end_date`, `q` (description search), `account_id` (comma-separated, either side of a transfer).
@@ -147,7 +147,7 @@ deploy/macos/           LaunchAgents for self-hosting (backend, ngrok tunnel, ke
   - `POST /transactions/:u/import-csv/preview` (writes nothing) and `POST /transactions/:u/import-csv` (`{ csv, mapping?, createCategories? }`; slip_hash `csv:<hash>` makes re-imports no-ops; no balance changes or alerts).
   - `GET /transactions/:u/export` (CSV with a UTF-8 BOM; Account column last) and `POST /transactions/:u/export/email`, with the same filters as the list.
 - **Recurring:** `GET /recurring/:u/suggestions` (repeat payments found in transactions), `POST /recurring/:u/suggestions/:key/accept` (`mode: 'log'` = recurring rule, `'remind'` = monthly reminder, `'track'` = track-only rule: listed under Subscriptions, never auto-logged), `/dismiss` and `/restore` (Undo: shows the suggestion again); `GET /recurring/:u/overview` (subscriptions and bills: monthly/yearly totals, price rises, next due per item, due in 7 days, left this billing cycle); `GET|POST /recurring/:u`, `PUT|DELETE /recurring/:u/:recurring_id` (PUT also takes `next_run_date`, `track_only`; the category must be the user's), `PATCH /recurring/:u/:recurring_id/paid`.
-- **Accounts:** `GET|POST /accounts/:u`, `PUT|DELETE /accounts/:u/:account_id`. Transfers are `POST /transactions/:u` with `type: 'transfer'`.
+- **Accounts:** `GET|POST /accounts/:u`, `PUT|DELETE /accounts/:u/:account_id` (cards: `credit_limit`, `due_day` 1-31, null clears; 503 before 036). Transfers are `POST /transactions/:u` with `type: 'transfer'`.
 - **Bills:** `GET|POST /bills/:u`, `GET|DELETE /bills/:u/:bill_id`, `PATCH /bills/:u/:bill_id/participants/:participant_id`, `POST /bills/:u/scan-items`; public `GET /bills/public/:bill_id` (`?p=<participant_id>`: only that payer's share, `promptpay_last4`, `qr_payload`; without it names and paid state only), `GET /bills/public/:bill_id/og.png` (link-preview image), `PATCH /bills/public/:bill_id/participants/:participant_id`; outside `/api`, `GET /b/:bill_id(?p=)` (Open Graph page that forwards to the Pay page `bill.html?id=&p=`).
 - **Portfolio:**
   - Holdings: `GET|POST /portfolio/:u`, `PUT|DELETE /portfolio/:u/:holding_id`, `POST /portfolio/:u/:holding_id/refresh-price`, `POST /portfolio/:u/refresh-all`.
@@ -208,6 +208,7 @@ deploy/macos/           LaunchAgents for self-hosting (backend, ngrok tunnel, ke
 | 032 | `asset_holdings.asset_type` also allows `other` (Invest › Add a new asset) |
 | 034 | `categories.alert_at_80` (per-category 80% heads-up; optional) |
 | 035 | `ious` (People: money owed outside group bills; optional) |
+| 036 | `users.notify_off` (per-type notification switches), `accounts.credit_limit` / `due_day` (Edit account); optional, the app says so and saves the rest |
 | 033 | `line_group_members.picture_url` (LINE profile pictures for the bill-card avatar stack; optional, code falls back to an in-memory cache) |
 
 ## Features (details in `docs/FEATURES.md`)

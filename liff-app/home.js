@@ -298,6 +298,17 @@ function openQuickAdd(type = 'expense') {
   setTimeout(() => qa.input.focus(), 50);
 }
 document.getElementById('quick-add-open').addEventListener('click', () => openQuickAdd('expense'));
+// "More details": the full Add form (account, date, category, photo), carrying what was typed.
+document.getElementById('quick-add-more').addEventListener('click', async () => {
+  const p = qa.parsed && qa.parsed.kind === 'entry' ? qa.parsed : null;
+  const typed = qa.input.value.trim();
+  qa.modal.hidden = true;
+  await openAddExpenseModal(qa.type === 'income' ? 'income' : 'expense');
+  if (p && p.amount) el.fieldAmount.value = p.amount;
+  el.fieldDescription.value = p ? (p.description || '') : typed;
+  if (p && p.category_id && [...el.fieldCategory.options].some((o) => o.value === p.category_id)) { el.fieldCategory.value = p.category_id; renderEntryCategoryChips(); }
+  if (p && p.yesterday) { const d = new Date(Date.now() - 86400000); el.fieldDate.value = bangkokYmd(d); }
+});
 document.getElementById('quick-add-mic').addEventListener('click', () => { qa.modal.hidden = true; openListeningSheet({ start: true }); });
 document.getElementById('quick-add-cancel').addEventListener('click', () => { qa.modal.hidden = true; });
 for (const b of document.querySelectorAll('[data-qa-type]')) b.addEventListener('click', () => setQaType(b.dataset.qaType));
@@ -426,7 +437,7 @@ const SUMMARY_TABS = {
     const near = rows.filter((c) => c.budget && c.pct >= 90).sort((x, y) => y.pct - x.pct)[0];
     const left = budget - r.expense;
     const sub = [left >= 0 ? `${formatBaht(left)} left` : `${formatBaht(-left)} over`, near ? `${near.name} is at ${near.pct}%` : ''].filter(Boolean).join(' · ');
-    return { label: 'Spent this cycle', value: `${formatBaht(r.expense)} of ${formatBaht(budget)}`, pct: Math.min(100, Math.round((r.expense / budget) * 100)), over: r.expense > budget, sub, subCls: near || left < 0 ? 'is-near' : '', go: () => switchTab('budgets') };
+    return { label: 'Spent', value: `${formatBaht(r.expense)} of ${formatBaht(budget)}`, pct: Math.min(100, Math.round((r.expense / budget) * 100)), over: r.expense > budget, sub, subCls: near || left < 0 ? 'is-near' : '', go: () => switchTab('budgets') };
   },
   // Budgets, board: "Next bill AIS mobile ฿599", "Tue 1 Dec · ฿8,799 due in the next 7 days".
   budgets: async () => {
@@ -434,11 +445,12 @@ const SUMMARY_TABS = {
     if (!o) return null;
     const goSubs = () => document.getElementById('subs-header')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
     const n = o.next;
-    if (!n) return (o.items || []).length ? { label: 'Bills', value: 'All paid', sub: 'Nothing due in the next 7 days', go: goSubs } : null;
+    if (!n) return (o.items || []).length ? { label: 'Bills', value: 'All paid', sub: 'Nothing due this week', go: goSubs } : null;
     const d = new Date(`${n.next_due}T00:00:00Z`);
     const when = `${WD[d.getUTCDay()]} ${d.getUTCDate()} ${MO[d.getUTCMonth()]}`;
-    const due7 = o.due_7d && o.due_7d.total ? `${formatBaht(o.due_7d.total)} due in the next 7 days` : 'Nothing else due this week';
-    return { label: 'Next bill', value: `${n.description} ${formatBaht(n.amount)}`, sub: `${when} · ${due7}`, go: goSubs };
+    const due7 = o.due_7d && o.due_7d.total ? `${formatBaht(o.due_7d.total)} due this week` : 'Nothing else this week';
+    const name = n.description.length > 16 ? `${n.description.slice(0, 15).trim()}…` : n.description; // the bar fits ~28 characters
+    return { label: 'Next bill', value: `${name} ${formatBaht(n.amount)}`, sub: `${when} · ${due7}`, go: goSubs };
   },
   networth: () => {
     const v = document.getElementById('networth-total')?.textContent.trim();

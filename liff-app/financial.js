@@ -45,7 +45,34 @@ document.getElementById('txn-type-chips')?.addEventListener('click', (e) => {
   if (e.target.closest('#txn-cat-chip')) { document.getElementById('txn-filter-category').value = ''; loadTransactionsTab().catch((error) => showError(error.message)); }
 });
 
+// Filters that live behind the search button show as removable chips under
+// it, so a filtered list never looks like the whole history.
+const X16 = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
+async function renderActiveFilters() {
+  const row = document.getElementById('txn-active-filters');
+  if (!row) return;
+  const chips = [];
+  const q = el.txnSearch.value.trim();
+  if (q) chips.push({ key: 'q', label: `“${q}”` });
+  if (txnRange.mode !== 'cycle' || txnRange.offset !== 0) chips.push({ key: 'range', label: txnRange.mode === 'cycle' ? el.txnPeriodLabel.textContent : { '3months': 'Last 3 months', all: 'All time', custom: 'Custom dates' }[txnRange.mode] });
+  if (txnAccountIds.length) {
+    const { accounts } = await cachedGet(`/accounts/${lineUserId}`).catch(() => ({ accounts: [] }));
+    chips.push({ key: 'acct', label: txnAccountIds.length === 1 ? (accounts.find((a) => a.id === txnAccountIds[0])?.account_name || '1 account') : `${txnAccountIds.length} accounts` });
+  }
+  row.hidden = chips.length === 0;
+  row.innerHTML = chips.map((c) => `<button type="button" class="hist-chip hist-cat-chip" data-clear="${c.key}" aria-label="Remove filter: ${escapeHtml(c.label)}"><span>${escapeHtml(c.label)}</span>${X16}</button>`).join('');
+}
+document.getElementById('txn-active-filters')?.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-clear]');
+  if (!b) return;
+  if (b.dataset.clear === 'q') el.txnSearch.value = '';
+  if (b.dataset.clear === 'range') { txnRange.mode = 'cycle'; txnRange.offset = 0; }
+  if (b.dataset.clear === 'acct') txnAccountIds = [];
+  loadTransactionsTab().catch((error) => showError(error.message));
+});
+
 function renderHistoryChips() {
+  renderActiveFilters().catch(() => {});
   const type = el.txnFilterType.value;
   for (const b of document.querySelectorAll('#txn-type-chips [data-type-chip]')) b.setAttribute('aria-pressed', String(b.dataset.typeChip === type));
   const sel = document.getElementById('txn-filter-category');

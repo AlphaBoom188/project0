@@ -121,15 +121,15 @@ function buildSuggestions({ year, rules, transactions = [], holdings = [], lotsB
     const months = monthsOf(buckets.salary).size;
     const lastMonth = Math.max(...buckets.salary.map((t) => Number(t.date.slice(5, 7))));
     let amount = ytd;
-    let reason = `${buckets.salary.length} salary deposit${buckets.salary.length === 1 ? '' : 's'} (${monthSpan(buckets.salary)} ${year}) totalling ${ytd.toLocaleString('en-US')}.`;
+    let reason = `${buckets.salary.length} salary deposit${buckets.salary.length === 1 ? '' : 's'} (${monthSpan(buckets.salary)} ${year}) totalling ฿${ytd.toLocaleString('en-US')}.`;
     if (isCurrentYear && lastMonth < 12 && months >= 2) {
       const monthly = ytd / months;
       amount = round2(ytd + monthly * (12 - lastMonth));
-      reason += ` Projected to December at about ${Math.round(monthly).toLocaleString('en-US')} a month.`;
+      reason += ` Projected to December at about ฿${Math.round(monthly).toLocaleString('en-US')} a month.`;
     }
     out.push({
       id: stableId('income', 'salary'), target: 'income', kind: 'salary', amount, confidence: 'medium',
-      title: 'Salary from your deposits', reason,
+      title: 'Salary from your deposits', reason, compact: true, // the app shows reason and note behind "Based on n items"
       note: 'Deposits are after tax, social security and provident fund, so your gross salary is higher. Use the figures on your 50 ทวิ when you have it.',
       sources: sourceRows(buckets.salary),
     });

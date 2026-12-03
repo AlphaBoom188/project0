@@ -226,6 +226,10 @@ async function loadTaxSuggestions() {
 
 const SG_CONFIDENCE = { high: 'From your portfolio', medium: 'Likely', low: 'Check first' };
 
+// Planner rows are one line: drop the bracketed detail, and a short name where the rule's is long.
+const PLAN_SHORT = { donation_double: 'Donations counted 2x' };
+const planLabel = (it) => PLAN_SHORT[it.key] || String(it.label).replace(/\s*\(.*\)\s*$/, '');
+
 function impactText(sg) {
   if (sg.impact == null) return '';
   if (Math.abs(sg.impact) < 0.01) return 'No change to your tax';
@@ -243,10 +247,12 @@ function suggestionCard(sg) {
          <button type="button" class="tax-sg-btn is-primary" data-sg="${sg.id}" data-sg-action="accept">${sg.status === 'changed' ? `Update to ${taxBaht(sg.amount)}` : sg.status === 'entered' ? `Use ${taxBaht(sg.amount)}` : 'Add to my tax'}</button>`;
   const status = sg.status === 'changed' ? 'Your data changed since you added this.' : sg.status === 'entered' ? `You entered ${taxBaht(sg.entered)}.` : '';
   const impact = impactText(sg);
+  // Compact cards (salary) keep two lines: title, amount and the tax effect; the why opens with the sources.
+  const why = sg.compact ? [sg.reason, sg.note].filter(Boolean).join(' ') : '';
   const sources = sg.sources && sg.sources.length
-    ? `<details class="tax-sg-sources"><summary>Based on ${sg.sources.length}${sg.sources.length === 20 ? '+' : ''} item${sg.sources.length === 1 ? '' : 's'}</summary><ul>${sg.sources.map((src) => `<li><span>${escapeHtml([src.date, src.description].filter(Boolean).join(' · '))}</span><span>${taxBaht(src.amount)}</span></li>`).join('')}</ul></details>`
+    ? `<details class="tax-sg-sources"><summary>Based on ${sg.sources.length}${sg.sources.length === 20 ? '+' : ''} item${sg.sources.length === 1 ? '' : 's'}</summary>${why ? `<p class="tax-sg-why">${escapeHtml(why)}</p>` : ''}<ul>${sg.sources.map((src) => `<li><span>${escapeHtml([src.date, src.description].filter(Boolean).join(' · '))}</span><span>${taxBaht(src.amount)}</span></li>`).join('')}</ul></details>`
     : '';
-  const body = [sg.reason, impact ? `${impact}.` : '', status, sg.note || ''].filter(Boolean).join(' ');
+  const body = (sg.compact ? [impact ? `${impact}.` : '', status] : [sg.reason, impact ? `${impact}.` : '', status, sg.note || '']).filter(Boolean).join(' ');
   return `<li class="tax-sg${sg.warning ? ' is-warning' : ''}${hiddenState ? ' is-muted' : ''}" data-sg-card="${sg.id}">
     <p class="tax-sg-text"><span class="tax-sg-spark" aria-hidden="true">${wSvg('spark', 18)}</span><span><strong><span class="tax-sg-title">${escapeHtml(sg.title)}</span> ${taxBaht(sg.amount)}.</strong> ${escapeHtml(body)}</span></p>
     ${sources}
@@ -341,7 +347,7 @@ function renderHero(d, rules) {
   const days = d.guide && d.guide.daysLeft != null && d.guide.daysLeft >= 0 ? ` · ${d.guide.daysLeft} day${d.guide.daysLeft === 1 ? '' : 's'} left` : '';
   const by = f.onlineDeadline && f.onlineDeadline !== f.paperDeadline
     ? `File by ${thaiDate(f.paperDeadline)}, or ${thaiDayMonth(f.onlineDeadline)} online`
-    : f.onlineDeadline ? `File by ${thaiDate(f.onlineDeadline)}` : `File by ${thaiDate(f.paperDeadline)} on paper (online date not announced yet)`;
+    : `File by ${thaiDate(f.onlineDeadline || f.paperDeadline)}`;
   x.heroFiling.textContent = !d.incomes.length ? '' : f.mustFile && late
     ? `The ${taxFormName(f.form)} deadline was ${thaiDate(lastDay)}. File as soon as you can: unpaid tax gets a 1.5% monthly surcharge.`
     : f.mustFile
@@ -537,7 +543,7 @@ function renderPlan(plan) {
   more.textContent = all ? 'Show top 3' : `See all ${plan.items.length}`;
   x.plan.innerHTML = plan.items.map((it) => `<li class="tax-plan-row"><button type="button" class="wealth-row" data-deduction="${it.key}">
     <span class="wealth-tile" aria-hidden="true">${wSvg('spark', 18)}</span>
-    <span class="wealth-row-body"><span class="wealth-row-main"><span class="wealth-row-title">${escapeHtml(it.label)}</span><span class="wealth-row-sub">${it.verified ? '' : '<span class="tax-unverified">Unverified</span> '}Each ฿10,000 saves ${taxBaht(it.perThousand * 10)}</span></span>
+    <span class="wealth-row-body"><span class="wealth-row-main"><span class="wealth-row-title">${escapeHtml(planLabel(it))}</span><span class="wealth-row-sub">${it.verified ? '' : '<span class="tax-unverified">Unverified</span> '}Each ฿10,000 saves ${taxBaht(it.perThousand * 10)}</span></span>
     <span class="wealth-row-up tax-saves"><span>up to</span><span>${taxBaht(it.saves)}</span></span></span>
   </button></li>`).join('');
   x.planCombined.hidden = !(all && plan.applicable && plan.combined && plan.items.length > 1);

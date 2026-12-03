@@ -79,13 +79,21 @@ const userController = {
   async updatePreferences(req, res) {
     try {
       const { line_user_id } = req.params;
-      const { notifications_enabled, thumbnails_enabled, email, group_ledger_copies, morning_briefing } = req.body;
+      const { notifications_enabled, thumbnails_enabled, email, group_ledger_copies, morning_briefing, notify_off } = req.body;
 
       const updateData = {};
       if (notifications_enabled !== undefined) updateData.notifications_enabled = Boolean(notifications_enabled);
       if (thumbnails_enabled !== undefined) updateData.thumbnails_enabled = Boolean(thumbnails_enabled);
       if (group_ledger_copies !== undefined) updateData.group_ledger_copies = Boolean(group_ledger_copies);
       if (morning_briefing !== undefined) updateData.morning_briefing = Boolean(morning_briefing);
+      if (notify_off !== undefined) {
+        // Per-type switches (migration 036): the types turned off.
+        const { NOTIFY_TYPES } = require('../services/notifyPrefs');
+        if (!Array.isArray(notify_off) || notify_off.some((t) => !NOTIFY_TYPES.includes(t))) {
+          return res.status(400).json({ error: `notify_off must be a list of: ${NOTIFY_TYPES.join(', ')}` });
+        }
+        updateData.notify_off = [...new Set(notify_off)];
+      }
       if (email !== undefined) {
         if (email !== null && email !== '' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
           return res.status(400).json({ error: 'email is not a valid address' });
@@ -94,7 +102,7 @@ const userController = {
       }
 
       if (Object.keys(updateData).length === 0) {
-        return res.status(400).json({ error: 'At least one of notifications_enabled, thumbnails_enabled, group_ledger_copies, morning_briefing, or email is required' });
+        return res.status(400).json({ error: 'At least one of notifications_enabled, thumbnails_enabled, group_ledger_copies, morning_briefing, notify_off, or email is required' });
       }
 
       const { data: user, error } = await supabase
@@ -104,7 +112,12 @@ const userController = {
         .select()
         .single();
 
-      if (error) throw error;
+      if (error) {
+        if (updateData.notify_off && require('../services/notifyPrefs').columnMissing(error)) {
+          return res.status(503).json({ error: 'Separate notification switches need a database update (migration 036).', code: 'migration_needed' });
+        }
+        throw error;
+      }
 
       res.json({ success: true, user });
     } catch (error) {

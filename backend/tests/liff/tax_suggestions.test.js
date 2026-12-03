@@ -45,7 +45,10 @@ const at = (m, d) => `${year}-${String(m).padStart(2, '0')}-${String(d).padStart
     // Board TaxC finds: bold title and amount, then why and the tax effect; Not now / Add to my tax.
     assert(rmf.includes('฿15,000') && rmf.includes('UIRMF') && rmf.includes('Add to my tax') && rmf.includes('Not now'), 'RMF card: amount, fund, actions');
     const salary = await page.innerText('.tax-sg:has-text("Salary from your deposits")');
-    assert(/Raises your tax|No change/.test(salary) && salary.includes('50 ทวิ'), 'salary card: tax effect, note');
+    // Compact (owner 2026-12-03): two lines, title + ฿ amount + tax effect; the why and the 50 ทวิ note open with "Based on n items".
+    const salaryText = await page.textContent('.tax-sg:has-text("Salary from your deposits") .tax-sg-text');
+    const salaryWhy = await page.textContent('.tax-sg:has-text("Salary from your deposits") .tax-sg-why');
+    assert(/Raises your tax by ฿|No change/.test(salary) && !salaryText.includes('50 ทวิ') && salaryWhy.includes('50 ทวิ') && /฿[\d,]+/.test(salaryWhy), 'salary card: tax effect up front, the why and 50 ทวิ note behind Based on');
     await page.click('.tax-sg:has-text("Salary from your deposits") summary');
     assert((await page.$$('.tax-sg:has-text("Salary from your deposits") .tax-sg-sources li')).length === 3, 'sources expand: 3 deposits');
     await page.screenshot({ path: `${OUTPUT}/tax_suggestions.png`, fullPage: true });

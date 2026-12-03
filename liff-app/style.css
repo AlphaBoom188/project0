@@ -5261,7 +5261,8 @@ body.has-summary[data-tab="networth"] .summary-dock:not([hidden]) { padding-righ
 .summary-dock-label { font-size: 12px; color: var(--muted-foreground); }
 .summary-dock-value { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 body.has-summary:is([data-tab="budgets"], [data-tab="tax"], [data-tab="transactions"]) #fab-add { right: calc(var(--space-3) + 6px); bottom: calc(76px + 12px + 6px + env(safe-area-inset-bottom)); width: 48px; height: 48px; min-height: 48px; border-radius: 24px; box-shadow: none; }
-body.has-summary:is([data-tab="budgets"], [data-tab="networth"], [data-tab="tax"], [data-tab="transactions"]) .tab-content { padding-bottom: calc(176px + env(safe-area-inset-bottom)); }
+/* Room for the summary bar even before its data arrives (has-summary is set late), so the last card always scrolls clear. */
+:is(body[data-tab="budgets"], body[data-tab="networth"], body[data-tab="tax"], body[data-tab="transactions"], body[data-tab="tasks"]) .tab-content { padding-bottom: calc(176px + env(safe-area-inset-bottom)); }
 .offline-bar { position: sticky; top: 0; z-index: 30; padding: var(--space-2) var(--space-4); background: var(--foreground); color: var(--background); font-size: 14px; text-align: center; }
 
 /* ==== Final design boards (MuekApp.dc.html): shared chrome ====
@@ -6144,7 +6145,7 @@ input[type="checkbox"]:not([role="switch"]) { accent-color: var(--brand); }
 #tab-budgets .category-budget-track > span.warn { background: var(--brand); }
 #tab-budgets .category-budget-track > span.over { background: var(--destructive); }
 #tab-budgets .cat-note { font-size: 13px; font-weight: 600; color: var(--brand-text); }
-#tab-budgets .cat-type-seg { margin: 0 var(--space-page) var(--space-2); }
+#tab-budgets .cat-type-seg { margin: var(--space-2) var(--space-page) 0; }
 /* Row lists on Budgets and the Subscriptions page */
 .fin-card { list-style: none; margin: 0 var(--space-page) var(--space-2); padding: 0; border-radius: var(--radius-xl); background: var(--card); overflow: hidden; }
 .fin-row { display: flex; align-items: center; gap: var(--space-3); min-height: 60px; padding-left: var(--space-4); cursor: pointer; }
@@ -6333,3 +6334,11 @@ input[type="checkbox"]:not([role="switch"]) { accent-color: var(--brand); }
 #tab-tax .tax-sg-sources summary { min-height: 32px; display: flex; align-items: center; cursor: pointer; }
 #tab-tax .tax-sg-sources summary { color: var(--muted-foreground); font-weight: 500; }
 #tab-tax .tax-sg-sources summary { min-height: var(--tap-min); }
+.tax-sg-why { margin: var(--space-2) 0; color: var(--muted-foreground); font-size: 14px; }
+.qa-more { display: block; margin: var(--space-2) auto 0; min-height: var(--tap-min); }
+.report-nav { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin: 0 0 var(--space-2); }
+.report-nav-label { font-size: 14px; font-weight: 600; color: var(--muted-foreground); }
+.report-arrow { width: var(--tap-min); height: var(--tap-min); border-radius: 50%; background: var(--muted); }
+.report-arrow:disabled { opacity: 0.4; }
+.hist-active { display: flex; flex-wrap: wrap; gap: var(--space-2); padding: var(--space-2) var(--space-page) 0; }
+button.acct-acc-row { width: 100%; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }

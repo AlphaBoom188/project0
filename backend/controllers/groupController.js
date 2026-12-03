@@ -38,6 +38,31 @@ function myTotals(bills, me) {
   return { my_owe: fromCents(owe), my_owed: fromCents(owed) };
 }
 
+// Who is behind the totals, for the Home rows ("Ann and Bo owe you · 2 of 4
+// paid", "Slip sent · waiting for Ann"): names in order of first open bill.
+function whoOwes(bills, me, names) {
+  const owesMe = [];
+  const iOwe = [];
+  const waitingOn = [];
+  let paid = 0;
+  let shares = 0;
+  const add = (list, id) => { const n = nameOf(names, id); if (!list.includes(n)) list.push(n); };
+  for (const b of bills) {
+    if (b.status !== 'open') continue;
+    if (b.payer_line_user_id === me) {
+      const owing = owesOn(b);
+      shares += owing.length;
+      paid += owing.filter((s) => s.paid_at).length;
+      unpaidShares(b).forEach((s) => add(owesMe, s.line_user_id));
+    } else {
+      const mine = unpaidShares(b).find((s) => s.line_user_id === me);
+      if (!mine) continue;
+      add(mine.slip_status === 'pending' ? waitingOn : iOwe, b.payer_line_user_id);
+    }
+  }
+  return { owes_me: owesMe, i_owe: iOwe, slip_waiting_on: waitingOn, my_bills_paid: paid, my_bills_shares: shares };
+}
+
 function billSummary(b, names, me) {
   const owing = owesOn(b);
   const mine = b.shares.find((s) => s.line_user_id === me);
@@ -284,8 +309,7 @@ const groupController = {
       const { line_user_id } = req.params;
       const memberships = await groupsFor(line_user_id);
       const groups = await Promise.all(memberships.map(async (m) => {
-        const bills = await ledger.listBills(m.group_id, { limit: 200 });
-        const members = await ledger.listMembers(m.group_id);
+        const [bills, members, names] = await Promise.all([ledger.listBills(m.group_id, { limit: 200 }), ledger.listMembers(m.group_id), ledger.memberNames(m.group_id)]);
         return {
           group_id: m.group_id,
           name: m.line_groups.name,
@@ -295,6 +319,7 @@ const groupController = {
           i_left: !!m.left_at,
           open_bills: bills.filter((b) => b.status === 'open').length,
           ...myTotals(bills, line_user_id),
+          ...whoOwes(bills, line_user_id, names),
           last_activity: bills.length ? bills[0].created_at : null,
         };
       }));

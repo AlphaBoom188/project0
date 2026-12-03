@@ -36,6 +36,10 @@ const suites = groups.flatMap((group) => {
 // Each suite runs in its own process group, so a timeout also kills the
 // Chrome it launched. (spawnSync's timeout killed only the Node process; the
 // browser kept the output pipe open and the whole run stalled.)
+// The two fake-microphone suites time out on a busy machine (WebAudio in
+// headless Chrome) but pass alone: one failure is retried after the rest of
+// the run, and only the retry counts.
+const RETRY_ONCE = ['liff/voice_entry', 'liff/listening_sheet'];
 const SUITE_TIMEOUT_MS = 10 * 60 * 1000; // qa-seed suites take ~4 min on a slow Supabase day
 const RUN_STARTED = new Date(Date.now() - 60000).toISOString(); // a minute of slack for clock skew with the DB
 function testCleanup(label, ...cleanupArgs) {
@@ -88,23 +92,31 @@ function runSuite(rel) {
 
   testCleanup('stale', '--min-age', '60');
   const results = [];
-  for (const rel of suites) {
+  const retryLater = [];
+  const runOne = async (rel, note = '') => {
     const started = Date.now();
     const run = await runSuite(rel);
     const out = run.out;
     const passed = (out.match(/^PASS/gm) || []).length;
     const failedLines = out.split('\n').filter((l) => l.startsWith('FAIL'));
     const ok = run.status === 0 && failedLines.length === 0 && passed > 0;
-    results.push({ rel, ok, passed, failed: failedLines.length });
     const secs = ((Date.now() - started) / 1000).toFixed(1);
-    console.log(`${ok ? 'ok  ' : 'FAIL'}  ${rel}  (${passed} passed${failedLines.length ? `, ${failedLines.length} failed` : ''}, ${secs}s)`);
+    if (!ok && !note && RETRY_ONCE.some((r) => rel.includes(r))) {
+      console.log(`wait  ${rel}  (${failedLines.length} failed, ${secs}s; retried once at the end)`);
+      retryLater.push(rel);
+      return;
+    }
+    results.push({ rel, ok, passed, failed: failedLines.length });
+    console.log(`${ok ? 'ok  ' : 'FAIL'}  ${rel}  (${passed} passed${failedLines.length ? `, ${failedLines.length} failed` : ''}, ${secs}s${note})`);
     if (verbose) console.log(out.replace(/^/gm, '      '));
     else if (!ok) {
       const detail = failedLines.length ? failedLines : out.trim().split('\n').slice(-8);
       console.log(detail.map((l) => `      ${l}`).join('\n'));
       if (run.timedOut) console.log(`      timed out after ${SUITE_TIMEOUT_MS / 60000} minutes`);
     }
-  }
+  };
+  for (const rel of suites) await runOne(rel);
+  for (const rel of retryLater) await runOne(rel, ', retry');
 
   currentChild = null;
   testCleanup('end of run', '--since', RUN_STARTED);

@@ -58,6 +58,18 @@ const rand = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 214
 const pick = (arr) => arr[Math.floor(rand() * arr.length)];
 
 async function reset() {
+  // Groups the seed made (any group test_qa is in whose members are all test_qa*), then the extra users.
+  const db = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
+  const { data: mine } = await db.from('line_group_members').select('group_id').eq('line_user_id', USER);
+  const gids = [...new Set((mine || []).map((m) => m.group_id))];
+  if (gids.length) {
+    const { data: all } = await db.from('line_group_members').select('group_id, line_user_id').in('group_id', gids);
+    const ours = gids.filter((g) => (all || []).filter((m) => m.group_id === g).every((m) => m.line_user_id === USER || m.line_user_id.startsWith(`${USER}_`)));
+    if (ours.length) await db.from('line_groups').delete().in('group_id', ours);
+  }
+  for (const extra of [`${USER}_ann`, `${USER}_bo`, `${USER}_cee`, `${USER}_new`]) {
+    await fetch(`${BASE}/api/users/${extra}`, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirm: 'DELETE' }) });
+  }
   const r = await fetch(`${BASE}/api/users/${USER}`, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirm: 'DELETE' }) });
   // The erase path covers transactions, accounts, budgets, investments, bills,
   // reminders, notes, tax and goals.
@@ -155,8 +167,12 @@ async function seedUser() {
   // Holdings: inserted directly with hand-set prices (REST create would fetch the FX rate).
   const db = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
   const holdings = [
-    { asset_type: 'gold', symbol: 'GOLD-BAHT', name: 'Gold bar', currency: 'THB', quantity: 1, average_cost: 38000, current_price: 41500, trade_date: `${year - 1}-06-03` },
-    { asset_type: 'mutual_fund', symbol: 'QAGLOBAL', name: 'QA Global Index Fund', currency: 'USD', quantity: 50, average_cost: 20, current_price: 23.4, trade_date: `${year - 1}-09-15` },
+    { asset_type: 'gold', symbol: 'GOLD-BAHT', name: 'Gold bar', currency: 'THB', quantity: 1, average_cost: 38000, current_price: 41500, previous_close: 41200, trade_date: `${year - 1}-06-03` },
+    { asset_type: 'mutual_fund', symbol: 'QAGLOBAL', name: 'QA Global Index Fund', currency: 'USD', quantity: 50, average_cost: 20, current_price: 23.4, previous_close: 23.25, trade_date: `${year - 1}-09-15` },
+    // Real tickers so Invest's dividends and "Coming up" have dates (from Yahoo,
+    // cached 12 h; the app shows nothing there if Yahoo can't be reached).
+    { asset_type: 'stock', symbol: 'PTT.BK', name: 'PTT', currency: 'THB', quantity: 1000, average_cost: 32, current_price: 33.25, previous_close: 33, trade_date: `${year - 2}-05-10` },
+    { asset_type: 'etf', symbol: 'SCHD', name: 'Schwab US Dividend Equity ETF', currency: 'USD', quantity: 40, average_cost: 25.5, current_price: 27.4, previous_close: 27.2, trade_date: `${year - 2}-02-20` },
   ];
   for (const h of holdings) {
     const { trade_date: tradeDate, ...row } = h;
@@ -168,10 +184,12 @@ async function seedUser() {
   }
 
   // Reminders (one Important), to-dos, a note.
-  const inHours = (h) => new Date(now + h * 3600000).toISOString();
-  await api('POST', `/reminders/${USER}`, { title: 'Pay the room rent', remind_at: inHours(26), repeat: 'none', importance: 1, category: 'finance' });
-  await api('POST', `/reminders/${USER}`, { title: 'Team stand-up', remind_at: inHours(3), repeat: 'weekdays', category: 'work' });
-  await api('POST', `/reminders/${USER}`, { title: 'Call the dentist', remind_at: inHours(50), repeat: 'none' });
+  // Fixed Bangkok times, so the week view looks the same whenever it's seeded.
+  const bkkAt = (daysAhead, hour) => new Date(bangkokMidnight(year, month, day).getTime() + (daysAhead * 24 + hour) * 3600000).toISOString();
+  const standUpDay = new Date(now + 7 * 3600000).getUTCHours() < 10 ? 0 : 1;
+  await api('POST', `/reminders/${USER}`, { title: 'Pay the room rent', remind_at: bkkAt(1, 9), repeat: 'none', importance: 1, category: 'finance' });
+  await api('POST', `/reminders/${USER}`, { title: 'Team stand-up', remind_at: bkkAt(standUpDay, 10), repeat: 'weekdays', category: 'work' });
+  await api('POST', `/reminders/${USER}`, { title: 'Call the dentist', remind_at: bkkAt(2, 14), repeat: 'none' });
   bump('reminders', 3);
   await api('POST', `/reminders/${USER}`, { title: 'Buy a phone charger' });
   await api('POST', `/reminders/${USER}`, { title: 'Renew the passport' });
@@ -184,7 +202,52 @@ async function seedUser() {
   await api('POST', `/tax/${USER}/2569/incomes`, { kind: 'salary', amount: 504000, withheld: 9000, payer: 'QA Example Co.' });
   bump('tax incomes');
 
+  // LINE groups (made-up members test_qa_ann/_bo/_cee): a bill you paid that
+  // Ann and Bo still owe on, one you owe Cee, one where your slip waits for Ann.
+  const ago = (min) => new Date(now - min * 60000).toISOString();
+  const members = { [`${USER}_ann`]: 'Ann', [`${USER}_bo`]: 'Bo', [`${USER}_cee`]: 'Cee' };
+  for (const [id, name] of Object.entries(members)) {
+    const { error } = await db.from('users').insert({ line_user_id: id, display_name: name });
+    if (error) throw new Error(`member ${name}: ${error.message}`);
+  }
+  const [ann, bo, cee] = Object.keys(members);
+  const hex = () => require('crypto').randomBytes(16).toString('hex');
+  const trip = `C${hex()}`;
+  const office = `C${hex()}`;
+  const { error: gErr } = await db.from('line_groups').insert([{ group_id: trip, source_type: 'group', name: 'Krabi trip' }, { group_id: office, source_type: 'group', name: 'Office lunch' }]);
+  if (gErr) throw new Error(`groups: ${gErr.message}`);
+  await db.from('line_group_members').insert([
+    ...[USER, ann, bo, cee].map((id) => ({ group_id: trip, line_user_id: id, display_name: members[id] || 'QA User' })),
+    ...[USER, ann, cee].map((id) => ({ group_id: office, line_user_id: id, display_name: members[id] || 'QA User' })),
+  ]);
+  const bill = async (groupId, payer, amount, description, shares, createdAgo) => {
+    const { data, error } = await db.from('group_expenses').insert({ group_id: groupId, kind: 'expense', payer_line_user_id: payer, amount, description, created_at: ago(createdAgo), status: 'open' }).select('id').single();
+    if (error) throw new Error(`bill ${description}: ${error.message}`);
+    const { error: sErr } = await db.from('group_expense_shares').insert(shares.map(([id, share, state]) => ({
+      expense_id: data.id, line_user_id: id, share,
+      ...(id === payer ? { paid_at: ago(createdAgo), paid_method: 'owner' } : state === 'paid' ? { paid_at: ago(createdAgo - 30), paid_method: 'slip', slip_status: 'confirmed' } : state === 'slip' ? { slip_status: 'pending' } : {}),
+    })));
+    if (sErr) throw new Error(`shares ${description}: ${sErr.message}`);
+    bump('group bills');
+  };
+  await bill(trip, USER, 2400, 'Boat tour', [[USER, 600], [ann, 600], [bo, 600], [cee, 600, 'paid']], 600);
+  await bill(trip, cee, 900, 'Taxi to the pier', [[cee, 300], [USER, 300], [ann, 300, 'paid']], 300);
+  await bill(office, ann, 450, 'Lunch', [[ann, 150], [USER, 150, 'slip'], [cee, 150, 'paid']], 120);
+
   return counts;
+}
+
+// A second QA user in their first week (3 entries over 2 days, one account,
+// no budgets) so Home shows the Get set up card.
+async function seedNewUser(user) {
+  await api('POST', '/users', { line_user_id: user, display_name: 'QA New' });
+  const expense = (await api('GET', `/categories/${user}?type=expense`)).categories;
+  const food = expense.find((c) => c.name === 'Food') || expense[0];
+  const cash = (await api('POST', `/accounts/${user}`, { account_name: 'Cash', account_type: 'cash', balance: 1000 })).account;
+  const yesterday = new Date(Date.now() - 86400000).toISOString();
+  for (const [amount, description, date] of [[60, 'Coffee', yesterday], [120, 'Lunch', yesterday], [85, 'Noodles', new Date(Date.now() - 60000).toISOString()]]) {
+    await api('POST', `/transactions/${user}`, { channel: 'liff', type: 'expense', amount, description, category_id: food.id, transaction_date: date, from_account_id: cash.id });
+  }
 }
 
 (async () => {
@@ -196,10 +259,12 @@ async function seedUser() {
       return;
     }
     const counts = await seedUser();
+    await seedNewUser(`${USER}_new`);
     console.log(`Seeded ${USER}:`);
     for (const [k, v] of Object.entries(counts)) console.log(`  ${k}: ${v}`);
     console.log('  emergency fund: ฿90,000 on QA Savings');
     console.log(`Open: http://localhost:3100/liff/?devuser=${USER} (npm run qa:serve)`);
+    console.log(`First-week user (Get set up): ?devuser=${USER}_new`);
   } catch (error) {
     console.error(`qa-seed failed: ${error.message}`);
     console.error(`Run "npm run qa:reset${USER === 'test_qa' ? '' : ` -- --user ${USER}`}" to clean up a half-seeded user.`);

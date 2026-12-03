@@ -81,6 +81,7 @@ async function pushEventBudgetAlertsIfEnabled(lineUserId, alerts) {
   try {
     const { notificationsEnabled } = await getUserPreferences(lineUserId);
     if (!notificationsEnabled) return;
+    if (!(await require('./notifyPrefs').wants(lineUserId, 'budget'))) return;
     // One card per push (the worst alert), unrequested: quiet hours and the
     // 2-a-day cap apply (services/pushPolicy.js).
     const alert = alerts.find((a) => a.level === 'over') || alerts[0];

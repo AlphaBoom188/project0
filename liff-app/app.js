@@ -1491,6 +1491,26 @@ function groupRowsHtml(groups) {
 }
 const bindGroupRows = (list, groups) => list.querySelectorAll('.group-row').forEach((row) => onActivate(row, () => openGroupDetail(groups[Number(row.dataset.i)].group_id)));
 
+// "Ann and Bo", "Ann, Bo and 2 others".
+function nameList(names) {
+  if (names.length <= 2) return names.join(' and ');
+  return `${names.slice(0, 2).join(', ')} and ${names.length - 2} other${names.length === 3 ? '' : 's'}`;
+}
+// Board HomeC group sub line: who owes whom, then progress on your own bills.
+function groupRowSub(g) {
+  const owesMe = g.owes_me || [];
+  const iOwe = g.i_owe || [];
+  const waiting = g.slip_waiting_on || [];
+  const progress = g.my_bills_shares ? ` · ${g.my_bills_paid} of ${g.my_bills_shares} paid` : '';
+  // Same order as the amount on the right: owed to you first, then what you owe.
+  if (g.my_owed > 0 && owesMe.length) return `${nameList(owesMe)} ${owesMe.length === 1 ? 'owes' : 'owe'} you${progress}`;
+  if (g.my_owed > 0) return `Owed to you${progress}`;
+  if (g.my_owe > 0 && iOwe.length) return `You owe ${nameList(iOwe)}`;
+  if (waiting.length) return `Slip sent · waiting for ${nameList(waiting)}`;
+  if (g.my_owe > 0) return 'You owe';
+  return g.open_bills ? "You're all paid up" : `All paid · ${g.member_count} member${g.member_count === 1 ? '' : 's'}`;
+}
+
 // Groups section on Home: hidden until the user is in a LINE group with the bot.
 // Board HomeC: users tile, name, who owes, amount (+฿ green when owed to you);
 // the heading's note totals "Owed ฿x · you owe ฿y" and opens the Groups page.
@@ -1503,8 +1523,7 @@ async function renderHomeGroups() {
   document.getElementById('home-groups-all').textContent = note || 'All paid';
   const shown = groups.slice(0, 4);
   el.groupsList.innerHTML = shown.map((g, i) => {
-    const bills = `${g.open_bills} open bill${g.open_bills === 1 ? '' : 's'}`;
-    const sub = g.my_owed > 0 ? `Owed to you · ${bills}` : g.my_owe > 0 ? `You owe · ${bills}` : `All paid · ${g.member_count} member${g.member_count === 1 ? '' : 's'}`;
+    const sub = groupRowSub(g);
     const amt = g.my_owed > 0 ? `<span class="home-row-amt is-in">${formatBaht(g.my_owed, { sign: true })}</span>` : g.my_owe > 0 ? `<span class="home-row-amt">${formatBaht(g.my_owe)}</span>` : '';
     return `<li class="group-row" data-i="${i}"><button type="button" class="home-row"><span class="home-ini" aria-hidden="true">${lucide('users', 18)}</span>
       <span class="home-row-body"><span class="home-row-text"><span class="home-row-title category-name">${escapeHtml(groupDisplayName(g))}</span><span class="home-row-sub">${escapeHtml(sub)}</span></span>${amt}</span></button></li>`;
@@ -4582,10 +4601,31 @@ async function populateAccountSelects() {
   return response.accounts;
 }
 
-function openAccountModal() {
-  el.accountFieldName.value = '';
-  el.accountFieldType.value = 'bank';
-  el.accountFieldBalance.value = '0';
+// Add or edit an account (board acctform): type, name, last 4 digits, balance;
+// a credit card also has its limit and payment due day (migration 036). A
+// card's balance is entered as the amount owed and stored negative.
+let editingAccount = null;
+function syncAccountFormType() {
+  const card = el.accountFieldType.value === 'credit_card';
+  document.getElementById('account-card-fields').hidden = !card;
+  document.getElementById('account-balance-label').textContent = card ? 'Amount you owe now' : 'Balance now';
+  document.getElementById('account-last4-field').hidden = el.accountFieldType.value === 'cash';
+}
+el.accountFieldType.addEventListener('change', syncAccountFormType);
+function openAccountModal(account = null) {
+  editingAccount = account;
+  const card = account && account.account_type === 'credit_card';
+  const bal = account ? parseFloat(account.balance) || 0 : 0;
+  el.accountFieldName.value = account ? account.account_name : '';
+  el.accountFieldType.value = account ? account.account_type : 'bank';
+  el.accountFieldBalance.value = String(card ? Math.max(0, -bal) : bal);
+  document.getElementById('account-field-last4').value = account && account.account_number_masked ? String(account.account_number_masked).replace(/\D/g, '').slice(-4) : '';
+  document.getElementById('account-field-limit').value = account && account.credit_limit != null ? Math.round(account.credit_limit) : '';
+  document.getElementById('account-field-due').value = account && account.due_day != null ? account.due_day : '';
+  document.getElementById('account-modal-title').textContent = account ? 'Edit account' : 'New account';
+  document.getElementById('account-save').textContent = account ? 'Save changes' : 'Add account';
+  document.getElementById('account-remove').hidden = !account;
+  syncAccountFormType();
   clearModalError(el.accountModalError);
   el.accountModal.hidden = false;
 }
@@ -4594,30 +4634,67 @@ function closeAccountModal() {
   el.accountModal.hidden = true;
 }
 
+async function afterAccountChange() {
+  if (currentTab === 'settings') await renderAcctPage(); // Account › Accounts and cards
+  else await loadNetWorthTab();
+}
+
 async function handleAccountSubmit(event) {
   event.preventDefault();
   const submitButton = event.submitter;
   submitButton.disabled = true;
   clearModalError(el.accountModalError);
-
+  const type = el.accountFieldType.value;
+  const card = type === 'credit_card';
+  const amount = parseFloat(el.accountFieldBalance.value) || 0;
+  const last4 = document.getElementById('account-field-last4').value.replace(/\D/g, '');
+  const limit = document.getElementById('account-field-limit').value.trim();
+  const due = document.getElementById('account-field-due').value.trim();
+  const body = {
+    account_name: el.accountFieldName.value.trim(),
+    balance: card ? -Math.abs(amount) : amount,
+    account_number_masked: last4 ? `•••${last4.slice(-4)}` : null,
+  };
+  // Only send card details when there is something to say, so accounts still save before migration 036.
+  if (card && (limit || (editingAccount && editingAccount.credit_limit != null))) body.credit_limit = limit === '' ? null : Number(limit);
+  if (card && (due || (editingAccount && editingAccount.due_day != null))) body.due_day = due === '' ? null : Number(due);
+  const send = (b) => (editingAccount
+    ? apiRequest(`/accounts/${lineUserId}/${editingAccount.id}`, { method: 'PUT', body: JSON.stringify(b) })
+    : apiRequest(`/accounts/${lineUserId}`, { method: 'POST', body: JSON.stringify({ ...b, account_type: type }) }));
   try {
-    await apiRequest(`/accounts/${lineUserId}`, {
-      method: 'POST',
-      body: JSON.stringify({
-        account_name: el.accountFieldName.value,
-        account_type: el.accountFieldType.value,
-        balance: parseFloat(el.accountFieldBalance.value) || 0,
-      }),
-    });
+    let cardLater = false;
+    try {
+      await send(body);
+    } catch (error) {
+      // Before migration 036: save everything else, and say the card details wait.
+      if (!/^\[503\]/.test(error.message) || !('credit_limit' in body || 'due_day' in body)) throw error;
+      const { credit_limit: _l, due_day: _d, ...rest } = body;
+      await send(rest);
+      cardLater = true;
+    }
     closeAccountModal();
-    if (currentTab === 'settings') await renderAcctPage(); // Account › Accounts and cards
-    else await loadNetWorthTab();
+    showToast(cardLater
+      ? { title: `${body.account_name || 'Account'} ${editingAccount ? 'saved' : 'added'}`, description: 'Card limit and due day can be saved after the next app update.', kind: 'warn' }
+      : { title: `${body.account_name || 'Account'} ${editingAccount ? 'saved' : 'added'}` });
+    await afterAccountChange();
   } catch (error) {
     showModalError(el.accountModalError, error.message);
   } finally {
     submitButton.disabled = false;
   }
 }
+document.getElementById('account-remove').addEventListener('click', async () => {
+  const a = editingAccount;
+  if (!a || !(await confirmAction(`Remove ${a.account_name}? Its entries stay in History.`, 'Remove'))) return;
+  try {
+    await apiRequest(`/accounts/${lineUserId}/${a.id}`, { method: 'DELETE' });
+    closeAccountModal();
+    showToast({ title: `${a.account_name} removed`, description: 'Its entries stay in History.' });
+    await afterAccountChange();
+  } catch (error) {
+    showModalError(el.accountModalError, error.message);
+  }
+});
 
 async function openTransferModal() {
   el.transferFieldAmount.value = '';
@@ -5080,6 +5157,7 @@ async function handleExportEmail() {
 async function loadSettingsTab() {
   await ensureCurrentUser();
   el.settingNotifications.checked = currentUser.notifications_enabled !== false;
+  renderNotifySwitches();
   el.settingThumbnails.checked = currentUser.thumbnails_enabled !== false;
   // Only TRUE copies (NULL = never decided, FALSE = turned off): see migration 018.
   el.settingGroupCopies.checked = currentUser.group_ledger_copies === true;
@@ -5669,9 +5747,16 @@ async function renderAcctPage() {
       const owe = type === 'credit_card' && bal < 0;
       const sub = currentUser && currentUser.emergency_fund_account_id === a.id ? 'Emergency fund lives here' : 'Updated with each entry';
       const name = (a.account_name || '?').trim();
-      return `<li class="row acct-acc-row"><span class="acct-acc-ini" aria-hidden="true">${escapeHtml(name.charAt(0).toUpperCase())}</span><span class="row-main"><span class="row-title">${escapeHtml(name)}</span><span class="row-meta">${escapeHtml(sub)}</span></span><span class="acct-acc-amt">${owe ? 'Owe ' : ''}${formatBaht(owe ? -bal : bal)}</span></li>`;
+      const digits = String(a.account_number_masked || '').replace(/\D/g, '').slice(-4);
+      const last4 = digits ? ` •••${digits}` : '';
+      return `<li><button type="button" class="row acct-acc-row" data-acct-edit="${a.id}"><span class="acct-acc-ini" aria-hidden="true">${escapeHtml(name.charAt(0).toUpperCase())}</span><span class="row-main"><span class="row-title">${escapeHtml(name + last4)}</span><span class="row-meta">${escapeHtml(type === 'credit_card' ? cardSub(a) || sub : sub)}</span></span><span class="acct-acc-amt">${owe ? 'Owe ' : ''}${formatBaht(owe ? -bal : bal)}</span></button></li>`;
     }).join('')}</ul>`;
   }).join('');
+  box.querySelectorAll('[data-acct-edit]').forEach((b) => b.addEventListener('click', () => openAccountModal(accounts.find((a) => a.id === b.dataset.acctEdit))));
+}
+// Board: "Limit ฿60,000 · due the 22nd".
+function cardSub(a) {
+  return [a.credit_limit != null ? `Limit ${formatBaht(Math.round(a.credit_limit))}` : '', a.due_day ? `due the ${ordinalDay(a.due_day)}` : ''].filter(Boolean).join(' · ');
 }
 
 // Billing cycle page: a 1-28 day grid that drives the (hidden) day input.
@@ -5915,7 +6000,32 @@ el.stmtImport.addEventListener('click', handleStatementImport);
 el.stmtRecentList.addEventListener('click', handleRecentUndoClick);
 el.exportEmailButton.addEventListener('click', handleExportEmail);
 
-el.settingNotifications.addEventListener('change', () => handlePreferenceToggle('notifications_enabled', el.settingNotifications));
+// Per-type switches (board Account › Notifications; migration 036 notify_off).
+// The old master switch (notifications_enabled) is kept underneath: with it
+// off every type shows off, and turning one on turns the master back on.
+const NOTIFY_SWITCHES = [...document.querySelectorAll('[data-notify]')];
+function renderNotifySwitches() {
+  const master = currentUser.notifications_enabled !== false;
+  const off = new Set(currentUser.notify_off || []);
+  for (const box of NOTIFY_SWITCHES) box.checked = master && !off.has(box.dataset.notify);
+}
+NOTIFY_SWITCHES.forEach((box) => box.addEventListener('change', async () => {
+  const master = currentUser.notifications_enabled !== false;
+  const body = { notify_off: NOTIFY_SWITCHES.filter((b) => !b.checked).map((b) => b.dataset.notify) };
+  if (!master && box.checked) body.notifications_enabled = true;
+  NOTIFY_SWITCHES.forEach((b) => { b.disabled = true; });
+  try {
+    const response = await apiRequest(`/users/${lineUserId}/preferences`, { method: 'PATCH', body: JSON.stringify(body) });
+    currentUser = response.user;
+    showToast({ title: `${box.closest('.toggle-row').firstElementChild.firstChild.textContent.trim()} ${box.checked ? 'on' : 'off'}` });
+  } catch (error) {
+    box.checked = !box.checked;
+    showToast({ title: "Couldn't change that", description: plainError(error), kind: 'bad' });
+  } finally {
+    NOTIFY_SWITCHES.forEach((b) => { b.disabled = false; });
+    renderNotifySwitches();
+  }
+}));
 el.settingThumbnails.addEventListener('change', () => handlePreferenceToggle('thumbnails_enabled', el.settingThumbnails));
 el.settingGroupCopies.addEventListener('change', () => handlePreferenceToggle('group_ledger_copies', el.settingGroupCopies));
 el.saveCycleDay.addEventListener('click', handleSaveCycleDay);

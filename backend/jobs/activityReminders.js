@@ -43,7 +43,9 @@ async function sendActivityReminder({ lineUserId, now = new Date() } = {}) {
   const sinceYesterdayNudge = new Date(new Date(todayStartISO).getTime() - 4 * 3600000).toISOString(); // 20:00 yesterday
   const langs = await userLang.getMany((users || []).map((u) => u.line_user_id));
 
+  const muted = await require('../services/notifyPrefs').mutedFor('nudges', (users || []).map((u) => u.line_user_id));
   for (const user of users || []) {
+    if (muted.has(user.line_user_id)) continue;
     try {
       const { data: recent, error: txError } = await supabase.from('transactions').select('transaction_date, created_at')
         .eq('line_user_id', user.line_user_id).gte('created_at', sinceYesterdayNudge).limit(50);

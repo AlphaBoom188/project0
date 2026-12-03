@@ -39,7 +39,7 @@ const call = (method, p, body) => fetch(`${BASE}/api${p}`, { method, headers: { 
     if (await page.isVisible('#tax-plan-more')) await page.click('#tax-plan-more'); // v5: top 3 until See all
     const rows = await page.$$eval('#tax-plan .tax-plan-row', (rs) => rs.map((r) => r.innerText.replace(/\s+/g, ' ')));
     // Board TaxC: "Each ฿10,000 saves ฿x", "up to ฿y".
-    assert(rows.length >= 5 && rows[0].includes('Donations counted twice') && rows[0].includes('Each ฿10,000 saves'), `ranked options, x2 donations first (got ${rows[0]})`);
+    assert(rows.length >= 5 && rows[0].includes('Donations counted 2x') && rows[0].includes('Each ฿10,000 saves'), `ranked options, x2 donations first (got ${rows[0]})`);
     const esg = rows.find((r) => r.startsWith('ThaiESG'));
     assert(esg && esg.includes('up to ฿'), 'ThaiESG: saving');
     const life = rows.find((r) => r.startsWith('Life insurance'));

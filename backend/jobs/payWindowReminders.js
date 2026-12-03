@@ -41,6 +41,7 @@ async function sendPayWindowReminders({ lineUserId, now = new Date() } = {}) {
       if (reminders.length === 0) continue;
       const { notificationsEnabled } = await getUserPreferences(rule.line_user_id);
       if (!notificationsEnabled) continue;
+      if (!(await require('../services/notifyPrefs').wants(rule.line_user_id, 'bills'))) continue;
       // One bill-due card per push (Mark paid · Remind tomorrow); the most
       // pressing one when there are two. A bill the user set up: not capped.
       const reminder = reminders.find((r) => r.kind !== 'due') || reminders[0];

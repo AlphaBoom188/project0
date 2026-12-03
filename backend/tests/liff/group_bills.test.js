@@ -46,7 +46,7 @@ let seed;
     cls: (r.querySelector('.home-row-amt') || { className: '' }).className, sub: r.querySelector('.home-row-sub').textContent.trim(), h: r.getBoundingClientRect().height,
   })));
   assert(rows.length === 2 && rows[0].name === 'Test Trip' && rows[1].name === 'LINE chat', `two rows, newest first; an unnamed room shows "LINE chat" (got ${JSON.stringify(rows.map((r) => r.name))})`);
-  assert(rows[0].amt === '+฿200' && rows[0].cls.includes('is-in') && rows[0].sub === 'Owed to you · 2 open bills', `Test Trip: owed 200, 2 open bills (got ${JSON.stringify(rows[0])})`);
+  assert(rows[0].amt === '+฿200' && rows[0].cls.includes('is-in') && rows[0].sub === 'Cee owes you · 1 of 2 paid', `Test Trip: owed 200, names who owes (got ${JSON.stringify(rows[0])})`);
   assert(rows[1].amt === '' && rows[1].sub === 'All paid · 2 members', 'room: all paid');
   assert((await page.textContent('#home-groups-all')) === 'Owed ฿200', 'Home groups heading totals what is owed (board)');
   assert(rows.every((r) => r.h >= 56), 'rows use the shared 56px row height');
