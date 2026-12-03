@@ -30,15 +30,15 @@ const text = (page, sel) => page.textContent(sel).then((t) => t.replace(/\s+/g, 
     assert(nav.length === 5 && nav[4].tab === 'account' && nav[3].label === 'Wealth' && nav.every((n) => !n.over), `five items, Account last, no overflow at 360px (got ${JSON.stringify(nav.map((n) => n.label))})`);
 
     await openTab(page, 'tax');
-    // v5: unclaimed deductions sit behind "Browse all"
-    await page.waitForFunction(() => document.getElementById('tax-ded-browse').textContent.startsWith('Browse all'), null, { timeout: 15000 });
-    await page.click('#tax-ded-browse');
-    await page.waitForSelector('#tax-years .segment', { timeout: 15000 });
+    // Board TaxC: Plan / Income / Deductions / File tabs; the year list opens from the year pill.
+    const view = (name) => page.click(`[data-tax-view="${name}"]`);
+    await page.waitForSelector('#tax-years .segment', { state: 'attached', timeout: 15000 });
     const years = await page.$$eval('#tax-years .segment', (bs) => bs.map((b) => `${b.textContent}${b.classList.contains('active') ? '*' : ''}`));
     assert(years.join() === 'Tax year 2568,Tax year 2569*', `years, the current one selected in November (got ${years})`);
-    assert((await text(page, '#tax-hero-label')) === 'Your tax' && (await text(page, '#tax-hero-sub')).startsWith('Add your income'), 'empty state hero');
-    assert(await page.isVisible('#tax-incomes-empty') && (await text(page, '#tax-profile-text')) === 'Single · no children', 'empty income, default profile');
+    assert((await text(page, '#tax-hero-label')) === 'Start your estimate' && (await text(page, '#tax-hero-sub')).startsWith('Add your income'), 'empty state hero');
     assert(await page.isVisible('#tax-warnings') && (await text(page, '#tax-warnings')).includes('uses the 2568 rules'), '2569 says it uses the 2568 rules');
+    await view('income');
+    assert(await page.isVisible('#tax-incomes-empty') && (await text(page, '#tax-profile-text')) === 'Single · no children', 'empty income, default profile');
 
     // --- Add salary through the shortcut (iTAX example + personal allowance) ---
     await page.click('#fab-add');
@@ -52,15 +52,18 @@ const text = (page, sel) => page.textContent(sel).then((t) => t.replace(/\s+/g, 
     await page.fill('#tax-income-payer', 'Acme Co');
     await Promise.all([page.waitForResponse((r) => r.url().includes('/incomes') && r.request().method() === 'POST'), page.click('#tax-income-save')]);
     await page.waitForSelector('#tax-income-modal', { state: 'hidden' });
-    assert((await text(page, '#tax-hero-label')) === 'Tax to pay' && (await text(page, '#tax-hero-amount')) === '฿6,500', `hero: pay 6,500 (got ${await text(page, '#tax-hero-amount')})`);
-    assert((await text(page, '#tax-hero-sub')) === 'Tax ฿11,500 · withheld ฿5,000', 'hero sub line');
-    assert((await text(page, '#tax-hero-filing')).startsWith('File PND 91') && (await text(page, '#tax-hero-filing')).includes('You can pay in 3 instalments'), 'filing line: PND 91, instalments');
+    assert((await text(page, '#tax-hero-label')) === 'To pay' && (await text(page, '#tax-hero-amount')) === '฿6,500', `hero: pay 6,500 (got ${await text(page, '#tax-hero-amount')})`);
+    assert((await text(page, '#tax-hero-sub')) === 'Tax ฿11,500 · withheld ฿5,000', 'tax and withholding split kept (hidden under the hero)');
+    assert((await text(page, '#tax-hero-filing')).startsWith('File by ') && (await text(page, '#tax-hero-filing')).includes('you can pay in 3 instalments') && (await text(page, '#tax-filing-form')).startsWith('PND 91'), 'filing line: deadline, instalments; File shows PND 91');
     const inc = await text(page, '#tax-incomes .tax-income-row');
-    assert(inc.includes('40(1) · Acme Co') && inc.includes('Salary') && inc.includes('Acme Co') && inc.includes('฿500,000') && (await text(page, '#tax-incomes .tax-total-row')).includes('฿500,000'), `income row and total (got ${inc})`);
+    assert(inc.includes('40(1)') && inc.includes('Withheld ฿5,000 · Acme Co') && inc.includes('Salary') && inc.includes('฿500,000') && (await text(page, '#tax-inc-total')) === '฿500,000', `income row and total (got ${inc})`);
+    await view('plan');
+    await page.click('#tax-bd-toggle');
     const brk = (await page.innerText('#tax-breakdown')).replace(/\s+/g, ' ');
     assert(brk.includes('Net income ฿340,000') && brk.includes('5% on ฿150,000 ฿7,500') && brk.includes('10% on ฿40,000 ฿4,000') && brk.includes('To pay ฿6,500'), `breakdown (got ${brk})`);
 
     // --- Deductions checklist ---
+    await view('deductions');
     const personal = await text(page, '#tax-deductions [data-deduction="personal"]');
     assert(personal.includes('Everyone gets this'), 'personal allowance row');
     assert(!(await page.$('#tax-deductions [data-deduction="spouse"]')), 'spouse row hidden while single');
@@ -71,8 +74,8 @@ const text = (page, sel) => page.textContent(sel).then((t) => t.replace(/\s+/g, 
     await Promise.all([page.waitForResponse((r) => r.url().includes('/claims')), page.click('#tax-deduction-save')]);
     await page.waitForSelector('#tax-deduction-modal', { state: 'hidden' });
     const rmf = await text(page, '.tax-ded-row:has([data-deduction="rmf"])');
-    assert(rmf.includes('paid ฿200,000 · capped') && rmf.includes('฿150,000'), `RMF capped at 150,000 (got ${rmf})`);
-    assert((await text(page, '#tax-hero-amount')) === '฿3,000' && (await text(page, '#tax-hero-label')) === 'Refund', `refund 3,000 after RMF (190k net -> 2,000 tax, 5,000 withheld) (got ${await text(page, '#tax-hero-label')} ${await text(page, '#tax-hero-amount')})`);
+    assert(rmf.includes('You entered ฿200,000 · ฿150,000 counts'), `RMF capped at 150,000 (got ${rmf})`);
+    assert((await text(page, '#tax-hero-amount')) === '฿3,000' && (await text(page, '#tax-hero-label')) === 'Refund estimate', `refund 3,000 after RMF (190k net -> 2,000 tax, 5,000 withheld) (got ${await text(page, '#tax-hero-label')} ${await text(page, '#tax-hero-amount')})`);
     // count input
     await page.click('#tax-deductions [data-deduction="parents"]');
     await page.fill('#tax-deduction-amount', '2');
@@ -109,6 +112,7 @@ const text = (page, sel) => page.textContent(sel).then((t) => t.replace(/\s+/g, 
     assert((await text(page, '.tax-ded-row:has([data-deduction="spouse"])')).includes('฿60,000') && (await text(page, '.tax-ded-row:has([data-deduction="children"])')).includes('฿90,000'), 'spouse 60k and children 90k from the profile');
 
     // --- Freelance with actual expenses on a 40(8) line -> PND 90 ---
+    await view('income');
     await page.click('#tax-add-income');
     await page.selectOption('#tax-income-kind', 'biz_17');
     assert(await page.isVisible('#tax-expense-block') && (await text(page, '#tax-expense-flat')) === 'Flat 60%', 'Grab line offers flat 60% or actual');
@@ -117,7 +121,7 @@ const text = (page, sel) => page.textContent(sel).then((t) => t.replace(/\s+/g, 
     await page.fill('#tax-income-actual', '50000');
     await Promise.all([page.waitForResponse((r) => r.url().includes('/incomes') && r.request().method() === 'POST'), page.click('#tax-income-save')]);
     await page.waitForSelector('#tax-income-modal', { state: 'hidden' });
-    assert((await text(page, '#tax-hero-filing')).startsWith('File PND 90'), 'mixed income -> PND 90');
+    assert((await text(page, '#tax-filing-form')).startsWith('PND 90'), 'mixed income -> PND 90');
     assert((await page.$$eval('#tax-incomes .tax-income-row', (rs) => rs.length)) === 2 && (await text(page, '#tax-incomes .tax-income-row >> nth=1')).includes('expenses ฿50,000'), 'actual expenses used');
 
     // --- Edit + validation + delete ---
@@ -144,6 +148,7 @@ const text = (page, sel) => page.textContent(sel).then((t) => t.replace(/\s+/g, 
     await page.screenshot({ path: `${OUTPUT}/tax_dark.png`, fullPage: true });
 
     // --- Year switch: 2568 is separate and its deadline has passed ---
+    await page.click('#tax-year-pill');
     await page.click('#tax-years [data-year="2568"]');
     await page.waitForFunction(() => document.querySelector('#tax-years .segment.active').dataset.year === '2568', null, { timeout: 10000 });
     await page.waitForSelector('#tax-incomes-empty:not([hidden])', { timeout: 10000 });

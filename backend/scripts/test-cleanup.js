@@ -9,6 +9,7 @@
 //   node scripts/test-cleanup.js --min-age 60   only ones created 60+ min ago
 //   node scripts/test-cleanup.js --since <ISO>  only ones created after a time
 //   ... --prefix test_xyz_                  only ids with this (test_) prefix
+//   ... --keep test_qa                      never this id (repeatable; the runner keeps the manual-QA user)
 //   ... --dry-run                           list, delete nothing
 //
 // Never touches anything else: random U<hex> ids from in-process webhook
@@ -23,6 +24,7 @@ if (!PREFIX.startsWith('test_')) { console.error('--prefix must start with test_
 const dryRun = process.argv.includes('--dry-run');
 const minAge = Number(arg('--min-age') || 0);
 const since = arg('--since');
+const keep = new Set(process.argv.flatMap((a, i) => (process.argv[i - 1] === '--keep' ? [a] : [])));
 
 async function cleanup() {
   let query = supabase.from('users').select('line_user_id, created_at').like('line_user_id', `${PREFIX}%`);
@@ -30,7 +32,7 @@ async function cleanup() {
   if (since) query = query.gte('created_at', since);
   const { data: users, error } = await query;
   if (error) throw error;
-  const ids = users.map((u) => u.line_user_id).filter((id) => id.startsWith(PREFIX)); // belt and braces
+  const ids = users.map((u) => u.line_user_id).filter((id) => id.startsWith(PREFIX) && !keep.has(id)); // belt and braces
 
   // Groups where every member (including ones who left) is a test user.
   const { data: rows, error: mErr } = await supabase.from('line_group_members').select('group_id, line_user_id').in('group_id',

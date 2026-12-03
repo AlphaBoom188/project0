@@ -1,6 +1,6 @@
-// LIFF: Budgets -> Subscriptions & bills "what's due next": header card
-// (next, due in 7 days, left this cycle, totals), row due labels (overdue,
-// today, paid), meta line, the Next due / Cost sort, and inline Mark paid.
+// LIFF: Budgets -> Subscriptions and bills (final boards): the Budgets preview,
+// the page hero (a month / a year), Due in the next 7 days with labels and
+// inline Mark paid, Repeating payments meta and price rises.
 // The overview is stubbed so the labels don't depend on today's date.
 const { BASE, OUTPUT, openTab } = require('../lib');
 const fs = require('fs');
@@ -52,49 +52,52 @@ paidWater.left_this_cycle = { count: 2, total: 1459 };
     });
     await page.goto(`${BASE}/liff/`);
     await page.waitForSelector('#app:not([hidden])', { timeout: 15000 });
-    // Home: "Next bill" row, tapping it opens Budgets at Subscriptions & bills
+    // Home: Bills due (board), tapping a row opens Budgets at Subscriptions & bills
     await page.waitForSelector('#home-bill:not([hidden])', { timeout: 15000 });
-    assert((await page.textContent('#home-bill-title')) === 'Next bill: Water' && (await page.textContent('#home-bill-meta')) === 'Overdue 14 days · Tue 10 Nov' && (await page.textContent('#home-bill-amount')) === '฿300', 'Home next bill row');
-    await page.click('#home-bill-row');
-    await page.waitForSelector('#tab-budgets:not([hidden]) #subs-hero:not([hidden])', { timeout: 15000 });
-    assert(await page.evaluate(() => { const r = document.getElementById('subs-header').getBoundingClientRect(); return r.top >= 0 && r.top < 844; }), 'Home row opens Budgets scrolled to Subscriptions & bills');
+    const billRow = (await page.textContent('#home-bills-list [data-home-bill]')).replace(/\s+/g, ' ').trim();
+    assert(billRow.includes('Water') && billRow.includes('Tue 10 Nov · Overdue 14 days') && billRow.includes('฿300') && /this week$/.test(await page.textContent('#home-bills-note')), `Home Bills due row (got "${billRow}")`);
+    await page.click('#home-bills-list [data-home-bill]');
+    // The Home row tap opens the Subscriptions and bills page (over Budgets); back to the preview.
+    await page.waitForSelector('#subs-page:not([hidden])', { timeout: 15000 });
+    assert(true, 'Home bill row opens the Subscriptions and bills page');
+    await page.click('#subs-page-back');
+    // Budgets: "Subscriptions and bills" preview, See all opens the page (final boards).
+    await page.waitForSelector('#budget-bills:not([hidden]) .fin-row', { timeout: 15000 });
+    const preview = await page.$$eval('#budget-bills .fin-row .row-title', (els) => els.map((e) => e.textContent));
+    assert(preview.join(',') === 'Water,Gym,Netflix,Rent' && (await page.$$('#budget-bills .subs-mark-paid')).length === 0, `Budgets preview: next four by due date, no buttons (got ${preview})`);
+    await page.click('#subs-see-all');
+    await page.waitForSelector('#subs-page:not([hidden]) #subs-hero:not([hidden])', { timeout: 15000 });
 
-    // header card, from the API's own figures
-    assert((await page.textContent('#subs-next')) === 'Water ฿300 · overdue 14 days (Tue 10 Nov)', `next line (got "${await page.textContent('#subs-next')}")`);
-    assert((await page.textContent('#subs-due7')) === `฿1,759 (${base.due_7d.count})` && (await page.textContent('#subs-left')) === '฿1,759 (3)', 'due in 7 days and left this cycle');
-    assert((await page.textContent('#subs-total')) === '฿9,719 a month · ฿116,628 a year', 'monthly/yearly totals kept in a smaller row');
+    // page hero, from the API's own figures
+    assert((await page.textContent('#subs-month')) === '฿9,719 a month' && (await page.textContent('#subs-total')) === '฿116,628 a year on 4 repeating payments', `hero (got ${await page.textContent('#subs-month')} / ${await page.textContent('#subs-total')})`);
+    assert((await page.textContent('#subs-next')) === 'Water ฿300', 'next bill line for the dock');
 
-    // rows
+    // Due in the next 7 days: overdue, today, in 3 days; Mark paid on unpaid pay-window rows
+    const due = page.locator('#subs-due-list .fin-row');
+    assert((await due.locator('.row-title').allTextContents()).join(',') === 'Water,Gym,Netflix', 'due list: overdue and the next 7 days');
+    const water = page.locator('#subs-due-list .fin-row[data-subs-id="w"]');
+    assert((await water.locator('[data-subs-due]').textContent()) === 'Tue 10 Nov · Overdue 14 days' && await water.locator('[data-subs-due]').evaluate((n) => n.classList.contains('amount-over')), 'overdue label, red');
+    assert((await page.textContent('#subs-due-list .fin-row[data-subs-id="g"] [data-subs-due]')) === 'Tue 24 Nov · Today', 'today label');
+    assert((await water.locator('.subs-mark-paid').count()) === 1 && (await page.locator('#subs-due-list .fin-row[data-subs-id="n"] .subs-mark-paid').count()) === 0, 'Mark paid only on unpaid pay-window rows');
+
+    // Repeating payments: "Every 10th · Auto-logged", tracked, price rise
     const rows = page.locator('#subs-list .subs-row');
-    const titles = await rows.locator('.row-title').allTextContents();
-    assert(titles.join(',') === 'Water,Gym,Netflix,Rent', `default sort is next due (got ${titles})`);
-    const water = page.locator('.subs-row[data-subs-id="w"]');
-    assert((await water.locator('[data-subs-due]').textContent()) === 'Overdue 14 days' && await water.locator('[data-subs-due]').evaluate((n) => n.classList.contains('amount-over')), 'overdue label, red');
-    assert((await page.locator('.subs-row[data-subs-id="g"] [data-subs-due]').textContent()) === 'Today' && (await page.locator('.subs-row[data-subs-id="g"] .row-meta').first().textContent()).includes('Track only'), 'today label; track-only meta');
+    assert((await rows.locator('.row-title').allTextContents()).join(',') === 'Water,Gym,Netflix,Rent', 'repeating payments in next-due order');
+    assert((await page.textContent('.subs-row[data-subs-id="w"] .row-meta')) === 'Every 10th · Auto-logged' && (await page.textContent('.subs-row[data-subs-id="g"] .row-meta')).includes('Tracked'), 'meta: day of month, auto-logged or tracked');
     const nf = page.locator('.subs-row[data-subs-id="n"]');
-    assert((await nf.locator('[data-subs-due]').textContent()) === 'in 3 days' && (await nf.locator('.row-value').textContent()) === '฿459', 'in 3 days, next amount after the price rise');
-    const nfMeta = await nf.innerText();
-    assert(nfMeta.includes('Monthly · KBank •••1234 · Logs automatically') && nfMeta.includes('Logs automatically') && nfMeta.includes('Went up'), 'meta: frequency · account · logs automatically; price-rise note kept');
-    assert((await page.locator('.subs-row[data-subs-id="r"] .subs-paid').textContent()).trim() === 'Paid' && (await page.locator('.subs-row[data-subs-id="r"] .subs-mark-paid').count()) === 0, 'paid pay-window row shows Paid, no button');
-    assert((await water.locator('.subs-mark-paid').count()) === 1 && (await page.locator('.subs-row[data-subs-id="n"] .subs-mark-paid').count()) === 0, 'Mark paid only on unpaid pay-window rows');
-    const tapOk = await page.$$eval('#subs-sort .chip, #subs-list .subs-mark-paid', (els) => els.every((e) => e.getBoundingClientRect().height >= 44));
-    assert(tapOk, 'sort chips and Mark paid are at least 44px tall');
+    assert((await nf.locator('.fin-row-amt').textContent()) === '฿459' && await nf.locator('.fin-row-amt').evaluate((n) => n.classList.contains('is-up')) && (await nf.locator('.row-meta').textContent()).includes('up from ฿419'), 'price rise: next amount in accent, "up from"');
+    const tapOk = await page.$$eval('#subs-page .subs-mark-paid, #subs-page-back, #add-recurring-button', (els) => els.every((e) => e.getBoundingClientRect().height >= 44));
+    assert(tapOk, 'Mark paid, Back and Add are at least 44px tall');
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= 390), 'no horizontal overflow');
 
-    // sort
-    await page.click('[data-subs-sort="cost"]');
-    assert((await rows.locator('.row-title').allTextContents()).join(',') === 'Rent,Gym,Netflix,Water' && (await page.getAttribute('[data-subs-sort="cost"]', 'aria-pressed')) === 'true', 'Cost sort');
-    await page.click('[data-subs-sort="due"]');
-    assert((await rows.locator('.row-title').first().textContent()) === 'Water', 'back to Next due');
-
-    // mark paid -> row shows Paid, header updates; Undo reverts
+    // mark paid -> next bill updates; Undo reverts
     await water.locator('.subs-mark-paid').click();
-    await page.waitForFunction(() => document.querySelector('.subs-row[data-subs-id="w"]')?.dataset.status === 'paid', null, { timeout: 10000 });
-    assert(paidCalls[0] === true && (await page.textContent('#subs-next')).startsWith('Gym ฿1,000 · today') && (await page.textContent('#subs-due7')) === '฿1,459 (2)', 'Mark paid: row Paid, header updated');
+    await page.waitForFunction(() => document.getElementById('subs-next').textContent === 'Gym ฿1,000', null, { timeout: 10000 }).catch(() => {});
+    assert(paidCalls[0] === true && (await page.textContent('#subs-next')) === 'Gym ฿1,000', 'Mark paid: next bill updated');
     assert((await page.textContent('.toast')).includes('Marked paid'), 'toast');
     await page.screenshot({ path: `${OUTPUT}/subs_next_due.png`, fullPage: true });
     await page.click('.toast-undo');
-    await page.waitForFunction(() => document.querySelector('.subs-row[data-subs-id="w"]')?.dataset.status === 'overdue', null, { timeout: 10000 });
+    await page.waitForFunction(() => document.querySelector('#subs-due-list .fin-row[data-subs-id="w"]')?.dataset.status === 'overdue', null, { timeout: 10000 });
     assert(paidCalls[1] === false, 'Undo marks it unpaid again');
 
     // dark mode screenshot

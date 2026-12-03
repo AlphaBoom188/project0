@@ -35,7 +35,6 @@ async function openApp(browser, userId, { colorScheme = 'light', setup } = {}) {
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.addInitScript(() => localStorage.setItem('tasksView', 'list')); // Tasks v4: these checks use the List
   await page.route('https://static.line-scdn.net/**', (route) => route.fulfill({ contentType: 'application/javascript', body: `window.liff = { init: async () => {}, isLoggedIn: () => true, login() {}, openWindow() {}, isApiAvailable: () => false,
     getIDToken: () => null, getProfile: async () => ({ userId: '${userId}', displayName: 'Uxui Tester', pictureUrl: '' }) };` }));
   if (setup) await setup(page);
@@ -84,7 +83,7 @@ const toastText = (page) => page.textContent('#toast');
     // --- Add button only where it belongs ---
     const fab = {};
     for (const tab of ['home', 'transactions', 'tasks', 'tax', 'budgets', 'networth', 'more', 'settings']) { await openTab(page, tab); fab[tab] = await page.isVisible('#fab-add'); }
-    assert(fab.home && fab.transactions && fab.tasks && fab.tax && fab.budgets && !fab.networth && !fab.more && !fab.settings, `Add button visibility (got ${JSON.stringify(fab)})`);
+    assert(fab.home && fab.transactions && fab.tasks && fab.tax && fab.budgets && fab.networth && !fab.more && !fab.settings, `Add button visibility (got ${JSON.stringify(fab)})`);
 
     // --- More: no header avatar; profile card opens Settings ---
     await openTab(page, 'more');
@@ -111,6 +110,7 @@ const toastText = (page) => page.textContent('#toast');
     await openTab(page, 'budgets');
 
     // --- Repeat-payment card: Not a repeat -> toast, then the dashed card ---
+    await page.evaluate(() => openSubsPage()); // rules, repeats and subscriptions live on the Subscriptions and bills page
     await page.waitForSelector('#repeat-list [data-repeat="spotify"]', { timeout: 15000 });
     assert((await page.textContent('#repeat-list .rec-card')).includes('SPOTIFY') && (await page.$$('#repeat-list .rec-option')).length === 3 && (await page.$$('#repeat-list .rec-card .confidence, #repeat-list meter')).length === 0, 'recommendation card: three options, no confidence meter');
     await page.click('#repeat-list .rec-option:has-text("Remind")');
@@ -121,6 +121,7 @@ const toastText = (page) => page.textContent('#toast');
 
     // --- Export and import sheet from History and More ---
     await openTab(page, 'transactions');
+    await page.evaluate(() => setTxnTools(true)); // History tools sit behind the search button (final boards)
     await page.click('#txn-data-button');
     assert(await page.isVisible('#data-modal') && (await page.textContent('#data-scope')).startsWith('Uses your current filters:'), 'History pill opens the sheet with the scope line');
     const [link] = await Promise.all([
@@ -185,17 +186,16 @@ const toastText = (page) => page.textContent('#toast');
     await shot(page, 'sheet_add_ai_light');
     await page.click('#cancel-add-expense');
 
-    // --- Tasks timeline: the time is outside the card ---
+    // --- Tasks Week (final design): timed blocks on the grid, the Now line on today ---
     await openTab(page, 'tasks');
-    await page.waitForSelector('#tasks-timeline .tl-row', { timeout: 15000 });
-    const outside = await page.$$eval('#tasks-timeline .tl-row', (rs) => rs.every((r) => { const time = r.querySelector('.task-time'); const card = r.querySelector('.tl-card'); return time && card && !card.contains(time); }));
-    assert(outside, 'timeline: the time column is not inside the item card');
-    assert(await page.$('#tasks-timeline .now-line .now-time') !== null, 'the Now row shows the current time');
+    await page.waitForSelector('#tasks-weekview:not([hidden]) .tv-grid', { timeout: 15000 });
+    assert(await page.$('.tv-now') !== null && (await page.$$('#tasks-strip .tv-strip-day')).length === 7, 'Week: the date strip and the Now line');
 
     // --- History error state ---
     await page.route(`**/api/transactions/${U}?*`, (route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"boom"}' }));
     await page.evaluate(() => getCache.clear());
     await openTab(page, 'transactions');
+    await page.evaluate(() => setTxnTools(true)); // History tools sit behind the search button (final boards)
     await page.click('.range-pill[data-range="all"]');
     await page.waitForSelector('#txn-error:not([hidden])', { timeout: 15000 });
     assert((await page.textContent('#txn-error .alert-title')) === "Couldn't load your entries" && (await page.$$('#txn-error .skeleton-row')).length === 5 && await page.isVisible('#txn-retry'), 'History error: alert, Try again, 5 skeleton rows');

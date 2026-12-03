@@ -64,12 +64,12 @@ const descs = (page) => page.$$eval('#txn-full-list .transaction-description', (
   const navBox = await page.locator('.bottom-nav').boundingBox();
   assert(fabBox.y + fabBox.height <= navBox.y, `FAB sits above the bottom nav (fab bottom ${fabBox.y + fabBox.height}, nav top ${navBox.y})`);
   // Redesign: Add shows on Home, History, Budgets (the Financial + menu), Tasks
-  // and Tax; never on Invest, Account or Settings.
-  for (const tab of ['transactions', 'budgets', 'tasks', 'tax']) {
+  // Tax and (final design) Invest; never on Account or Settings.
+  for (const tab of ['transactions', 'budgets', 'tasks', 'tax', 'networth']) {
     await openTab(page, tab);
     assert(await page.isVisible('#fab-add'), `FAB visible on ${tab}`);
   }
-  for (const tab of ['networth', 'more']) {
+  for (const tab of ['more']) {
     await openTab(page, tab);
     assert(!(await page.isVisible('#fab-add')), `FAB hidden on ${tab}`);
   }
@@ -83,19 +83,23 @@ const descs = (page) => page.$$eval('#txn-full-list .transaction-description', (
 
   // --- Search ---
   await page.waitForSelector('#txn-full-list .transaction-row');
+  await page.evaluate(() => setTxnTools(true)); // History tools sit behind the search button (final boards)
   await page.fill('#txn-search', 'groc');
   await page.waitForFunction(() => document.querySelectorAll('#txn-full-list .transaction-row').length === 1, null, { timeout: 8000 }).catch(() => {});
   assert(JSON.stringify(await descs(page)) === '["Groceries at Lotus"]', `search "groc" is case-insensitive substring (got ${JSON.stringify(await descs(page))})`);
   const exportQ = await page.evaluate(() => buildTransactionFilterQuery().get('q'));
   assert(exportQ === 'groc', `CSV exports carry the same search (got ${exportQ})`);
+  await page.evaluate(() => setTxnTools(true)); // History tools sit behind the search button (final boards)
   await page.fill('#txn-search', 'zzzz');
   await page.waitForSelector('#txn-empty-state:not([hidden])', { timeout: 8000 }).catch(() => {});
   const emptyText = await page.textContent('#txn-empty-state');
   assert(emptyText.includes('"zzzz"'), `no-match empty state names the search (got "${emptyText}")`);
   await page.screenshot({ path: `${SHOTS}/b2_search_empty.png` });
+  await page.evaluate(() => setTxnTools(true)); // History tools sit behind the search button (final boards)
   await page.fill('#txn-search', '');
   await page.waitForFunction(() => document.querySelectorAll('#txn-full-list .transaction-row').length === 4, null, { timeout: 8000 }).catch(() => {});
   assert((await page.$$('#txn-full-list .transaction-row')).length === 4, 'clearing search restores the full list');
+  await page.evaluate(() => setTxnTools(true)); // History tools sit behind the search button (final boards)
   await page.fill('#txn-search', 'taxi');
   await page.waitForTimeout(900);
   await page.screenshot({ path: `${SHOTS}/b2_search.png` });
@@ -104,7 +108,7 @@ const descs = (page) => page.$$eval('#txn-full-list .transaction-description', (
   await openTab(page, 'budgets');
   assert((await page.$$('#breakdown-total-value, #category-chart')).length === 0, 'Breakdown list removed');
   await page.waitForFunction(() => document.getElementById('budget-hero-amount').textContent !== '฿0', null, { timeout: 8000 }).catch(() => {});
-  assert((await page.textContent('#budget-hero-label')) === 'Spent this cycle' && (await page.textContent('#budget-hero-amount')) === '฿500',
+  assert((await page.textContent('#budget-hero-label')).startsWith('Spent this cycle') && (await page.textContent('#budget-hero-amount')) === '฿500',
     `no budgets -> hero shows spent this cycle (got ${await page.textContent('#budget-hero-label')} ${await page.textContent('#budget-hero-amount')})`);
   await page.screenshot({ path: `${SHOTS}/b2_breakdown.png`, fullPage: true });
   await page.click('#categories-type-income');

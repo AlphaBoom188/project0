@@ -82,7 +82,7 @@ const descs = (page) => page.$$eval('#txn-full-list .transaction-description', (
   const homeLabel = await page.textContent('#period-label');
   const now = new Date(Date.now() + 7 * 3600000); const mon = now.toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' }); // Bangkok calendar
   const lastDom = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0)).getUTCDate();
-  assert(new RegExp(`^(Left to spend|Spent this cycle|Over budget) · ${mon} 1 – ${mon} ${lastDom}$`).test(homeLabel), `Home hero label ends on the cycle's last day (got "${homeLabel}")`);
+  assert(new RegExp(`^(Left to spend|Spent this cycle|Over budget) · 1 ${mon} – ${lastDom} ${mon}$`).test(homeLabel), `Home hero label ends on the cycle's last day (got "${homeLabel}")`);
 
   // ---- Streak ----
   await page.waitForFunction(() => document.querySelector('#streak-count').textContent.length > 0);
@@ -106,6 +106,7 @@ const descs = (page) => page.$$eval('#txn-full-list .transaction-description', (
 
   // ---- Account filter sheet ----
   await page.click('.nav-tab[data-tab="financial"]');
+  await page.evaluate(() => setTxnTools(true)); // History tools sit behind the search button (final boards)
   await page.click('.range-pill[data-range="all"]');
   await page.waitForFunction(() => document.querySelectorAll('#txn-full-list .transaction-row').length === 8, null, { timeout: 8000 }).catch(() => {});
   assert((await page.textContent('#txn-account-button')) === 'All accounts', 'filter button starts as All accounts');
@@ -115,18 +116,20 @@ const descs = (page) => page.$$eval('#txn-full-list .transaction-description', (
   assert(sourceLabels['Cash snack'] === 'Wallet Cash', `cash-account expense shows the account name (got "${sourceLabels['Cash snack']}")`);
   assert(sourceLabels['Top up wallet'] === 'Kbank → Wallet Cash', `transfer shows From → To (got "${sourceLabels['Top up wallet']}")`);
   assert(sourceLabels['No-account taxi'] && !['Kbank', 'Wallet Cash'].includes(sourceLabels['No-account taxi']), `no-account row falls back to payment_method (got "${sourceLabels['No-account taxi']}")`);
+  await page.evaluate(() => setTxnTools(true)); // History tools sit behind the search button (final boards)
   await page.click('#txn-account-button');
   await page.waitForSelector('#account-filter-modal:not([hidden])');
   const names = await page.$$eval('.account-filter-name', (els) => els.map((e) => e.textContent).sort());
   assert(JSON.stringify(names) === '["Kbank","Wallet Cash"]', `sheet lists the user's accounts (got ${JSON.stringify(names)})`);
   const sheetRadius = await page.evaluate(() => getComputedStyle(document.querySelector('#account-filter-modal .modal-content')).borderTopLeftRadius);
-  assert(sheetRadius === '20px', `sheets use a 20px top radius (redesign) (got ${sheetRadius})`);
+  assert(sheetRadius === '28px', `sheets use a 28px top radius (final design) (got ${sheetRadius})`);
   await page.screenshot({ path: `${SHOTS}/b3_account_sheet.png` });
   // dismissing via backdrop changes nothing
   await page.check(`#account-filter-list input[value="${cash.id}"]`);
   await page.mouse.click(200, 60);
   assert(await page.isHidden('#account-filter-modal'), 'tapping the backdrop closes the sheet');
   assert((await page.textContent('#txn-account-button')) === 'All accounts', 'dismissed sheet does not apply its checkboxes');
+  await page.evaluate(() => setTxnTools(true)); // History tools sit behind the search button (final boards)
   await page.click('#txn-account-button');
   await page.waitForSelector('#account-filter-modal:not([hidden])');
   assert(!(await page.isChecked(`#account-filter-list input[value="${cash.id}"]`)), 'reopened sheet reflects the applied (empty) filter');
@@ -138,12 +141,14 @@ const descs = (page) => page.$$eval('#txn-full-list .transaction-description', (
   assert((await page.textContent('#txn-account-button')) === 'Kbank' && (await page.getAttribute('#txn-account-button', 'class')).includes('active'), 'button shows the selected account, highlighted');
   assert((await page.evaluate(() => buildTransactionFilterQuery().get('account_id'))) === kbank.id, 'CSV exports carry account_id');
   await page.screenshot({ path: `${SHOTS}/b3_filtered.png` });
+  await page.evaluate(() => setTxnTools(true)); // History tools sit behind the search button (final boards)
   await page.click('#txn-account-button');
   await page.waitForSelector('#account-filter-modal:not([hidden])');
   await page.check(`#account-filter-list input[value="${cash.id}"]`);
   await page.click('#account-filter-apply');
   await page.waitForFunction(() => document.querySelector('#txn-account-button').textContent === '2 accounts', null, { timeout: 5000 }).catch(() => {});
   assert((await page.textContent('#txn-account-button')) === '2 accounts', 'two selections label as "2 accounts"');
+  await page.evaluate(() => setTxnTools(true)); // History tools sit behind the search button (final boards)
   await page.click('#txn-account-button');
   await page.waitForSelector('#account-filter-modal:not([hidden])');
   await page.click('#account-filter-clear');

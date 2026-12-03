@@ -19,7 +19,6 @@ const U = `test_brexp_${Date.now()}`;
     const page = await ctx.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
-    await page.addInitScript(() => localStorage.setItem('tasksView', 'list')); // Tasks v4: these checks use the List
     await page.route('https://static.line-scdn.net/**', (route) => route.fulfill({ contentType: 'application/javascript', body: `window.liff = { init: async () => {}, isLoggedIn: () => true, login() {}, openWindow(o) { (window.__opened ||= []).push(o); }, isApiAvailable: () => false,
       getProfile: async () => ({ userId: '${U}', displayName: 'Brief Export UI', pictureUrl: '' }) };` }));
 
@@ -27,8 +26,8 @@ const U = `test_brexp_${Date.now()}`;
     await page.goto(`${BASE}/liff/?tab=tasks`);
     await page.waitForSelector('#app:not([hidden])', { timeout: 15000 });
     await page.waitForSelector('#tab-tasks:not([hidden])', { timeout: 10000 });
-    await page.waitForSelector('#week-strip .week-day', { timeout: 10000 }).catch(() => {});
-    assert(await page.isVisible('#week-strip .week-day') && (await page.getAttribute('.nav-tab[data-tab="tasks"]', 'class')).includes('active'), '?tab=tasks opens the Tasks tab');
+    await page.waitForSelector('#tasks-strip .tv-strip-day', { timeout: 10000 }).catch(() => {});
+    assert(await page.isVisible('#tasks-strip .tv-strip-day') && (await page.getAttribute('.nav-tab[data-tab="tasks"]', 'class')).includes('active'), '?tab=tasks opens the Tasks tab');
 
     // --- Settings toggle ---
     await openTab(page, 'settings');
@@ -40,9 +39,10 @@ const U = `test_brexp_${Date.now()}`;
 
     // --- Tax export ---
     await openTab(page, 'tax');
-    await page.waitForSelector('#tax-years .segment', { timeout: 15000 });
-    if (!(await page.$('#tax-years .segment.active[data-year="2569"]'))) await page.click('#tax-years [data-year="2569"]');
-    await page.waitForSelector('#tax-incomes .tax-income-row', { timeout: 15000 });
+    await page.waitForSelector('#tax-years .segment', { state: 'attached', timeout: 15000 });
+    if (!(await page.$('#tax-years .segment.active[data-year="2569"]'))) { await page.click('#tax-year-pill'); await page.click('#tax-years [data-year="2569"]'); }
+    await page.waitForSelector('#tax-incomes .tax-income-row', { state: 'attached', timeout: 15000 });
+    await page.click('[data-tax-view="file"]'); // final design: the summary export lives under File
     await Promise.all([page.waitForResponse((r) => r.url().includes('/export-link')), page.click('#tax-export-pdf')]);
     await page.waitForFunction(() => (window.__opened || []).length === 1, null, { timeout: 5000 });
     const opened = await page.evaluate(() => window.__opened[0]);

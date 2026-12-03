@@ -51,7 +51,7 @@ const count = async () => (await db.from('transactions').select('id', { count: '
   assert(await count() === 0, 'nothing reached the server yet');
 
   // A second one (the Add sheet needs no server to read it), then Undo it, still offline.
-  await page.click('#home-expense');
+  await page.evaluate(() => openAddExpenseModal('expense')); // Home's Expense opens Quick add now (board); the full form is on +
   await page.waitForSelector('#add-expense-modal:not([hidden])');
   await page.fill('#field-amount', '120');
   await page.fill('#field-description', 'grab');

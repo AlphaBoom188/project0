@@ -9,11 +9,19 @@ function homeDateLine(d = new Date()) {
   const b = new Date(d.getTime() + 7 * 3600000);
   return `${WD[b.getUTCDay()]} ${b.getUTCDate()} ${MO[b.getUTCMonth()]}`;
 }
-document.getElementById('home-date').textContent = homeDateLine();
+// Header date (board): "Sunday 29 November".
+const WD_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const MO_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+function homeHeaderDate(d = new Date()) {
+  const b = new Date(d.getTime() + 7 * 3600000);
+  return `${WD_LONG[b.getUTCDay()]} ${b.getUTCDate()} ${MO_LONG[b.getUTCMonth()]}`;
+}
+document.getElementById('home-date').textContent = homeHeaderDate();
 
 // ---- Round actions ----
-document.getElementById('home-expense').addEventListener('click', () => openAddExpenseModal('expense').catch((e) => showError(plainError(e))));
-document.getElementById('home-income').addEventListener('click', () => openAddExpenseModal('income').catch((e) => showError(plainError(e))));
+// Board HomeC: Expense and Income open Quick add on that kind (the full form stays on + and History).
+document.getElementById('home-expense').addEventListener('click', () => openQuickAdd('expense'));
+document.getElementById('home-income').addEventListener('click', () => openQuickAdd('income'));
 document.getElementById('home-hero').addEventListener('click', () => switchTab('budgets'));
 document.getElementById('home-report-row').addEventListener('click', () => openReport(-1));
 document.getElementById('home-today-all').addEventListener('click', () => switchTab('tasks'));
@@ -35,11 +43,11 @@ async function renderSetup(seq, txns, firstWeek) {
   try { cycleSet = localStorage.getItem('cycleConfirmed') === '1'; } catch { /* private mode */ }
   cycleSet = cycleSet || Boolean(currentUser && currentUser.billing_cycle_start_day && currentUser.billing_cycle_start_day !== 1);
   const steps = [
-    { key: 'line', title: 'Sign in with LINE', meta: 'Done when you opened Muek', done: true, go: () => {} },
-    { key: 'accounts', title: 'Add your accounts', meta: 'Bank, card, e-wallet or cash', done: accounts.length > 0, go: () => switchTab('networth') },
-    { key: 'cycle', title: 'Set your billing cycle', meta: 'The day your month starts', done: cycleSet, go: () => { switchTab('settings'); try { localStorage.setItem('cycleConfirmed', '1'); } catch { /* private mode */ } setTimeout(() => document.getElementById('setting-cycle-day')?.focus(), 300); } },
-    { key: 'budget', title: 'Set a monthly budget', meta: 'On a category in Budgets', done: Boolean(report && report.categories.some((r) => r.budget)), go: () => switchTab('budgets') },
-    { key: 'reminders', title: 'Get reminders in LINE', meta: 'Set your first reminder', done: rem.length > 0, go: () => { switchTab('tasks'); if (typeof openTaskModal === 'function') openTaskModal(null); } },
+    { key: 'line', title: 'Sign in with LINE', meta: 'Done', done: true, go: () => {} },
+    { key: 'accounts', title: 'Add your accounts', meta: accounts.length ? `${accounts.length} account${accounts.length === 1 ? '' : 's'}` : 'Bank, card, e-wallet or cash', done: accounts.length > 0, go: () => switchTab('networth') },
+    { key: 'cycle', title: 'Set your billing cycle', meta: cycleSet ? `Starts on day ${(currentUser && currentUser.billing_cycle_start_day) || 1}` : 'The day your month starts', done: cycleSet, go: () => { switchTab('settings'); try { localStorage.setItem('cycleConfirmed', '1'); } catch { /* private mode */ } setTimeout(() => document.getElementById('setting-cycle-day')?.focus(), 300); } },
+    { key: 'budget', title: 'Set monthly budgets', meta: 'A limit for each category', done: Boolean(report && report.categories.some((r) => r.budget)), go: () => switchTab('budgets') },
+    { key: 'reminders', title: 'Turn on LINE reminders', meta: 'Bills, budgets and to-dos', done: rem.length > 0, go: () => { switchTab('tasks'); if (typeof openTaskModal === 'function') openTaskModal(null); } },
   ];
   const doneCount = steps.filter((x) => x.done).length;
   if (doneCount === steps.length) { card.hidden = true; return; }
@@ -53,7 +61,7 @@ async function renderSetup(seq, txns, firstWeek) {
   const list = document.getElementById('home-setup-list');
   list.innerHTML = steps.map((x) => `<li><button type="button" class="row setup-row${x.done ? ' is-done' : ''}" data-step="${x.key}"${x.done ? ' disabled' : ''}>
     <span class="setup-check" aria-hidden="true">${x.done ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>' : ''}</span>
-    <span class="row-main"><span class="row-title">${escapeHtml(x.title)}</span><span class="row-meta">${x.done ? 'Done' : escapeHtml(x.meta)}</span></span>
+    <span class="row-main"><span class="row-title">${escapeHtml(x.title)}</span><span class="row-meta">${escapeHtml(x.meta)}</span></span>
   </button></li>`).join('');
   list.querySelectorAll('[data-step]').forEach((b) => b.addEventListener('click', () => steps.find((x) => x.key === b.dataset.step).go()));
   list.hidden = !setupOpen;
@@ -86,16 +94,28 @@ async function renderHomeToday() {
   } catch { wrap.hidden = true; return; }
   if (seq !== todaySeq) return;
   const open = (data.reminders || []).filter((r) => r.status === 'open');
-  const items = open.filter((r) => !r.remind_at || new Date(r.remind_at) < dayEnd)
-    .sort((a, b) => (a.remind_at ? new Date(a.remind_at) : dayEnd) - (b.remind_at ? new Date(b.remind_at) : dayEnd)).slice(0, 5);
+  const due = open.filter((r) => !r.remind_at || new Date(r.remind_at) < dayEnd)
+    .sort((a, b) => (a.remind_at ? new Date(a.remind_at) : dayEnd) - (b.remind_at ? new Date(b.remind_at) : dayEnd));
+  const items = due.slice(0, 5);
   wrap.hidden = items.length === 0;
+  // Board: "3 open · 2 overdue" under the heading; rows "Overdue · Sat 28, 15:00 · Must not miss"
+  // (Ember text) or "Today 08:00 · Every weekday".
+  const late = due.filter((r) => r.remind_at && new Date(r.remind_at) < dayStart).length;
+  document.getElementById('home-today-note').textContent = `${due.length} open${late ? ` · ${late} overdue` : ''}`;
+  const hhmm = (iso) => new Date(new Date(iso).getTime() + 7 * 3600000).toISOString().slice(11, 16);
+  const IMP = ['', 'Important', 'Must not miss'];
+  const RPT = { daily: 'Every day', weekdays: 'Every weekday', weekly: 'Every week', monthly: 'Every month' };
   const list = document.getElementById('home-today-list');
   list.innerHTML = items.map((r) => {
     const overdue = r.remind_at && new Date(r.remind_at) < dayStart;
-    const when = !r.remind_at ? 'To-do' : overdue ? `Overdue · ${homeDateLine(new Date(r.remind_at))}` : new Date(new Date(r.remind_at).getTime() + 7 * 3600000).toISOString().slice(11, 16);
-    return `<li class="row today-row"><button type="button" class="today-tick" data-today-done="${r.id}" aria-label="Mark ${escapeHtml(r.title)} done"><span aria-hidden="true"></span></button>
-      <span class="row-main"><span class="row-title">${escapeHtml(r.title)}</span><span class="row-meta${overdue ? ' amount-over' : ''}">${escapeHtml(when)}</span></span></li>`;
+    const day = (iso) => { const x = new Date(new Date(iso).getTime() + 7 * 3600000); return `${WD[x.getUTCDay()]} ${x.getUTCDate()}`; };
+    const parts = [!r.remind_at ? 'To-do' : overdue ? `Overdue · ${day(r.remind_at)}, ${hhmm(r.remind_at)}` : `Today ${hhmm(r.remind_at)}`];
+    if (r.repeat && r.repeat !== 'none' && RPT[r.repeat]) parts.push(RPT[r.repeat]);
+    if (IMP[r.importance]) parts.push(IMP[r.importance]);
+    return `<li class="row today-row"><button type="button" class="today-tick" data-today-done="${r.id}" role="checkbox" aria-checked="false" aria-label="Done: ${escapeHtml(r.title)}"><span aria-hidden="true"></span></button>
+      <button type="button" class="today-body" data-today-open><span class="row-title">${escapeHtml(r.title)}</span><span class="row-meta${overdue ? ' is-late' : ''}">${escapeHtml(parts.join(' · '))}</span></button></li>`;
   }).join('');
+  list.querySelectorAll('[data-today-open]').forEach((b) => b.addEventListener('click', () => switchTab('tasks')));
   list.querySelectorAll('[data-today-done]').forEach((b) => b.addEventListener('click', async () => {
     const id = b.dataset.todayDone;
     const row = b.closest('li');
@@ -104,6 +124,7 @@ async function renderHomeToday() {
     try {
       await apiRequest(`/reminders/${lineUserId}/${id}/done`, { method: 'POST' });
       row.classList.add('is-done');
+      b.setAttribute('aria-checked', 'true');
       showToast({ title: 'Done', description: title, undo: async () => { await apiRequest(`/reminders/${lineUserId}/${id}/reopen`, { method: 'POST' }); renderHomeToday(); } });
       setTimeout(() => renderHomeToday(), 600);
     } catch (error) {
@@ -119,6 +140,10 @@ async function collectAlerts() {
   const report = await homeCycleReport.catch(() => null);
   for (const r of (report && report.categories) || []) {
     if (r.budget && r.spent > r.budget) out.push({ title: `${r.name} is over budget`, meta: `${formatBaht(r.spent)} of ${formatBaht(r.budget)}`, go: () => switchTab('budgets'), bad: true });
+    else if (r.budget && r.pct >= 90) {
+      const end = new Date(new Date(report.end).getTime() - 86400000 + 7 * 3600000);
+      out.push({ title: `${r.name} is at ${r.pct}%`, meta: `${formatBaht(r.budget - r.spent)} left until ${end.getUTCDate()} ${MO[end.getUTCMonth()]}`, go: () => switchTab('budgets') });
+    }
   }
   const [rem, groups, subs] = await Promise.all([
     cachedGet(`/reminders/${lineUserId}?from=${encodeURIComponent(new Date(Date.now() - 7 * 86400000).toISOString())}&to=${encodeURIComponent(new Date().toISOString())}`).catch(() => null),
@@ -150,7 +175,8 @@ document.getElementById('home-alerts').addEventListener('click', async () => {
   alertsCache = await collectAlerts().catch(() => []);
   document.getElementById('alerts-empty').hidden = alertsCache.length > 0;
   list.hidden = alertsCache.length === 0;
-  list.innerHTML = alertsCache.map((a, i) => `<li><button type="button" class="row" data-alert="${i}"><span class="row-main"><span class="row-title${a.bad ? ' amount-over' : ''}">${escapeHtml(a.title)}</span><span class="row-meta">${escapeHtml(a.meta || '')}</span></span><span class="row-chev" aria-hidden="true">${lucide('chevron-right')}</span></button></li>`).join('');
+  const bell = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/></svg>';
+  list.innerHTML = alertsCache.map((a, i) => `<li><button type="button" class="row alert-row" data-alert="${i}"><span class="cat-tile" aria-hidden="true">${bell}</span><span class="row-main"><span class="row-title">${escapeHtml(a.title)}</span><span class="row-meta">${escapeHtml(a.meta || '')}</span></span><span class="row-chev" aria-hidden="true">${lucide('chevron-right')}</span></button></li>`).join('');
   list.querySelectorAll('[data-alert]').forEach((b) => b.addEventListener('click', () => { modal.hidden = true; alertsCache[Number(b.dataset.alert)].go(); }));
 });
 document.getElementById('alerts-close').addEventListener('click', () => { document.getElementById('alerts-modal').hidden = true; });
@@ -159,14 +185,36 @@ document.getElementById('alerts-close').addEventListener('click', () => { docume
 let searchSeq = 0;
 let searchTimer = null;
 const searchInput = document.getElementById('search-everything');
+// Recent searches (board): the last 4 queries that found something, on this phone.
+function recentSearches() { try { return JSON.parse(localStorage.getItem('recentSearches') || '[]').slice(0, 4); } catch { return []; } }
+function rememberSearch(q) {
+  try { localStorage.setItem('recentSearches', JSON.stringify([q, ...recentSearches().filter((x) => x.toLowerCase() !== q.toLowerCase())].slice(0, 4))); } catch { /* private mode */ }
+}
+function renderRecentSearches() {
+  const list = recentSearches();
+  const wrap = document.getElementById('search-recent-wrap');
+  wrap.hidden = list.length === 0 || searchInput.value.trim().length >= 2;
+  document.getElementById('search-recent').innerHTML = list.map((x) => `<button type="button" class="chip" data-recent-search="${escapeHtml(x)}">${escapeHtml(x)}</button>`).join('');
+}
+document.getElementById('search-recent').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-recent-search]');
+  if (!b) return;
+  searchInput.value = b.dataset.recentSearch;
+  renderRecentSearches();
+  runSearch();
+});
 document.getElementById('home-search').addEventListener('click', () => {
   document.getElementById('search-modal').hidden = false;
   document.getElementById('search-results').innerHTML = '';
+  document.getElementById('search-count').hidden = true;
+  document.getElementById('search-status').hidden = true;
   searchInput.value = '';
+  renderRecentSearches();
   setTimeout(() => searchInput.focus(), 50);
 });
 document.getElementById('search-close').addEventListener('click', () => { document.getElementById('search-modal').hidden = true; });
 searchInput.addEventListener('input', () => {
+  renderRecentSearches();
   clearTimeout(searchTimer);
   searchTimer = setTimeout(runSearch, 250);
 });
@@ -175,14 +223,19 @@ async function runSearch() {
   const seq = ++searchSeq;
   const status = document.getElementById('search-status');
   const box = document.getElementById('search-results');
-  if (q.length < 2) { box.innerHTML = ''; status.hidden = true; return; }
+  const count = document.getElementById('search-count');
+  if (q.length < 2) { box.innerHTML = ''; status.hidden = true; count.hidden = true; return; }
   setAiStatus(status, 'working', 'Searching…');
   try {
     const { groups } = await apiRequest(`/search/${lineUserId}?q=${encodeURIComponent(q)}`);
     if (seq !== searchSeq) return;
-    status.hidden = groups.length > 0;
-    if (!groups.length) { status.textContent = `Nothing matches “${q}”.`; status.removeAttribute('data-state'); status.hidden = false; }
-    box.innerHTML = groups.map((g) => `<section class="search-group"><h3 class="sheet-section">${escapeHtml(g.title)} <span class="row-meta">${g.items.length}</span></h3>
+    status.hidden = true;
+    const n = groups.reduce((sum, g) => sum + g.items.length, 0);
+    count.textContent = `${n} result${n === 1 ? '' : 's'}`;
+    count.hidden = n === 0;
+    if (n) rememberSearch(q);
+    box.innerHTML = n ? '' : '<p class="search-none">Nothing matches. Try a shop, a category or an amount.</p>';
+    box.innerHTML += groups.map((g) => `<section class="search-group"><h3 class="sheet-section">${escapeHtml(g.title)} · ${g.items.length}</h3>
       <ul class="card card-flush sheet-card row-list">${g.items.map((it) => `<li><button type="button" class="row" data-search-tab="${g.tab}" data-search-id="${escapeHtml(it.id)}" data-search-kind="${g.key}">
         <span class="row-main"><span class="row-title">${escapeHtml(it.title || '')}</span><span class="row-meta">${escapeHtml(it.meta || '')}</span></span>
         ${it.amount !== undefined ? `<span class="row-end"><span class="row-value${it.type === 'income' ? ' amount-income' : ''}">${it.type === 'income' ? formatBaht(it.amount, { sign: true }) : formatBaht(it.amount)}</span></span>` : ''}
@@ -214,25 +267,38 @@ const qa = {
   seq: 0,
   timer: null,
 };
-const QA_EXAMPLES = { expense: ['coffee 60', 'grab 120', 'ข้าว 45'], income: ['Ann 500', 'refund 1200', 'sold a shirt 350'] };
+const QA_EXAMPLES = { expense: ['coffee 60', 'grab 142 yesterday', 'remind me pay rent 5 Dec 9am'], income: ['Ann 500', 'refund 1200', 'sold a shirt 350'] };
+const QA_PLACEHOLDER = { expense: 'coffee 60, or remind me …', income: 'Ann 500, refund 1200…' };
+const qaSaveLabel = () => (qa.parsed && qa.parsed.kind === 'reminder' ? 'Add reminder' : qa.type === 'income' ? 'Save income' : 'Save expense');
+const QA_YESTERDAY = /\s*\b(yesterday)\b\s*|\s*เมื่อวาน\s*/i;
 function setQaType(type) {
   qa.type = type;
   for (const b of document.querySelectorAll('[data-qa-type]')) b.setAttribute('aria-selected', String(b.dataset.qaType === type));
   document.getElementById('quick-add-examples').innerHTML = QA_EXAMPLES[type].map((x) => `<button type="button" class="chip" data-qa-example="${escapeHtml(x)}">${escapeHtml(x)}</button>`).join('');
-  qa.input.placeholder = QA_EXAMPLES[type][0];
+  qa.input.placeholder = QA_PLACEHOLDER[type];
+  qa.save.textContent = qaSaveLabel();
   if (qa.input.value.trim()) readQuickAdd();
 }
-function openQuickAdd() {
+function syncQaParts() {
+  const empty = !qa.input.value.trim();
+  document.getElementById('quick-add-try').hidden = !empty;
+  document.getElementById('quick-add-examples').hidden = !empty;
+  document.getElementById('quick-add-trace-label').hidden = qa.trace.hidden;
+  qa.save.textContent = qaSaveLabel();
+}
+function openQuickAdd(type = 'expense') {
   qa.modal.hidden = false;
   qa.input.value = '';
   qa.parsed = null;
   qa.save.disabled = true;
   qa.trace.hidden = true;
   qa.status.hidden = true;
-  setQaType('expense');
+  setQaType(type === 'income' ? 'income' : 'expense');
+  syncQaParts();
   setTimeout(() => qa.input.focus(), 50);
 }
-document.getElementById('quick-add-open').addEventListener('click', openQuickAdd);
+document.getElementById('quick-add-open').addEventListener('click', () => openQuickAdd('expense'));
+document.getElementById('quick-add-mic').addEventListener('click', () => { qa.modal.hidden = true; openListeningSheet({ start: true }); });
 document.getElementById('quick-add-cancel').addEventListener('click', () => { qa.modal.hidden = true; });
 for (const b of document.querySelectorAll('[data-qa-type]')) b.addEventListener('click', () => setQaType(b.dataset.qaType));
 document.getElementById('quick-add-examples').addEventListener('click', (e) => {
@@ -241,47 +307,51 @@ document.getElementById('quick-add-examples').addEventListener('click', (e) => {
   qa.input.value = chip.dataset.qaExample;
   readQuickAdd();
 });
-qa.input.addEventListener('input', () => { clearTimeout(qa.timer); qa.timer = setTimeout(readQuickAdd, 400); });
+qa.input.addEventListener('input', () => { syncQaParts(); clearTimeout(qa.timer); qa.timer = setTimeout(readQuickAdd, 400); });
 qa.input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !qa.save.disabled) { e.preventDefault(); qa.save.click(); } });
 
 async function readQuickAdd() {
-  const text = qa.input.value.trim();
+  const raw = qa.input.value.trim();
+  const yesterday = QA_YESTERDAY.test(raw) && !/^(remind|เตือน|อย่าลืม)/i.test(raw);
+  const text = yesterday ? raw.replace(QA_YESTERDAY, ' ').trim() : raw;
   const seq = ++qa.seq;
   qa.parsed = null;
   qa.save.disabled = true;
-  if (!text) { qa.trace.hidden = true; qa.status.hidden = true; return; }
+  syncQaParts();
+  if (!text) { qa.trace.hidden = true; qa.status.hidden = true; syncQaParts(); return; }
   setAiStatus(qa.status, 'working', 'Reading…');
   try {
     const r = await apiRequest(`/voice/${lineUserId}/parse-text`, { method: 'POST', body: JSON.stringify({ text, type: qa.type === 'income' ? 'income' : undefined }) });
     if (seq !== qa.seq) return;
     if (r.kind === 'reminder') {
       qa.parsed = { kind: 'reminder', text };
-      setAiStatus(qa.status, 'done', 'This looks like a reminder. Save opens it in Tasks.');
+      setAiStatus(qa.status, 'done', 'This looks like a reminder. It opens in Tasks to set the time.');
       qa.trace.hidden = true;
-      qa.save.textContent = 'Open in Tasks';
       qa.save.disabled = false;
+      syncQaParts();
       return;
     }
-    qa.save.textContent = 'Save';
     if (r.kind !== 'entry') {
-      setAiStatus(qa.status, 'error', `No amount found. Try “${QA_EXAMPLES[qa.type][0]}”.`);
+      setAiStatus(qa.status, 'error', 'Add an amount, like “taxi 120”, or start with “remind me”.');
       qa.trace.hidden = true;
+      syncQaParts();
       return;
     }
     const e = r.entry;
-    qa.parsed = { kind: 'entry', ...e, type: qa.type === 'income' ? 'income' : e.type };
+    qa.parsed = { kind: 'entry', ...e, type: qa.type === 'income' ? 'income' : e.type, yesterday };
     qa.status.hidden = true;
     const accountName = document.querySelector('#field-account option:checked')?.textContent;
     const rowsHtml = [
       ['Type', qa.parsed.type === 'income' ? 'Income' : 'Expense'],
       ['Amount', qa.parsed.type === 'income' ? formatBaht(e.amount, { sign: true }) : formatBaht(e.amount)],
       ['Category', e.category_name || 'Auto'],
-      ['Date', 'Today'],
+      ['Date', yesterday ? 'Yesterday' : 'Today'],
       ['Account', accountName && accountName !== 'No account' ? accountName : 'No account'],
     ].map(([k, v]) => `<li class="row qa-row"><span class="row-main"><span class="row-meta">${k}</span></span><span class="row-end"><span class="row-value">${escapeHtml(v)}</span></span></li>`).join('');
     qa.rows.innerHTML = rowsHtml;
     qa.trace.hidden = false;
     qa.save.disabled = false;
+    syncQaParts();
   } catch (error) {
     if (seq !== qa.seq) return;
     setAiStatus(qa.status, 'error', plainError(error));
@@ -309,7 +379,7 @@ qa.save.addEventListener('click', async () => {
     }
     const response = await apiRequest(`/transactions/${lineUserId}`, {
       method: 'POST',
-      body: JSON.stringify({ category_id: categoryId, amount: p.amount, type: p.type, description: p.description || undefined, transaction_date: new Date(`${bangkokYmd()}T12:00:00Z`).toISOString(), channel: 'liff' }),
+      body: JSON.stringify({ category_id: categoryId, amount: p.amount, type: p.type, description: p.description || undefined, transaction_date: new Date(`${bangkokYmd(p.yesterday ? new Date(Date.now() - 86400000) : undefined)}T12:00:00Z`).toISOString(), channel: 'liff' }),
     });
     qa.modal.hidden = true;
     TAB_LOADERS[currentTab]().catch(() => {});
@@ -324,7 +394,7 @@ qa.save.addEventListener('click', async () => {
 const baseLoadHomeTab = loadHomeTab;
 // eslint-disable-next-line no-func-assign
 loadHomeTab = async function loadHomeTabRedesign(...args) {
-  document.getElementById('home-date').textContent = homeDateLine();
+  document.getElementById('home-date').textContent = homeHeaderDate();
   renderHomeToday().catch(() => {});
   const loading = baseLoadHomeTab(...args); // sets homeCycleReport before its first await
   renderAlertBadge().catch(() => {}); // shares the groups / bills reads with the cards
@@ -347,31 +417,62 @@ if (hideOnOpenSwitch) {
 // "Documents n of m ready"; the round + (where the tab has one) sits on its
 // right. Tapping it scrolls to the detail.
 const SUMMARY_TABS = {
-  budgets: () => {
-    const next = document.getElementById('subs-next');
-    const text = next && !document.getElementById('subs-hero')?.hidden ? next.textContent.trim() : '';
-    return text ? { label: 'Next bill', value: text, go: () => document.getElementById('subs-header')?.scrollIntoView({ block: 'start', behavior: 'smooth' }) } : null;
+  // Financial (History), board: "Spent this cycle ฿x of ฿y", bar, "฿z left · Food is at 93%".
+  transactions: async () => {
+    const r = (await homeCycleReport.catch(() => null)) || await fetchCycleReport();
+    const rows = (r && r.categories) || [];
+    const budget = rows.reduce((sum, c) => sum + (c.budget || 0), 0);
+    if (!r || !budget) return null;
+    const near = rows.filter((c) => c.budget && c.pct >= 90).sort((x, y) => y.pct - x.pct)[0];
+    const left = budget - r.expense;
+    const sub = [left >= 0 ? `${formatBaht(left)} left` : `${formatBaht(-left)} over`, near ? `${near.name} is at ${near.pct}%` : ''].filter(Boolean).join(' · ');
+    return { label: 'Spent this cycle', value: `${formatBaht(r.expense)} of ${formatBaht(budget)}`, pct: Math.min(100, Math.round((r.expense / budget) * 100)), over: r.expense > budget, sub, subCls: near || left < 0 ? 'is-near' : '', go: () => switchTab('budgets') };
+  },
+  // Budgets, board: "Next bill AIS mobile ฿599", "Tue 1 Dec · ฿8,799 due in the next 7 days".
+  budgets: async () => {
+    const o = await cachedGet(`/recurring/${lineUserId}/overview`).catch(() => null);
+    if (!o) return null;
+    const goSubs = () => document.getElementById('subs-header')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    const n = o.next;
+    if (!n) return (o.items || []).length ? { label: 'Bills', value: 'All paid', sub: 'Nothing due in the next 7 days', go: goSubs } : null;
+    const d = new Date(`${n.next_due}T00:00:00Z`);
+    const when = `${WD[d.getUTCDay()]} ${d.getUTCDate()} ${MO[d.getUTCMonth()]}`;
+    const due7 = o.due_7d && o.due_7d.total ? `${formatBaht(o.due_7d.total)} due in the next 7 days` : 'Nothing else due this week';
+    return { label: 'Next bill', value: `${n.description} ${formatBaht(n.amount)}`, sub: `${when} · ${due7}`, go: goSubs };
   },
   networth: () => {
     const v = document.getElementById('networth-total')?.textContent.trim();
-    return v && /฿/.test(v) ? { label: 'Net worth', value: v, go: () => document.getElementById('accounts-list')?.scrollIntoView({ block: 'start', behavior: 'smooth' }) } : null;
+    return v && /฿/.test(v) ? { label: 'Net worth', value: v, sub: 'Accounts and goals', go: () => openWealthMoney() } : null; // wealth.js: Your money sheet
   },
   tax: () => {
     const boxes = [...document.querySelectorAll('#tax-docs input[type="checkbox"]')];
     if (!boxes.length) return null;
-    return { label: 'Filing checklist', value: `Documents ${boxes.filter((b) => b.checked).length} of ${boxes.length} ready`, go: () => document.getElementById('tax-docs-title')?.scrollIntoView({ block: 'start', behavior: 'smooth' }) };
+    const done = boxes.filter((b) => b.checked).length;
+    return { label: 'Documents', value: `${done} of ${boxes.length} ready`, pct: Math.round((done / boxes.length) * 100), sub: (typeof taxDockSub === 'function' && taxDockSub()) || 'Filing checklist', go: () => openTaxDocsSheet() }; // tax.js: Filing checklist sheet
   },
 };
 let summaryGo = null;
-function updateSummaryDock() {
+let summarySeq = 0;
+async function updateSummaryDock() {
+  const seq = ++summarySeq;
+  const tab = currentTab;
   const dock = document.getElementById('summary-dock');
-  const make = SUMMARY_TABS[currentTab];
-  const data = make ? make() : null;
+  const make = SUMMARY_TABS[tab];
+  const data = make ? await Promise.resolve(make()).catch(() => null) : null;
+  if (seq !== summarySeq || tab !== currentTab) return;
   document.body.classList.toggle('has-summary', Boolean(data));
   dock.hidden = !data;
   if (!data) return;
   document.getElementById('summary-dock-label').textContent = data.label;
   document.getElementById('summary-dock-value').textContent = data.value;
+  const bar = document.getElementById('summary-dock-bar');
+  bar.hidden = data.pct === undefined;
+  if (!bar.hidden) { bar.firstElementChild.style.width = `${data.pct}%`; bar.classList.toggle('is-over', Boolean(data.over)); }
+  const sub = document.getElementById('summary-dock-sub');
+  sub.hidden = !data.sub;
+  sub.textContent = data.sub || '';
+  sub.className = `summary-dock-sub${data.subCls ? ` ${data.subCls}` : ''}`;
+  document.getElementById('summary-dock-open').setAttribute('aria-label', `${data.label} ${data.value}${data.sub ? `. ${data.sub}` : ''}`);
   summaryGo = data.go;
 }
 document.getElementById('summary-dock-open').addEventListener('click', () => summaryGo && summaryGo());

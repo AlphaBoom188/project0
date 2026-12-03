@@ -44,7 +44,8 @@ async function cleanup() {
   await page.waitForSelector('#holdings-list .holding-row', { timeout: 15000 });
   const rowText = await page.textContent('#holdings-list .holding-row');
   const rowValue = await page.textContent('#holdings-list .holding-row .holding-value');
-  assert(rowValue.startsWith('฿') && rowText.includes('+50.0%') && rowText.includes('· USD') && !rowText.includes('$'), `holding row: THB value, gain %, USD in the meta (got "${rowText.replace(/\s+/g, ' ').trim()}")`);
+  // Board InvestC: "2 shares · US stock", THB value, the day's change (150 vs 140 close = +7.14%).
+  assert(rowValue.startsWith('฿') && rowText.includes('+7.14%') && rowText.includes('2 shares · US stock · USD') && !rowText.includes('$'), `holding row: THB value, day change %, units · kind · USD (got "${rowText.replace(/\s+/g, ' ').trim()}")`);
   const totalLabel = await page.textContent('#portfolio-total-value');
   assert(totalLabel.startsWith('฿'), `portfolio totals labelled in THB (got "${totalLabel}")`);
 
@@ -87,9 +88,13 @@ async function cleanup() {
   await page.waitForFunction(() => document.querySelector('#holding-stat-shares').textContent === '1');
   assert((await stat('realized-gain')) === '+$119.00', `FIFO realized gain in the card (got "${await stat('realized-gain')}")`);
   assert((await stat('win-rate')) === '100.00%' && (await stat('lots')) === '1 open / 1 closed', `win rate + lots after the sell (got ${await stat('win-rate')}, ${await stat('lots')})`);
+  // Lots tab: only open buys (the 2 @ 100 lot was used up by the sell, FIFO).
+  const openLots = await page.$$eval('#holding-lots-list .lot-row', (rows) => rows.map((r) => r.textContent.replace(/\s+/g, ' ').trim()));
+  assert(openLots.length === 1 && openLots[0].includes('1 share at $120'), `Lots: the open lot only (got ${JSON.stringify(openLots)})`);
+  await page.click('[data-hd-tab="tx"]');
   const lotRows = await page.$$eval('#holding-lots-list .lot-row', (rows) => rows.map((r) => r.textContent.replace(/\s+/g, ' ').trim()));
-  assert(lotRows.length === 3 && lotRows[0].includes('Sell NVDA') && lotRows[0].includes('2 shares • $160.00') && lotRows[0].includes('$319.00'), `lot list newest first with badge, shares • price, total (got ${JSON.stringify(lotRows[0])})`);
-  assert(lotRows.some((r) => r.includes('Closed')), 'the consumed buy lot shows as Closed');
+  assert(lotRows.length === 3 && lotRows[0].includes('Sell') && lotRows[0].includes('2 shares at $160') && /\+฿[\d,]+/.test(lotRows[0]), `Transactions: newest first, "Sell", shares at price, THB total (got ${JSON.stringify(lotRows[0])})`);
+  await page.click('[data-hd-tab="lots"]');
 
   // Oversell -> the server's validation error inline, sheet stays open.
   await addLot({ side: 'sell', quantity: 5, price: 160 });
@@ -110,7 +115,9 @@ async function cleanup() {
 
   // Transactions tab: the Investments filter lists lots, grouped by trade date.
   await page.click('.nav-tab[data-tab="financial"]');
+  await page.evaluate(() => setTxnTools(true)); // History tools sit behind the search button (final boards)
   await page.selectOption('#txn-filter-type', 'investments');
+  await page.evaluate(() => setTxnTools(true)); // History tools sit behind the search button (final boards)
   await page.click('.range-pill[data-range="all"]');
   await page.waitForFunction(() => document.querySelectorAll('#txn-full-list .lot-badge').length === 3, null, { timeout: 10000 }).catch(() => {});
   const txnRows = await page.$$eval('#txn-full-list .transaction-row', (rows) => rows.map((r) => r.textContent.replace(/\s+/g, ' ').trim()));
@@ -118,17 +125,21 @@ async function cleanup() {
   assert(txnRows.some((r) => r.includes('2 shares • $100.00') && r.includes('$200.00')), 'opening lot row: shares • price and total');
   const headers = await page.$$eval('#txn-full-list .transaction-day-header', (h) => h.map((x) => x.textContent.trim()));
   assert(headers.length === 2 && headers[0] === 'Today', `grouped under day headers (got ${JSON.stringify(headers)})`);
+  await page.evaluate(() => setTxnTools(true)); // History tools sit behind the search button (final boards)
   await page.click('#txn-data-button');
   assert(await page.isHidden('#txn-export-row'), 'CSV export hidden for investments (in the Export and import sheet)');
   await page.click('#data-close');
+  await page.evaluate(() => setTxnTools(true)); // History tools sit behind the search button (final boards)
   await page.click('.range-pill[data-range="cycle"]');
   await page.waitForFunction(() => document.querySelectorAll('#txn-full-list .lot-badge').length === 2, null, { timeout: 10000 }).catch(() => {});
   assert((await page.$$('#txn-full-list .lot-badge')).length === 2, 'the date range filters lots by trade_date (Sept opening lot outside this cycle)');
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.screenshot({ path: `${OUTPUT}/transactions_investments_dark.png` });
 
+  await page.evaluate(() => setTxnTools(true)); // History tools sit behind the search button (final boards)
   await page.selectOption('#txn-filter-type', '');
   await page.waitForSelector('#txn-export-row:not([hidden])', { state: 'attached', timeout: 10000 });
+  await page.evaluate(() => setTxnTools(true)); // History tools sit behind the search button (final boards)
   await page.click('#txn-data-button');
   assert(!(await page.isHidden('#txn-export-row')), 'switching back to cash transactions shows the export row again');
   await page.click('#data-close');

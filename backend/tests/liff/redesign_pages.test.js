@@ -39,11 +39,11 @@ const seed = (...extra) => execFileSync(process.execPath, [path.join(BACKEND, 's
   await page.fill('#search-everything', 'coffee');
   await page.waitForSelector('#search-results .search-group', { timeout: 10000 }).catch(() => {});
   assert((await page.textContent('#search-results')).toLowerCase().includes('coffee'), 'Search everything finds the entry');
-  await page.click('#search-close');
+  await page.click('#search-modal .sheet-close'); // board: the sheet's close circle (no Close button)
   await page.click('#home-alerts');
   await page.waitForFunction(() => !document.querySelector('#alerts-list .skeleton'), null, { timeout: 10000 }).catch(() => {});
   assert(await page.isVisible('#alerts-modal') && ((await page.$$('#alerts-list [data-alert]')).length > 0 || await page.isVisible('#alerts-empty')), 'Alerts sheet lists what needs you (or says nothing does)');
-  await page.click('#alerts-close');
+  await page.click('#alerts-modal .sheet-close');
 
   // --- Summary bar on Budgets ---
   await page.evaluate(() => switchTab('budgets'));
@@ -54,9 +54,9 @@ const seed = (...extra) => execFileSync(process.execPath, [path.join(BACKEND, 's
 
   // --- Account rows ---
   const titles = await page.$$eval('#tab-more .row .row-title, #tab-more .toggle-row > span', (n) => n.map((x) => x.childNodes[0].textContent.trim()));
-  for (const t of ['Accounts and cards', 'Billing cycle', 'Payment details', 'Import or export', 'LINE groups', 'Google Calendar', 'Export email', 'Appearance', 'Hide amounts on open', 'Notifications', 'Help', 'Privacy']) assert(titles.includes(t), `Account row: ${t}`);
+  for (const t of ['Accounts and cards', 'Billing cycle', 'Payment details', 'Import or export', 'LINE groups', 'Google Calendar', 'Export email', 'Appearance', 'Hide amounts on open', 'Notifications', 'Chat commands', 'Privacy', 'Download my data']) assert(titles.includes(t), `Account row: ${t}`);
   await page.click('#more-appearance');
-  assert(await page.isVisible('#tab-settings') && await page.isVisible('#theme-option-dark'), 'Appearance opens Settings at the mode choice');
+  assert(await page.isVisible('#tab-settings') && await page.isVisible('#theme-option-dark') && (await page.textContent('#settings-title')) === 'Appearance' && await page.isHidden('#setting-notifications'), 'Appearance opens its own page: the mode choice only');
   await page.evaluate(() => switchTab('more'));
   await page.check('#setting-hide-on-open');
   await page.reload();
@@ -68,9 +68,9 @@ const seed = (...extra) => execFileSync(process.execPath, [path.join(BACKEND, 's
   // --- Tasks + menu ---
   await page.evaluate(() => switchTab('tasks'));
   await page.click('#fab-add');
-  const opts = await page.$$eval('#action-sheet-list .row-title', (n) => n.map((x) => x.textContent));
-  assert(JSON.stringify(opts) === JSON.stringify(['Reminder', 'To-do', 'Bill to pay', 'Note']), `Tasks +: Reminder, To-do, Bill to pay, Note (got ${opts})`);
-  await page.click('#action-sheet-list .row:nth-child(3)');
+  const opts = await page.$$eval('#tasks-fab-menu .tv-fab-item', (n) => n.map((x) => x.textContent.trim()));
+  assert(JSON.stringify(opts) === JSON.stringify(['Note', 'Bill to pay', 'To-do', 'Reminder']), `Tasks +: Note, Bill to pay, To-do, Reminder (got ${opts})`);
+  await page.click('#tasks-fab-menu [data-tv-add="bill"]');
   assert(await page.isVisible('#task-modal') && (await page.inputValue('#task-title')) === 'Pay ', 'Bill to pay opens the reminder sheet with "Pay "');
   await page.keyboard.press('Escape');
 

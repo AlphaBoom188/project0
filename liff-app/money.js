@@ -42,10 +42,7 @@ const mo = {
   subsList: document.getElementById('subs-list'),
   subsHero: document.getElementById('subs-hero'),
   subsNext: document.getElementById('subs-next'),
-  subsDue7: document.getElementById('subs-due7'),
-  subsLeft: document.getElementById('subs-left'),
   subsTotal: document.getElementById('subs-total'),
-  subsSort: document.getElementById('subs-sort'),
 };
 const moState = { csvText: null, mapping: null, goals: [], editingGoal: null, goalSeq: 0, subsSeq: 0, subs: null, subsSort: 'due' };
 const thb = (n) => `฿${Math.round(Number(n) || 0).toLocaleString('en-US')}`;
@@ -233,39 +230,62 @@ function subsWhen(days) {
 }
 const SUBS_FREQ = { daily: 'Daily', weekly: 'Weekly', monthly: 'Monthly', yearly: 'Yearly' };
 
+// Final boards (MoneyC / PagesC recurring): initial tile, "Every 27th · Auto-logged",
+// amount on the right (accent when the price went up).
+function subsOrdinal(n) { const v = n % 100; return `${n}${v >= 11 && v <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'}`; }
+function subsEvery(i) {
+  if (!i.next_due) return SUBS_FREQ[i.frequency] || i.frequency;
+  const d = new Date(`${i.next_due}T00:00:00Z`);
+  if (i.frequency === 'monthly') return `Every ${subsOrdinal(d.getUTCDate())}`;
+  if (i.frequency === 'weekly') return `Every ${SUBS_WD[d.getUTCDay()]}`;
+  if (i.frequency === 'yearly') return `Every ${d.getUTCDate()} ${SUBS_MO[d.getUTCMonth()]}`;
+  return 'Every day';
+}
+function subsIni(name) { return escapeHtml((Array.from(String(name || '?').trim())[0] || '?').toUpperCase()); }
 function subsRow(i) {
-  const due = i.status === 'paid'
-    ? '<span class="row-sub subs-paid"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Paid</span>'
-    : i.next_due ? `<span class="row-sub${i.status === 'overdue' ? ' amount-over' : ''}" data-subs-due>${subsWhen(i.days_until)}</span>` : '';
-  const meta = [SUBS_FREQ[i.frequency] || i.frequency];
-  const last4 = i.account && String(i.account.masked || '').replace(/\D/g, '').slice(-4);
-  if (i.account) meta.push(escapeHtml(last4 ? `${i.account.name} •••${last4}` : i.account.name));
-  meta.push(i.auto ? 'Logs automatically' : 'Track only');
-  const markPaid = i.pay_window && i.status !== 'paid' ? `<button type="button" class="btn btn-outline btn-sm subs-mark-paid" data-subs-paid="${escapeHtml(i.id)}">Mark paid</button>` : '';
-  return `<li class="row subs-row" data-subs-id="${escapeHtml(i.id)}" data-status="${i.status}">${categoryTile(i.category || i.description)}
-    <span class="row-main"><span class="row-title">${escapeHtml(i.description)}</span>
-      <span class="row-meta">${meta.join(' · ')}</span>
-      ${i.increase ? `<span class="row-meta amount-warn">Went up: ${thb(i.increase.from)} to ${thb(i.increase.to)} (${escapeHtml(i.increase.date)})</span>` : ''}
-      ${markPaid}</span>
-    <span class="row-end"><span class="row-value">${formatBaht(i.next_amount)}</span>${due}</span>
-  </li>`;
+  const meta = [subsEvery(i), i.auto ? 'Auto-logged' : 'Tracked'];
+  if (i.increase) meta.push(`up from ${thb(i.increase.from)}`);
+  return `<li class="fin-row subs-row" data-subs-id="${escapeHtml(i.id)}" data-status="${i.status}"><span class="hist-ini" aria-hidden="true">${subsIni(i.description)}</span>
+    <span class="fin-row-body"><span class="fin-row-text"><span class="row-title">${escapeHtml(i.description)}</span><span class="row-meta">${escapeHtml(meta.join(' · '))}</span></span>
+    <span class="fin-row-amt${i.increase ? ' is-up' : ''}">${formatBaht(i.next_amount)}</span></span></li>`;
+}
+// Due soon: "Tue 1 Dec · in 2 days" (Paid / Overdue), Mark paid for pay-window rules.
+function subsDueRow(i, { markable = true } = {}) {
+  const when = i.status === 'paid' ? `Paid · ${subsDate(i.next_due)}` : `${subsDate(i.next_due)} · ${subsWhen(i.days_until).replace(/^in /, 'in ')}`;
+  const markPaid = markable && i.pay_window && i.status !== 'paid' ? `<button type="button" class="btn btn-outline btn-sm subs-mark-paid" data-subs-paid="${escapeHtml(i.id)}">Mark paid</button>` : '';
+  return `<li class="fin-row" data-subs-id="${escapeHtml(i.id)}" data-status="${i.status}"><span class="hist-ini" aria-hidden="true">${subsIni(i.description)}</span>
+    <span class="fin-row-body"><span class="fin-row-text"><span class="row-title">${escapeHtml(i.description)}</span><span class="row-meta${i.status === 'overdue' ? ' amount-over' : ''}" data-subs-due>${escapeHtml(when)}</span>${markPaid}</span>
+    <span class="fin-row-amt${i.status === 'paid' ? ' is-paid' : ''}">${formatBaht(i.next_amount)}</span></span></li>`;
 }
 
 function renderSubscriptions() {
   const o = moState.subs;
-  const any = !!(o && o.items.length);
-  for (const n of [mo.subsHeader, mo.subsHero, mo.subsSort, mo.subsList]) n.hidden = !any;
+  const items = o ? o.items : [];
+  const any = items.length > 0;
+  for (const n of [mo.subsHeader, mo.subsHero, mo.subsList]) n.hidden = !any;
+  // Budgets: the next four by due date, "See all" opens the page.
+  const upcoming = items.filter((i) => i.next_due).slice(0, 4);
+  const bills = document.getElementById('budget-bills');
+  bills.hidden = upcoming.length === 0;
+  document.getElementById('budget-bills-empty').hidden = !o || upcoming.length > 0;
+  bills.innerHTML = upcoming.map((i) => subsDueRow(i, { markable: false })).join('');
+  const due = items.filter((i) => i.next_due && i.days_until <= 7);
+  document.getElementById('subs-due-head').hidden = due.length === 0;
+  const dueList = document.getElementById('subs-due-list');
+  dueList.hidden = due.length === 0;
+  dueList.innerHTML = due.map((i) => subsDueRow(i)).join('');
   if (!any) return;
-  mo.subsNext.textContent = o.next
-    ? `${o.next.description} ${formatBaht(o.next.amount)} · ${subsWhen(o.next.days_until).toLowerCase()} (${subsDate(o.next.next_due)})`
-    : 'Nothing due';
-  mo.subsDue7.textContent = `${formatBaht(o.due_7d.total)} (${o.due_7d.count})`;
-  mo.subsLeft.textContent = `${formatBaht(o.left_this_cycle.total)} (${o.left_this_cycle.count})`;
-  mo.subsTotal.textContent = `${thb(o.monthlyTotal)} a month · ${thb(o.yearlyTotal)} a year`;
-  for (const b of mo.subsSort.querySelectorAll('[data-subs-sort]')) b.setAttribute('aria-pressed', String(b.dataset.subsSort === moState.subsSort));
-  const items = moState.subsSort === 'cost' ? [...o.items].sort((a, b) => b.monthly - a.monthly) : o.items; // API order = next due
+  mo.subsNext.textContent = o.next ? `${o.next.description} ${formatBaht(o.next.amount)}` : '';
+  document.getElementById('subs-month').textContent = `${thb(o.monthlyTotal)} a month`;
+  mo.subsTotal.textContent = `${thb(o.yearlyTotal)} a year on ${items.length} repeating payment${items.length === 1 ? '' : 's'}`;
   mo.subsList.innerHTML = items.map(subsRow).join('');
-  if (moState.scrollToSubs) { moState.scrollToSubs = false; mo.subsHeader.scrollIntoView({ block: 'start' }); }
+}
+
+function openSubsPage() {
+  document.getElementById('subs-page').hidden = false;
+  loadSubscriptions();
+  if (typeof loadRecurringList === 'function') loadRecurringList().catch(() => {});
+  if (typeof loadRepeatPayments === 'function') loadRepeatPayments();
 }
 
 async function loadSubscriptions() {
@@ -300,7 +320,8 @@ async function markSubsPaid(button) {
   }
 }
 
-// Home: "Next bill: Netflix · in 3 days" (shares the cached overview).
+// Home: Bills due (board HomeC): bills due in the next 7 days (overdue first),
+// else the next one, with "฿X this week" (shares the cached overview).
 let homeBillSeq = 0;
 async function loadHomeBill() {
   const seq = ++homeBillSeq;
@@ -308,13 +329,20 @@ async function loadHomeBill() {
   try {
     const o = await cachedGet(`/recurring/${lineUserId}/overview`);
     if (seq !== homeBillSeq) return;
-    const n = o.next;
-    box.hidden = !n;
-    if (!n) return;
-    document.getElementById('home-bill-title').textContent = `Next bill: ${n.description}`;
-    document.getElementById('home-bill-meta').textContent = `${subsWhen(n.days_until)} · ${subsDate(n.next_due)}`;
-    document.getElementById('home-bill-meta').classList.toggle('amount-over', n.status === 'overdue');
-    document.getElementById('home-bill-amount').textContent = formatBaht(n.amount);
+    const open = (o.items || []).filter((i) => i.status !== 'paid' && i.next_due).sort((x, y) => x.days_until - y.days_until);
+    let rows = open.filter((i) => i.days_until <= 7).slice(0, 4);
+    const week = rows.length > 0;
+    if (!week && open.length) rows = open.slice(0, 1);
+    box.hidden = rows.length === 0;
+    if (!rows.length) return;
+    const total = rows.reduce((s, i) => s + Number(i.next_amount || 0), 0);
+    document.getElementById('home-bills-note').textContent = week ? `${formatBaht(total)} this week` : 'Next bill';
+    document.getElementById('home-bills-list').innerHTML = rows.map((i) => {
+      const name = i.description || 'Bill';
+      return `<li><button type="button" class="home-row" data-home-bill="${escapeHtml(String(i.id))}"><span class="home-ini" aria-hidden="true">${escapeHtml([...name.trim()][0] || 'B').toUpperCase()}</span>
+        <span class="home-row-body"><span class="home-row-text"><span class="home-row-title">${escapeHtml(name)}</span><span class="home-row-sub${i.days_until < 0 ? ' is-late' : ''}">${escapeHtml(`${subsDate(i.next_due)} · ${subsWhen(i.days_until)}`)}</span></span>
+        <span class="home-row-amt">${formatBaht(i.next_amount)}</span></span></button></li>`;
+    }).join('');
   } catch {
     if (seq === homeBillSeq) box.hidden = true; // extra information: never block Home
   }
@@ -340,19 +368,18 @@ mo.csvMapping.addEventListener('change', (e) => {
 mo.csvImport.addEventListener('click', importCsv);
 mo.csvCancel.addEventListener('click', () => { mo.csvModal.hidden = true; });
 mo.csvClose.addEventListener('click', () => { mo.csvModal.hidden = true; });
-mo.subsSort.addEventListener('click', (e) => {
-  const b = e.target.closest('[data-subs-sort]');
-  if (!b) return;
-  moState.subsSort = b.dataset.subsSort;
-  renderSubscriptions();
-});
+document.getElementById('subs-see-all').addEventListener('click', openSubsPage);
+document.getElementById('budget-bills').addEventListener('click', (e) => { if (!e.target.closest('[data-subs-paid]')) openSubsPage(); });
+document.getElementById('subs-page-back').addEventListener('click', () => { document.getElementById('subs-page').hidden = true; });
+for (const id of ['subs-due-list', 'budget-bills']) document.getElementById(id).addEventListener('click', (e) => { const b = e.target.closest('[data-subs-paid]'); if (b) { e.stopPropagation(); markSubsPaid(b); } }, true);
 mo.subsList.addEventListener('click', (e) => {
   const b = e.target.closest('[data-subs-paid]');
   if (b) markSubsPaid(b);
 });
-document.getElementById('home-bill-row').addEventListener('click', () => {
-  moState.scrollToSubs = true; // renderSubscriptions scrolls once the list is in
+document.getElementById('home-bills-list').addEventListener('click', (e) => {
+  if (!e.target.closest('[data-home-bill]')) return;
   switchTab('budgets');
+  openSubsPage(); // Subscriptions and bills page
 });
 mo.addGoal.addEventListener('click', openAddGoalChooser);
 mo.goalAccount.addEventListener('change', syncGoalAccount);
@@ -364,3 +391,10 @@ const baseLoadNetWorth = TAB_LOADERS.networth;
 TAB_LOADERS.networth = async () => { loadGoals(); await baseLoadNetWorth(); };
 const baseLoadBudgetsMoney = TAB_LOADERS.budgets;
 TAB_LOADERS.budgets = async () => { await baseLoadBudgetsMoney(); loadSubscriptions(); };
+// Leaving Budgets closes the Subscriptions and bills page.
+const baseSwitchTabSubs = switchTab;
+// eslint-disable-next-line no-func-assign
+switchTab = function switchTabClosingSubs(...args) {
+  document.getElementById('subs-page').hidden = true;
+  return baseSwitchTabSubs(...args);
+};

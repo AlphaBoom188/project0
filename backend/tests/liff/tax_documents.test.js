@@ -42,11 +42,9 @@ fs.writeFileSync(PDF_PATH, statementPdf([[{ x: 60, y: 780, s: 'INSURANCE CERTIFI
     await page.goto(`${BASE}/liff/`);
     await page.waitForSelector('#app:not([hidden])', { timeout: 15000 });
     await openTab(page, 'tax');
-    // v5: unclaimed deductions sit behind "Browse all"
-    await page.waitForFunction(() => document.getElementById('tax-ded-browse').textContent.startsWith('Browse all'), null, { timeout: 15000 });
-    await page.click('#tax-ded-browse');
-    await page.waitForSelector('#tax-years .segment', { timeout: 15000 });
-    if (!(await page.$('#tax-years .segment.active[data-year="2569"]'))) await page.click('#tax-years [data-year="2569"]');
+    await page.waitForSelector('#tax-years .segment', { state: 'attached', timeout: 15000 });
+    if (!(await page.$('#tax-years .segment.active[data-year="2569"]'))) { await page.click('#tax-year-pill'); await page.click('#tax-years [data-year="2569"]'); }
+    await page.click('[data-tax-view="income"]');
     await page.waitForSelector('#tax-incomes-empty:not([hidden])', { timeout: 15000 });
 
     // --- Scan a 50 ทวิ ---
@@ -62,10 +60,12 @@ fs.writeFileSync(PDF_PATH, statementPdf([[{ x: 60, y: 780, s: 'INSURANCE CERTIFI
     assert((await page.textContent('#tax-scan-status')).startsWith('Filled from your 50 ทวิ'), 'done status');
     await Promise.all([page.waitForResponse((r) => r.url().includes('/claims') && r.request().method() === 'PUT'), page.click('#tax-income-save')]);
     await page.waitForSelector('#tax-income-modal', { state: 'hidden' });
-    const ded = await page.innerText('#tax-deductions');
-    assert(ded.includes('Social security contributions') && ded.includes('paid ฿9,000') && ded.includes('paid ฿30,000'), 'social security and provident fund claimed');
+    const ded = await page.textContent('#tax-deductions');
+    assert(ded.includes('Social security contributions') && ded.includes('You entered ฿9,000') && ded.includes('You entered ฿30,000'), 'social security and provident fund claimed');
     assert((await db.from('tax_documents').select('income_id').eq('id', pre.document.id).single()).data.income_id, 'the scanned document is linked to the new income');
+    await page.click('[data-tax-view="file"]');
     assert(await page.isVisible('#tax-docs [data-doc="salary"] ~ .tax-doc-attached'), 'filing checklist: 50 ทวิ attached');
+    await page.click('[data-tax-view="income"]');
 
     // --- Attachments on the income ---
     await page.click('#tax-incomes [data-income]');
@@ -74,6 +74,7 @@ fs.writeFileSync(PDF_PATH, statementPdf([[{ x: 60, y: 780, s: 'INSURANCE CERTIFI
     await page.click('#tax-income-cancel');
 
     // --- Attach a PDF to a deduction (first page -> image on the phone) ---
+    await page.click('[data-tax-view="deductions"]');
     await page.click('#tax-deductions [data-deduction="life_insurance"]');
     await page.waitForSelector('#tax-deduction-modal:not([hidden])');
     assert((await page.textContent('#tax-ded-docs')).includes('Nothing attached yet'), 'deduction: nothing attached');

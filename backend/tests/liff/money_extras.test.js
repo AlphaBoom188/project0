@@ -56,6 +56,7 @@ async function openApp(browser, setup) {
 
     // --- Edit a recurring rule ---
     await openTab(page, 'budgets');
+    await page.evaluate(() => openSubsPage()); // rules, repeats and subscriptions live on the Subscriptions and bills page
     const gym = page.locator('.recurring-row', { hasText: 'Gym' });
     await gym.waitFor({ timeout: 15000 });
     await gym.locator('.recurring-more').click();
@@ -114,7 +115,7 @@ async function openApp(browser, setup) {
     await nf.waitFor({ timeout: 10000 });
     assert((await nf.locator('.recurring-meta').textContent()).includes('tracked only'), 'recurring row says "tracked only"');
     await page.waitForFunction(() => document.getElementById('subs-list').textContent.includes('NETFLIX.COM'), null, { timeout: 10000 }).catch(() => {});
-    assert((await page.locator('#subs-list .row', { hasText: 'NETFLIX.COM' }).textContent()).includes('Track only'), 'Subscriptions row says "Track only"');
+    assert((await page.locator('#subs-list .subs-row', { hasText: 'NETFLIX.COM' }).textContent()).includes('Tracked'), 'Subscriptions row says "Tracked"');
     await nf.locator('.recurring-more').click();
     await page.waitForSelector('#recurring-actions-modal:not([hidden])');
     assert(!(await page.isChecked('#recurring-active-switch')) && (await page.textContent('#recurring-active-meta')).startsWith('Off. Listed under Subscriptions'), 'sheet: switch off, "Listed under Subscriptions"');

@@ -23,6 +23,8 @@ const SMALL = (root) => {
   const out = [];
   for (const e of scope.querySelectorAll(sel)) {
     if (e.disabled || !e.offsetParent) continue;
+    // Tasks calendar items scale with their duration on the time grid (board TasksC); each one is also a full-size row in Schedule.
+    if (e.matches('.tv-block, .tv-allday-item, .tv-allday-more')) continue;
     const r = e.getBoundingClientRect();
     if (!r.width || !r.height) continue;
     // A switch's hit area is its whole row label.
@@ -59,9 +61,10 @@ const SMALL = (root) => {
     ['Add menu', async () => { await page.evaluate(() => switchTab('home')); await page.click('#fab-add'); }, '#add-menu-modal'],
     ['Add entry', async () => { await page.evaluate(() => switchTab('home')); await page.click('#fab-add'); await page.click('[data-add="expense"]'); }, '#add-expense-modal'],
     ['Scan options', async () => { await page.evaluate(() => switchTab('home')); await page.click('#home-scan'); }, '#scan-choice-modal'],
-    ['New reminder', async () => { await page.evaluate(() => switchTab('tasks')); await page.click('#fab-add'); }, '.modal:not([hidden])'],
-    ['Account filter', async () => { await page.evaluate(() => switchTab('transactions')); await page.click('#txn-account-button'); }, '#account-filter-modal'],
-    ['Export / Import', async () => { await page.click('#txn-data-button'); }, '#data-modal'],
+    ['Tasks +', async () => { await page.evaluate(() => switchTab('tasks')); await page.click('#fab-add'); }, '#tasks-fab-menu'],
+    ['New to-do', async () => { await page.evaluate(() => { document.getElementById('tasks-fab-menu').hidden = true; openTvQuickAdd({ time: '09:00' }); }); }, '#tasks-qa'],
+    ['Account filter', async () => { await page.evaluate(() => { switchTab('transactions'); setTxnTools(true); }); await page.click('#txn-account-button'); }, '#account-filter-modal'],
+    ['Export / Import', async () => { await page.evaluate(() => setTxnTools(true)); await page.click('#txn-data-button'); }, '#data-modal'],
   ];
   for (const [name, open, root] of sheets) {
     await open();

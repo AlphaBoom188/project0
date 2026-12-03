@@ -30,7 +30,6 @@ async function openApp(browser, userId, { colorScheme = 'light', setup } = {}) {
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.addInitScript(() => localStorage.setItem('tasksView', 'list')); // Tasks v4: these checks use the List
   await page.route('https://static.line-scdn.net/**', (route) => route.fulfill({ contentType: 'application/javascript', body: `window.liff = { init: async () => {}, isLoggedIn: () => true, login() {}, openWindow() {}, isApiAvailable: () => false,
     getIDToken: () => null, getProfile: async () => ({ userId: '${userId}', displayName: 'Fix Tester', pictureUrl: '' }) };` }));
   if (setup) await setup(page);
@@ -61,6 +60,7 @@ const shot = (page, name) => page.screenshot({ path: `${OUTPUT}/v5fix_${name}.pn
     // ---------- A1: Recurring rules ----------
     const { page, errors } = await openApp(browser, U);
     await openTab(page, 'budgets');
+    await page.evaluate(() => openSubsPage()); // rules, repeats and subscriptions live on the Subscriptions and bills page
     await page.waitForSelector('#recurring-list .recurring-row', { timeout: 15000 });
     const geo = await page.evaluate(() => {
       const card = document.getElementById('recurring-list').getBoundingClientRect();
@@ -115,27 +115,19 @@ const shot = (page, name) => page.screenshot({ path: `${OUTPUT}/v5fix_${name}.pn
     await page.waitForSelector('.recurring-paid-label', { timeout: 8000 });
     assert((await page.textContent('#toast .toast-title')) === 'Marked paid', 'Mark paid toast');
 
-    // ---------- A3: Tasks chips ----------
+    // ---------- A3: Tasks (final design): the To-dos page replaced the summary chips ----------
     await openTab(page, 'tasks');
-    await page.waitForFunction(() => document.getElementById('tasks-summary-repeat').textContent.includes('Repeating'), null, { timeout: 15000 });
-    const chips = await page.$$eval('#tasks-summary .tasks-filter-chip', (bs) => bs.map((b) => ({ t: b.textContent.trim(), h: b.getBoundingClientRect().height, tag: b.tagName })));
-    assert(chips.length === 3 && chips.every((c) => c.h === 44 && c.tag === 'BUTTON'), `three 44px (--tap-min) chip buttons (got ${JSON.stringify(chips)})`);
-    assert(chips[0].t === 'Repeating 2' && chips[1].t.startsWith('Upcoming') && chips[2].t.startsWith('Done'), `chip labels (got ${chips.map((c) => c.t)})`);
-    assert(!(await page.textContent('#tab-tasks')).includes('Set\n') && (await page.$('.tasks-summary-label')) === null, 'no "Set" label');
-    for (const [id, list] of [['repeat', 'repeat'], ['next', 'next'], ['done', 'done']]) {
-      await page.click(`#tasks-summary-${id}`);
-      await page.waitForSelector('#tasks-list-modal:not([hidden])');
-      const ok = list === 'done'
-        ? (await page.getAttribute('#tasks-done-toggle', 'aria-expanded')) === 'true'
-        : (await page.getAttribute(`#tasks-list-tabs [data-list="${list}"]`, 'class')).includes('active');
-      assert(ok, `${id} chip opens its list`);
-      await page.click('#close-tasks-list');
-    }
-    await page.locator('#tab-tasks').screenshot({ path: `${OUTPUT}/v5fix_tasks_chips.png` });
+    await page.click('#tasks-mode-switch');
+    await page.waitForSelector('#tasks-todopage:not([hidden]) .tv-todo-head', { timeout: 15000 });
+    const sortH = await page.$eval('[data-tv-sort]', (b) => b.getBoundingClientRect().height);
+    assert(sortH >= 44, `the To-dos Sort button is tappable (got ${sortH})`);
+    await page.locator('#tab-tasks').screenshot({ path: `${OUTPUT}/v5fix_tasks_todos.png` });
+    await page.click('#tasks-cal-switch');
     await openTab(page, 'tax');
+    await page.click('[data-tax-view="deductions"]'); // board TaxC: About you sits on Deductions
     await page.waitForSelector('#tax-profile-summary', { state: 'visible', timeout: 15000 });
-    const taxRow = await page.$eval('#tax-profile-summary', (b) => { const s = getComputedStyle(b); return { cls: b.className, border: s.borderTopWidth, minH: s.minHeight, display: s.display }; });
-    assert(taxRow.cls.includes('tasks-summary') && taxRow.border === '1px' && taxRow.minH === '56px' && taxRow.display === 'flex', `Tax "You" row unchanged (got ${JSON.stringify(taxRow)})`);
+    const taxRow = await page.$eval('#tax-profile-summary', (b) => { const s = getComputedStyle(b); return { h: b.getBoundingClientRect().height, display: s.display }; });
+    assert(taxRow.h >= 44 && taxRow.display === 'flex', `Tax "About you" row is a full tappable row (got ${JSON.stringify(taxRow)})`);
     assert(errors.length === 0, `no page errors (got ${JSON.stringify(errors)})`);
     await page.context().close();
 
@@ -157,7 +149,7 @@ const shot = (page, name) => page.screenshot({ path: `${OUTPUT}/v5fix_${name}.pn
     failReports = false;
     await p2.click('#budget-hero-sub .hero-retry');
     await p2.waitForFunction(() => document.getElementById('budget-hero-amount').textContent.startsWith('฿'), null, { timeout: 10000 }).catch(() => {});
-    assert((await p2.textContent('#budget-hero-label')) === 'Left to spend' && (await p2.textContent('#budget-hero-amount')).startsWith('฿') && await p2.isVisible('#budget-hero-bar'), 'Budgets: Try again recovers');
+    assert((await p2.textContent('#budget-hero-label')).startsWith('Spent this cycle') && (await p2.textContent('#budget-hero-amount')).startsWith('฿') && await p2.isVisible('#budget-hero-bar'), 'Budgets: Try again recovers');
     await openTab(p2, 'home');
     failReports = true;
     await p2.evaluate(() => { getCache.clear(); return loadHomeTab(); });
@@ -173,9 +165,10 @@ const shot = (page, name) => page.screenshot({ path: `${OUTPUT}/v5fix_${name}.pn
     // A fresh user for the Goals and income set-up state, then seed for B2/B4/B5.
     const { page: p3, errors: e3 } = await openApp(browser, U);
     await openTab(p3, 'networth');
+    await p3.evaluate(() => openWealthMoney()); // board: goals sit in the Net worth bar's "Your money" sheet
     await p3.waitForSelector('#goals-income-list [data-goal-row="ef"]', { timeout: 15000 });
     const goalRows = await p3.$$eval('#goals-income-list [data-goal-row]', (bs) => bs.map((b) => ({ k: b.dataset.goalRow, t: b.innerText.replace(/\s+/g, ' ') })));
-    assert((await p3.$$('#tab-networth .goals-income-list')).length === 1 && goalRows.length === 2 && goalRows[0].k === 'ef' && goalRows[0].t.includes('Set up') && goalRows[1].k === 'investment' && goalRows[1].t.includes('Set up'),
+    assert((await p3.$$('#wealth-money-modal .goals-income-list')).length === 1 && goalRows.length === 2 && goalRows[0].k === 'ef' && goalRows[0].t.includes('Set up') && goalRows[1].k === 'investment' && goalRows[1].t.includes('Set up'),
       `B1: one Goals and income card, Emergency fund + Investment goal in Set up (got ${JSON.stringify(goalRows)})`);
     assert((await p3.$('#goals-empty')) === null && (await p3.$('#tab-networth #goal-card')) === null && (await p3.$('#tab-networth #div-card')) === null, 'B1: the standalone cards and the dashed empty card are gone');
     // Add goal -> chooser with all three while unset
@@ -185,7 +178,7 @@ const shot = (page, name) => page.screenshot({ path: `${OUTPUT}/v5fix_${name}.pn
     await p3.click('#add-goal-modal .sheet-close');
     // Emergency fund sheet: set it up
     const acct = (await api(`/accounts/${U}`, { method: 'POST', body: JSON.stringify({ account_name: 'Savings', account_type: 'bank', balance: 84251 }) })).body.account;
-    await p3.evaluate(() => { getCache.clear(); return loadNetWorthTab(); });
+    await p3.evaluate(() => { getCache.clear(); openWealthMoney(); return loadNetWorthTab(); });
     await p3.click('#goals-income-list [data-goal-row="ef"]');
     await p3.waitForSelector('#ef-modal:not([hidden])');
     await p3.fill('#setting-ef-goal', '150000');
@@ -193,8 +186,9 @@ const shot = (page, name) => page.screenshot({ path: `${OUTPUT}/v5fix_${name}.pn
     await Promise.all([p3.waitForResponse((r) => r.url().includes('/emergency-fund')), p3.click('#save-emergency-fund')]);
     await p3.waitForSelector('#ef-modal', { state: 'hidden', timeout: 8000 });
     const efRow = await p3.innerText('#goals-income-list [data-goal-row="ef"]');
-    assert(efRow.includes('฿84,251 of ฿150,000 · Savings') && efRow.includes('56%') && (await p3.$('#goals-income-list [data-goal-row="ef"] .bar')) !== null, `B1: Emergency fund row after saving (got ${efRow.replace(/\s+/g, ' ')})`);
+    assert(efRow.includes('฿84,251 of ฿150,000') && efRow.includes('Linked to Savings · 56%') && (await p3.$('#goals-income-list [data-goal-row="ef"] .bar')) !== null, `B1: Emergency fund row after saving (got ${efRow.replace(/\s+/g, ' ')})`);
     assert((await p3.textContent('#toast .toast-title')) === 'Emergency fund saved', 'B1: saved toast');
+    await p3.evaluate(() => openWealthMoney());
     await p3.click('#add-goal-button');
     await p3.waitForSelector('#add-goal-modal:not([hidden])');
     assert(await p3.isHidden('[data-add-goal="ef"]'), 'B1: chooser drops Emergency fund once it is set');
@@ -207,16 +201,16 @@ const shot = (page, name) => page.screenshot({ path: `${OUTPUT}/v5fix_${name}.pn
     await p3.evaluate(() => { getCache.clear(); return loadNetWorthTab(); });
     await p3.waitForSelector('#holdings-list .holding-row', { timeout: 15000 });
     const hold = await p3.$$eval('#holdings-list .holding-row', (rows) => rows.map((r) => {
-      const end = r.querySelector('.row-end');
+      const end = r.querySelector('.wealth-row-end');
       const lh = parseFloat(getComputedStyle(end.firstElementChild).lineHeight) || 20;
-      return { value: r.querySelector('.holding-value').textContent, lines: end.children.length, h: end.getBoundingClientRect().height, lh, meta: r.querySelector('.row-meta').textContent };
+      return { value: r.querySelector('.holding-value').textContent, lines: end.children.length, h: end.getBoundingClientRect().height, lh, meta: r.querySelector('.wealth-row-sub').textContent };
     }));
     assert(hold.length >= 1 && hold.every((x) => x.value.startsWith('฿') && x.lines <= 2 && x.h <= 44), `B2: every holding value starts with ฿, right column <= 2 lines (got ${JSON.stringify(hold)})`);
-    assert(voo && hold[0].meta.includes('% of portfolio'), 'B2: meta "{Type} · x% of portfolio"');
+    assert(voo && hold[0].meta === '100 units · Mutual fund', `B2: meta "{units} · {kind}" (board InvestC) (got ${hold[0].meta})`);
     await p3.locator('#tab-networth').screenshot({ path: `${OUTPUT}/v5fix_wealth_light.png` });
 
     // B3: every sheet header has a close button
-    const sheets = await p3.$$eval('.modal', (ms) => ms.map((m) => ({ id: m.id, close: !!m.querySelector(':scope > .modal-content > .sheet-close[aria-label="Close"]') })));
+    const sheets = await p3.$$eval('.modal', (ms) => ms.map((m) => ({ id: m.id, close: !!m.querySelector(':scope > .modal-content > .sheet-close[aria-label="Close"]') || (m.id === 'holding-detail-modal' && !!m.querySelector(':scope > .modal-content > .sheet-close[aria-label="Back to Invest"]')) })));
     const missing = sheets.filter((x) => x.id !== 'confirm-modal' && !x.close).map((x) => x.id);
     assert(missing.length === 0 && sheets.length > 25, `B3: every .modal has a header Close button (missing ${JSON.stringify(missing)})`);
     await openTab(p3, 'home');
@@ -237,8 +231,9 @@ const shot = (page, name) => page.screenshot({ path: `${OUTPUT}/v5fix_${name}.pn
 
     // B6: Shared bills empty state + New bill (Account in the redesign)
     await p3.evaluate(() => switchTab('more'));
-    assert(await p3.isVisible('#bills-empty-state') && (await p3.getAttribute('#bills-empty-state', 'class')).includes('empty-dashed') && (await p3.textContent('#bills-empty-state')).startsWith('No shared bills yet.'), 'B6: dashed empty state');
-    await p3.click('#new-bill-button');
+    await p3.waitForTimeout(800);
+    assert(await p3.isHidden('#more-shared-bills'), 'B6: no shared bills -> the section is left out (final design)');
+    await p3.evaluate(() => openBillModal()); // new bills start from Split
     await p3.waitForSelector('#bill-modal:not([hidden])');
     assert(true, 'B6: New bill opens the bill sheet');
     await p3.click('#bill-modal .sheet-close');
@@ -254,11 +249,9 @@ const shot = (page, name) => page.screenshot({ path: `${OUTPUT}/v5fix_${name}.pn
     if (inSeason) {
       await p3.waitForSelector('#home-tax:not([hidden])', { timeout: 15000 });
       await p3.waitForFunction(() => /^File PND 9[01] by 31 Mar$/.test(document.getElementById('home-tax-meta').textContent), null, { timeout: 15000 }).catch(() => {});
-      const taxRow = await p3.$eval('#home-tax-row', (row) => [...row.querySelectorAll('.row-title, .row-meta, .row-value, .row-sub')].filter((n) => n.offsetParent).map((n) => ({ t: n.textContent, over: n.scrollWidth > n.clientWidth })));
-      assert(taxRow.every((x) => !x.over) && taxRow.some((x) => /^File PND 9[01] by 31 Mar$/.test(x.t)), `B4: nothing in the tax row is cut off (got ${JSON.stringify(taxRow)})`);
+      const taxRow = await p3.$eval('#home-tax', (row) => [...row.querySelectorAll('.money-tile-label, .money-tile-value, .money-tile-sub')].filter((n) => n.offsetParent).map((n) => ({ t: n.textContent, over: n.scrollWidth > n.clientWidth })));
+      assert(taxRow.every((x) => !x.over) && taxRow.some((x) => /^File PND 9[01] by 31 Mar$/.test(x.t)), `B4: nothing in the tax tile is cut off (got ${JSON.stringify(taxRow)})`);
       await p3.locator('#home-tax').screenshot({ path: `${OUTPUT}/v5fix_home_tax.png` });
-      const save = await p3.isVisible('#home-tax-save');
-      assert(!save || ((await p3.textContent('#home-tax-save')) === `Save up to${await p3.textContent('#home-tax-save-amount')}` && /^฿[\d,]+$/.test(await p3.textContent('#home-tax-save-amount'))), 'B4: "Save up to ฿x" sits on the right');
     } else {
       assert(true, 'B4: tax row is out of season today (skipped)');
     }

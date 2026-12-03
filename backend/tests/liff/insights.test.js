@@ -45,16 +45,16 @@ const lastMonth = (day) => { const d = new Date(Date.now() + 7 * 3600000); retur
     await page.evaluate(() => openReport(-1));
     await page.waitForFunction(() => document.querySelector('#report-body .report-totals'), null, { timeout: 10000 });
     const body = await page.innerText('#report-body');
-    assert(body.includes('Income') && body.includes('Food') && body.includes('117% of ฿3,000 budget') && body.includes('Largest expenses') && body.includes('New phone case'), 'report sheet: totals, budget %, largest expenses');
-    assert(await page.isDisabled('#report-next') === false, 'can step forward to the current period');
-    await page.click('#report-prev');
+    assert(body.includes('Income') && body.includes('Food') && body.includes('Categories against budget') && body.includes('Over by') && body.includes('Biggest expenses') && body.includes('New phone case'), 'report sheet (board): totals, categories against budget, biggest expenses');
+    await page.evaluate(() => openReport(-2));
     await page.waitForFunction(() => document.getElementById('report-status').hidden, null, { timeout: 10000 });
     assert((await page.textContent('#report-body')).includes('Nothing was logged') || (await page.textContent('#report-body')).length > 0, 'previous period loads');
     await page.screenshot({ path: `${OUTPUT}/insights_report.png`, fullPage: true });
-    await page.click('#close-report');
+    await page.click('#report-modal .sheet-close');
 
     // --- Budgets: repeat payments ---
     await openTab(page, 'budgets');
+    await page.evaluate(() => openSubsPage()); // rules, repeats and subscriptions live on the Subscriptions and bills page
     await page.waitForSelector('#repeat-list:not([hidden]) [data-repeat]', { timeout: 15000 });
     const cards = await page.$$eval('#repeat-list [data-repeat] .tax-sg-title', (ts) => ts.map((t) => t.textContent));
     assert(cards.includes('NETFLIX.COM') && cards.includes('TRUEMOVE H'), `repeat payments listed (got ${JSON.stringify(cards)})`);

@@ -54,7 +54,7 @@ const chartState = (page) => page.evaluate(() => {
   // --- Home investments card -> Net Worth ---
   await page.waitForSelector('#home-investments-card:not([hidden])', { timeout: 15000 });
   const homeText = (await page.textContent('#home-investments-card')).replace(/\s+/g, ' ');
-  assert(homeText.includes('Investments') && homeText.includes('฿87,500.00') && homeText.includes('+฿100.00'), `Home investments card: total + today's gain (got "${homeText.trim()}")`);
+  assert(homeText.includes('Net worth') && /฿[\d,]+/.test(homeText) && homeText.includes('+฿100 today'), `Home Net worth tile: total + today's gain (got "${homeText.trim()}")`);
   await page.click('#home-investments-card');
   await page.waitForSelector('#tab-networth:not([hidden])');
   assert(await page.isVisible('#tab-networth:not([hidden])') && await page.isVisible('.nav-tab[data-tab="wealth"].active'), 'tapping it switches to Invest (Wealth lit)');
@@ -63,18 +63,17 @@ const chartState = (page) => page.evaluate(() => {
   await page.waitForSelector('#perf-card:not([hidden])', { timeout: 20000 });
   await page.waitForFunction(() => window.Chart && window.Chart.getChart(document.getElementById('perf-chart')), null, { timeout: 15000 });
   assert(await page.isVisible('#perf-chart'), 'performance card renders a canvas');
-  assert((await page.textContent('#perf-total-value')) === '฿87,500.00', `big total value in ฿ (got "${await page.textContent('#perf-total-value')}")`);
-  const gains = await page.$$eval('.perf-gain-value', (cells) => cells.map((c) => c.textContent));
-  assert(gains[0] === '+฿100.00 (+0.11%)' && /^[+-]฿/.test(gains[1]) && /^[+-]฿[\d,.]+ \([+-][\d.]+%\)$/.test(gains[2]), `Today / Yesterday / All gain row (got ${JSON.stringify(gains)})`);
+  // Board InvestC: hero on the page ("Investments · 2 holdings", value, today, the range), Ember area chart, 6M default.
+  assert((await page.textContent('#portfolio-total-value')) === '฿87,500' && (await page.textContent('#inv-count')) === ' · 2 holdings', `hero: value and holdings count (got "${await page.textContent('#portfolio-total-value')}${await page.textContent('#inv-count')}")`);
+  assert((await page.textContent('#inv-day')) === '+฿100 (+0.11%)', `hero: today's gain (got "${await page.textContent('#inv-day')}")`);
+  assert(/^[+−]฿[\d,]+ \([+−][\d.]+%\)$/.test(await page.textContent('#inv-period')) && (await page.textContent('#inv-period-label')) === 'past 6 months', `hero: gain over the range (got "${await page.textContent('#inv-period')} ${await page.textContent('#inv-period-label')}")`);
   let chart = await chartState(page);
-  assert(chart.datasets.map((d) => d.label).join() === 'Portfolio,Invested' && chart.datasets[1].dash, `Value view: portfolio vs dashed invested (got ${JSON.stringify(chart.datasets)})`);
-  assert(chart.labels.length === expected.points.length && chart.labels[0] === expected.start_date, `1Y chart has the endpoint's points (got ${chart.labels.length})`);
+  const expected6m = (await api(`/portfolio/${U}/performance?range=6m`)).body;
+  assert(chart.datasets.map((d) => d.label).join() === 'Portfolio' && !chart.datasets[0].dash, `one Portfolio line, no Invested line (got ${JSON.stringify(chart.datasets)})`);
+  assert(chart.labels.length === expected6m.points.length && chart.labels[0] === expected6m.start_date, `6M chart has the endpoint's points (got ${chart.labels.length})`);
   const accentLight = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--brand').trim());
-  assert(chart.datasets[0].color === accentLight, 'portfolio line uses --brand (Clay)');
-
-  const bench = async (id) => (await page.textContent(`#perf-benchmark-${id}`)).replace(/\s+/g, ' ').trim();
-  assert(/S&P 500 [\d,]+\.\d\d [+-][\d.]+% today · [+-][\d.]+% 1Y/.test(await bench('sp500')), `S&P 500 card: level, day %, range % (got "${await bench('sp500')}")`);
-  assert(/SET [\d,]+\.\d\d [+-][\d.]+% today · [+-][\d.]+% 1Y/.test(await bench('set')), `SET card (got "${await bench('set')}")`);
+  assert(chart.datasets[0].color === accentLight, 'portfolio line uses --brand (Ember)');
+  assert(expected.points.length > 0, 'performance endpoint answers for 1Y too');
 
   // --- Range pill refetches + redraws ---
   const [rangeResponse] = await Promise.all([
@@ -85,31 +84,18 @@ const chartState = (page) => page.evaluate(() => {
   await page.waitForFunction(() => window.Chart.getChart(document.getElementById('perf-chart')).data.labels.length <= 32, null, { timeout: 10000 });
   chart = await chartState(page);
   assert(chart.labels.length >= 28 && chart.labels.length <= 32 && chart.labels[0] === daysAgo(chart.labels.length - 1), `chart redrawn with ~31 daily points (got ${chart.labels.length})`);
-  assert(await page.isVisible('[data-perf-range="1m"].active') && !(await page.isVisible('[data-perf-range="1y"].active')), 'active pill follows the range');
-  assert((await bench('sp500')).endsWith('1M'), 'benchmark range change relabelled 1M');
-
-  // --- Value | Return ---
-  await page.click('[data-perf-view="return"]');
-  chart = await chartState(page);
-  assert(chart.datasets.map((d) => d.label).join() === 'Portfolio,SET', `Return view: TWR vs SET, no S&P line (got ${chart.datasets.map((d) => d.label)})`);
+  assert(await page.isVisible('[data-perf-range="1m"].active') && !(await page.isVisible('[data-perf-range="6m"].active')), 'active pill follows the range');
+  assert((await page.textContent('#inv-period-label')) === 'past month', 'hero range label follows the pill');
   const pillBox = await page.$eval('[data-perf-range="ytd"]', (b) => b.getBoundingClientRect().height);
-  const toggleBox = await page.$eval('[data-perf-view="value"]', (b) => b.getBoundingClientRect().height);
-  assert(pillBox >= 44 && toggleBox >= 44, `range pills and toggle are >= 44px tall (got ${pillBox}, ${toggleBox})`);
-  // All 8 range pills fit the card with no sideways scroll, labels unclipped, down to a 360px phone.
+  assert(pillBox >= 44, `range pills are >= 44px tall (got ${pillBox})`);
+  // The 5 range pills fit with no sideways scroll, down to a 360px phone.
   for (const width of [390, 360]) {
     await page.setViewportSize({ width, height: 844 });
     const fit = await page.$eval('.perf-range-pills', (row) => {
-      const box = row.getBoundingClientRect();
       const pills = [...row.querySelectorAll('.range-pill')];
-      return {
-        overflow: row.scrollWidth - row.clientWidth,
-        inside: pills.every((p) => { const b = p.getBoundingClientRect(); return b.left >= box.left - 0.5 && b.right <= box.right + 0.5; }),
-        clipped: pills.filter((p) => p.scrollWidth > p.clientWidth).map((p) => p.textContent),
-        minWidth: Math.min(...pills.map((p) => p.getBoundingClientRect().width)),
-      };
+      return { overflow: row.scrollWidth - row.clientWidth, clipped: pills.filter((p) => p.scrollWidth > p.clientWidth).map((p) => p.textContent), n: pills.length };
     });
-    assert(fit.overflow <= 0 && fit.inside && fit.clipped.length === 0 && fit.minWidth >= 30,
-      `at ${width}px all 8 range pills fit, no scroll, no clipped label (got ${JSON.stringify(fit)})`);
+    assert(fit.n === 5 && fit.overflow <= 0 && fit.clipped.length === 0, `at ${width}px the 5 range pills fit, no scroll, no clipped label (got ${JSON.stringify(fit)})`);
   }
   await page.setViewportSize({ width: 390, height: 844 });
   // The Performance pills share the .range-pill class with the Transactions range row;
@@ -124,7 +110,8 @@ const chartState = (page) => page.evaluate(() => {
   await page.evaluate(() => setTheme('dark'));
   const darkChart = await chartState(page);
   const darkText = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--muted-foreground').trim());
-  assert(darkChart.id !== chart.id && darkChart.datasets[1].color === darkText && darkText !== lightText, `theme change re-creates the chart with dark token colors (SET line ${darkChart.datasets[1].color})`);
+  const darkBrand = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--brand').trim());
+  assert(darkChart.id !== chart.id && darkChart.datasets[0].color === darkBrand && darkText !== lightText, `theme change re-creates the chart with dark token colors (line ${darkChart.datasets[0].color})`);
   await page.$eval('#perf-card', (c) => c.scrollIntoView());
   await page.screenshot({ path: `${OUTPUT}/performance_dark.png` });
   await page.evaluate(() => setTheme('system'));
@@ -138,9 +125,8 @@ const chartState = (page) => page.evaluate(() => {
   await blocked.page.waitForSelector('#perf-card:not([hidden])', { timeout: 20000 });
   await blocked.page.waitForFunction(() => document.getElementById('perf-note').textContent === 'Chart unavailable', null, { timeout: 10000 }).catch(() => {});
   assert((await blocked.page.textContent('#perf-note')) === 'Chart unavailable' && (await blocked.page.isHidden('#perf-chart-wrap')), 'CDN blocked -> "Chart unavailable", no canvas');
-  assert((await blocked.page.textContent('#perf-total-value')) === '฿87,500.00' && /\d/.test(await blocked.page.textContent('#perf-benchmark-sp500 .perf-benchmark-level')), 'total, gains and benchmark cards still render without Chart.js');
-  await blocked.page.click('[data-perf-view="return"]');
-  await blocked.page.click('[data-perf-range="3m"]');
+  assert((await blocked.page.textContent('#portfolio-total-value')) === '฿87,500' && (await blocked.page.textContent('#inv-day')).startsWith('+฿100'), 'hero still renders without Chart.js');
+  await blocked.page.click('[data-perf-range="ytd"]');
   await blocked.page.waitForTimeout(500);
   assert((await blocked.page.$$('#holdings-list .holding-row')).length === 2, 'the rest of the Net Worth tab still works');
   assert(blocked.errors.length === 0, `no page JS errors without Chart.js (got ${JSON.stringify(blocked.errors)})`);

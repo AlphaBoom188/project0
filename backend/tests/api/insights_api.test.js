@@ -33,8 +33,8 @@ const daysAgo = (n) => new Date(Date.now() - n * 86400000).toISOString().replace
     const rows = [
       ...[1, 2, 3, 4].map((k) => ({ amount: 419, type: 'expense', category_id: other.id, description: 'NETFLIX.COM', transaction_date: monthsAgoOn(k, 10) })), // same day each month, whatever today is
       ...[1, 2, 3].map((k) => ({ amount: 799, type: 'expense', category_id: other.id, description: 'TRUEMOVE H 0812345678', transaction_date: monthsAgoOn(k, 20) })), // one per calendar month on any day
-      ...[0, 30, 60].map((d) => ({ amount: 199, type: 'expense', category_id: other.id, description: 'YouTube Premium', transaction_date: daysAgo(d + 3) })),
-      ...[0, 30, 60].map((d) => ({ amount: 149, type: 'expense', category_id: other.id, description: 'SPOTIFY', transaction_date: daysAgo(d + 6) })),
+      ...[1, 2, 3].map((k) => ({ amount: 199, type: 'expense', category_id: other.id, description: 'YouTube Premium', transaction_date: monthsAgoOn(k, 12) })), // one per month, whatever today is
+      ...[1, 2, 3].map((k) => ({ amount: 149, type: 'expense', category_id: other.id, description: 'SPOTIFY', transaction_date: monthsAgoOn(k, 16) })),
       { amount: 120, type: 'expense', category_id: other.id, description: 'coffee', transaction_date: daysAgo(4) },
       { amount: 55, type: 'expense', category_id: other.id, description: 'water', transaction_date: new Date().toISOString() }, // the current cycle always has one entry, even on its first days
       { amount: 30000, type: 'income', category_id: income.id, description: 'Freelance', transaction_date: daysAgo(5) },

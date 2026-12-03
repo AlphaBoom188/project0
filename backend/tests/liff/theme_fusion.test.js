@@ -58,7 +58,7 @@ const css = (page, sel, prop) => page.evaluate(([s, p]) => getComputedStyle(docu
   assert(JSON.stringify(navs) === JSON.stringify(['home:Home', 'tasks:Tasks', 'financial:Financial', 'wealth:Wealth', 'account:Account']), `nav is Home Tasks Financial Wealth Account (${navs})`);
   await page.evaluate(() => switchTab('settings'));
   const modes = await page.$$eval('[data-theme-option]', (b) => b.map((x) => x.textContent.trim()));
-  assert(JSON.stringify(modes) === JSON.stringify(['Match phone', 'Light', 'Dark']), `Appearance: Match phone, Light, Dark (${modes})`);
+  assert(JSON.stringify(modes) === JSON.stringify(['Light', 'Dark', 'Match phone']), `Appearance: Light, Dark, Match phone (${modes})`);
   await page.click('#theme-option-dark');
   bad = await check(page, DARK);
   assert(bad.length === 0 && (await page.evaluate(() => localStorage.getItem('theme'))) === 'dark', `Dark: the dark values, saved (${bad.join(', ') || 'all match'})`);

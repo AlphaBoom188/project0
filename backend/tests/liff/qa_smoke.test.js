@@ -65,6 +65,7 @@ async function cleanup() {
 
     // 3. Export / Import sheet
     await openTab(page, 'transactions');
+    await page.evaluate(() => setTxnTools(true)); // History tools sit behind the search button (final boards)
     await page.click('#txn-data-button');
     await page.waitForSelector('#data-modal:not([hidden])');
     assert(await page.isVisible('#export-csv-button'), 'Export / Import sheet opens');

@@ -37,6 +37,7 @@ async function openApp(browser, { blockChart = false, failPortfolio = false } = 
   await page.goto(`${BASE}/liff/`);
   await page.waitForSelector('#app:not([hidden])', { timeout: 15000 });
   await openTab(page, 'networth');
+  await page.evaluate(() => openWealthMoney()); // board: goals live in the Net worth bar's "Your money" sheet
   await page.waitForSelector('#goals-income-list [data-goal-row="investment"]', { timeout: 20000 });
   return { page, errors };
 }
@@ -44,6 +45,7 @@ async function openApp(browser, { blockChart = false, failPortfolio = false } = 
 const invRow = '#goals-income-list [data-goal-row="investment"]';
 async function openGoalSheet(page) {
   await page.waitForFunction((sel) => !document.querySelector(sel).textContent.includes('Set up'), invRow, { timeout: 15000 });
+  await page.evaluate(() => openWealthMoney());
   await page.click(invRow);
   await page.waitForSelector('#goal-body', { state: 'visible', timeout: 15000 });
 }
@@ -86,6 +88,7 @@ async function saveGoal(page) {
   assert((await height(page, invRow)) >= 56, 'the row is >= 56px tall');
 
   // --- Set up through the sheet ---
+  await page.evaluate(() => openWealthMoney());
   await page.click(invRow);
   await page.waitForSelector('#goal-modal:not([hidden])');
   assert((await page.inputValue('#goal-field-start-date')) === today && (await page.inputValue('#goal-field-start-value')) === '42000', 'defaults: start date = today (Bangkok), start value = portfolio value in whole baht');

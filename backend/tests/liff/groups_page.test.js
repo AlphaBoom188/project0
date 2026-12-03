@@ -36,8 +36,10 @@ let seed;
   await page.waitForSelector('#groups-page-list .group-row', { timeout: 15000 });
   assert((await shown(page)) === 'tab-groups', 'More > LINE groups opens the Groups page');
   assert(await page.evaluate(() => document.querySelector('.nav-tab.active')?.dataset.tab) === 'account' && await page.isHidden('#fab-add'), 'nav shows Account; no Add button');
-  const hero = await page.evaluate(() => ({ amount: document.getElementById('groups-hero-amount').textContent, sub: document.getElementById('groups-hero-sub').textContent, owe: document.getElementById('groups-owe').textContent, owed: document.getElementById('groups-owed').textContent }));
-  assert(hero.amount === '−฿155' && hero.owe === '฿200' && hero.owed === '฿45' && hero.sub.startsWith('You owe overall · 2 open bills'), `hero: net, you owe, owed to you (got ${JSON.stringify(hero)})`);
+  const hero = await page.evaluate(() => ({ owe: document.getElementById('groups-owe').textContent, owed: document.getElementById('groups-owed').textContent }));
+  assert(hero.owe === '฿200' && hero.owed === '฿45', `stat cards: owed to you, you owe (got ${JSON.stringify(hero)})`);
+  const rowEnd = await page.$eval('#groups-page-list .group-row', (r) => [r.querySelector('.row-meta').textContent, r.querySelector('.groups-end').textContent]);
+  assert(/^\d+ people · \d+ open bills?$/.test(rowEnd[0]) && rowEnd[1].includes('Owed to you'), `group row: people · open bills, what is owed (got ${JSON.stringify(rowEnd)})`);
   const rows = await page.$$eval('#groups-page-list .group-row', (rs) => rs.map((r) => r.querySelector('.category-name').textContent));
   assert(rows.length === 1 && rows[0] === 'Test Trip' && await page.isHidden('#groups-empty'), `one group row (got ${JSON.stringify(rows)})`);
   await page.screenshot({ path: `${OUTPUT}/groups_page.png` });
@@ -71,7 +73,7 @@ let seed;
   const NOBODY = `test_grp_nobody_${Date.now().toString(36)}`;
   const nobody = await openApp(browser, NOBODY, '?tab=groups');
   await nobody.page.waitForSelector('#groups-empty:not([hidden])', { timeout: 15000 }).catch(() => {});
-  assert(await nobody.page.isVisible('#groups-empty') && await nobody.page.isHidden('#groups-page-list') && (await nobody.page.textContent('#groups-hero-sub')) === 'No groups yet', 'no groups: how-to empty state');
+  assert(await nobody.page.isVisible('#groups-empty') && await nobody.page.isHidden('#groups-page-list') && await nobody.page.isHidden('#groups-hero'), 'no groups: how-to empty state');
 
   // --- Load failure: error state with Try again ---
   const broken = await openApp(browser, ids.C);

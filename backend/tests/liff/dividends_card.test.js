@@ -32,8 +32,10 @@ async function openApp(browser, { blockChart = false } = {}) {
   await page.goto(`${BASE}/liff/`);
   await page.waitForSelector('#app:not([hidden])', { timeout: 15000 });
   await openTab(page, 'networth');
-  await page.waitForSelector('#goals-income-list [data-goal-row="dividends"]', { timeout: 20000 });
-  await page.click('#goals-income-list [data-goal-row="dividends"]');
+  // Board InvestC: Invest > Dividends, then "Last 12 months and yield" opens the chart sheet.
+  await page.click('[data-inv-view="divs"]');
+  await page.waitForFunction(() => typeof divData !== 'undefined' && divData !== null, null, { timeout: 30000 });
+  await page.click('#inv-div-chart');
   await page.waitForSelector('#div-card', { state: 'visible', timeout: 20000 });
   return { page, errors };
 }
@@ -121,12 +123,16 @@ const chartState = (page) => page.evaluate(() => {
   await page.evaluate(() => setTheme('system'));
 
   // --- Goals and income row ---
-  const divRow = await page.innerText('#goals-income-list [data-goal-row="dividends"]');
-  assert(divRow.includes('Dividends') && divRow.includes(baht(expected.summary.trailing_12m_thb).replace(/\.\d\d$/, '')) && divRow.includes('Last 12 months'), `Dividends row (got ${divRow.replace(/\s+/g, ' ')})`);
   await page.click('#div-modal .sheet-close');
+  // --- Dividends view: this year's received total and one row per payment ---
+  const divYear = String(new Date(Date.now() + 7 * 3600e3).getUTCFullYear());
+  const received = expected.holdings.flatMap((h) => h.events.filter((e) => e.kind === 'received'));
+  const yearTotal = Math.round(received.filter((e) => e.ex_date.startsWith(divYear)).reduce((a, e) => a + (e.amount_thb || 0), 0));
+  assert((await page.textContent('#inv-div-total')) === `฿${yearTotal.toLocaleString('en-US')}` && (await page.$$('#inv-divs [data-div]')).length === received.length, `Dividends view: ${divYear} total and rows (got ${await page.textContent('#inv-div-total')}, ${(await page.$$('#inv-divs [data-div]')).length} rows)`);
   await page.waitForSelector('#div-modal', { state: 'hidden' });
 
   // --- Holding detail sheet ---
+  await page.click('[data-inv-view="holdings"]');
   await page.locator('#holdings-list .holding-row', { hasText: 'AAPL' }).click();
   await page.waitForSelector('#holding-detail-modal:not([hidden])');
   await page.waitForSelector('#holding-stat-dividends-row:not([hidden])');

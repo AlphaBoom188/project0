@@ -262,7 +262,7 @@ function renderSalaryCard(txns) {
     card.id = 'salary-card';
     card.className = 'card salary-card';
     const list = document.getElementById('txn-full-list');
-    list.parentElement.insertBefore(card, list.parentElement.querySelector('.period-card, #txn-period-card') || list);
+    list.parentElement.insertBefore(card, document.getElementById('txn-type-chips') || list); // final boards: under the balance, above the type chips
   }
   card.hidden = false;
   card.innerHTML = `<div class="salary-main"><p class="salary-title">Salary ${formatBaht(pay.amount)} came in</p><p class="row-meta">Split it across accounts and goals</p></div>

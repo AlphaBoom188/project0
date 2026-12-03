@@ -35,6 +35,7 @@ async function cleanup() {
   await page.goto(`${BASE}/liff/`);
   await page.waitForSelector('#app:not([hidden])', { timeout: 15000 });
   await openTab(page, 'budgets');
+  await page.evaluate(() => openSubsPage()); // rules, repeats and subscriptions live on the Subscriptions and bills page
   // v5: recurring rules are always visible (no Advanced toggle)
   await page.waitForSelector('.recurring-row', { timeout: 8000 });
 

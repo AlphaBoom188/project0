@@ -36,15 +36,16 @@ const at = (m, d) => `${year}-${String(m).padStart(2, '0')}-${String(d).padStart
     await page.waitForSelector('#app:not([hidden])', { timeout: 15000 });
     await openTab(page, 'tax');
     // In Jan-Apr the tab opens on last year: switch to this one.
-    await page.waitForSelector('#tax-years .segment', { timeout: 15000 });
-    await page.click(`#tax-years [data-year="${year + 543}"]`).catch(() => {});
+    await page.waitForSelector('#tax-years .segment', { state: 'attached', timeout: 15000 });
+    if (!(await page.$(`#tax-years .segment.active[data-year="${year + 543}"]`))) { await page.click('#tax-year-pill'); await page.click(`#tax-years [data-year="${year + 543}"]`).catch(() => {}); }
     await page.waitForSelector('#tax-suggestions .tax-sg', { timeout: 30000 });
     const cards = await page.$$eval('#tax-suggestions .tax-sg', (cs) => cs.map((c) => c.querySelector('.tax-sg-title').textContent));
     assert(cards.includes('Salary from your deposits') && cards.includes('Life insurance (10+ years)') && cards.includes('RMF'), `three cards (got ${JSON.stringify(cards)})`);
     const rmf = await page.innerText('.tax-sg:has-text("RMF")');
-    assert(rmf.includes('฿15,000') && rmf.includes('From your portfolio') && rmf.includes('UIRMF'), 'RMF card: amount, source, fund');
+    // Board TaxC finds: bold title and amount, then why and the tax effect; Not now / Add to my tax.
+    assert(rmf.includes('฿15,000') && rmf.includes('UIRMF') && rmf.includes('Add to my tax') && rmf.includes('Not now'), 'RMF card: amount, fund, actions');
     const salary = await page.innerText('.tax-sg:has-text("Salary from your deposits")');
-    assert(salary.includes('Likely') && /Raises your tax|No change/.test(salary) && salary.includes('50 ทวิ'), 'salary card: confidence, tax effect, note');
+    assert(/Raises your tax|No change/.test(salary) && salary.includes('50 ทวิ'), 'salary card: tax effect, note');
     await page.click('.tax-sg:has-text("Salary from your deposits") summary');
     assert((await page.$$('.tax-sg:has-text("Salary from your deposits") .tax-sg-sources li')).length === 3, 'sources expand: 3 deposits');
     await page.screenshot({ path: `${OUTPUT}/tax_suggestions.png`, fullPage: true });
@@ -52,7 +53,7 @@ const at = (m, d) => `${year}-${String(m).padStart(2, '0')}-${String(d).padStart
     // --- Add salary ---
     await Promise.all([page.waitForResponse((r) => r.url().includes('/accept')), page.click('.tax-sg:has-text("Salary from your deposits") [data-sg-action="accept"]')]);
     await page.waitForFunction(() => document.querySelectorAll('#tax-incomes .tax-income-row').length === 1, null, { timeout: 10000 });
-    assert((await page.innerText('#tax-incomes')).includes('Salary from your deposits'), 'income line added (payer = the suggestion)');
+    assert((await page.textContent('#tax-incomes')).includes('Salary from your deposits'), 'income line added (payer = the suggestion)');
     assert(!(await page.$('.tax-sg:has-text("Salary from your deposits")')), 'the card goes away once added');
     // the RMF card now shows a tax effect against the new income
     const rmfAfter = await page.innerText('.tax-sg:has-text("RMF")');
@@ -69,7 +70,7 @@ const at = (m, d) => `${year}-${String(m).padStart(2, '0')}-${String(d).padStart
     // --- Accept a claim ---
     await Promise.all([page.waitForResponse((r) => r.url().includes('/accept')), page.click('.tax-sg:has-text("RMF") [data-sg-action="accept"]')]);
     await page.waitForFunction(() => document.querySelector('[data-deduction="rmf"]') && document.querySelector('.tax-ded-row:has([data-deduction="rmf"])').textContent.includes('15,000'), null, { timeout: 10000 });
-    assert((await page.innerText('.tax-ded-row:has([data-deduction="rmf"])')).includes('paid ฿15,000'), 'RMF claim set in the checklist');
+    assert((await page.textContent('.tax-ded-row:has([data-deduction="rmf"])')).includes('You entered ฿15,000'), 'RMF claim set in the checklist');
     assert(errors.length === 0, `no page errors (got ${JSON.stringify(errors)})`);
     await page.context().close();
   } finally {

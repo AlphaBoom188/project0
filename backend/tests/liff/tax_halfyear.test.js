@@ -32,8 +32,9 @@ const call = (method, p, body) => fetch(`${BASE}/api${p}`, { method, headers: { 
     await page.goto(`${BASE}/liff/`);
     await page.waitForSelector('#app:not([hidden])', { timeout: 15000 });
     await openTab(page, 'tax');
-    await page.waitForSelector('#tax-years .segment', { timeout: 15000 });
-    if (!(await page.$('#tax-years .segment.active[data-year="2569"]'))) await page.click('#tax-years [data-year="2569"]');
+    await page.waitForSelector('#tax-years .segment', { state: 'attached', timeout: 15000 });
+    if (!(await page.$('#tax-years .segment.active[data-year="2569"]'))) { await page.click('#tax-year-pill'); await page.click('#tax-years [data-year="2569"]'); }
+    await page.click('[data-tax-view="income"]');
     await page.waitForSelector('#tax-half:not([hidden])', { timeout: 15000 });
 
     const today = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
@@ -47,6 +48,8 @@ const call = (method, p, body) => fetch(`${BASE}/api${p}`, { method, headers: { 
     await Promise.all([page.waitForResponse((x) => x.url().includes('/half-year')), page.click('#tax-half-save')]);
     await page.waitForFunction(() => document.getElementById('tax-half-status').dataset.state === 'done', null, { timeout: 10000 });
     assert((await page.textContent('#tax-half-tax')) === '฿0' && !(await page.innerText('#tax-half-lines')).includes('Estimate'), 'entered amount: 400k - 60% - 30k = 130k -> ฿0');
+    await page.click('[data-tax-view="plan"]');
+    await page.click('#tax-bd-toggle');
     const brk = (await page.innerText('#tax-breakdown')).replace(/\s+/g, ' ');
     assert(brk.includes('Paid with PND 94 - ฿1,000') && (await page.textContent('#tax-hero-sub')).includes('paid with PND 94 ฿1,000'), 'credited on the annual return (breakdown and hero)');
     await page.screenshot({ path: `${OUTPUT}/tax_halfyear.png`, fullPage: true });
@@ -57,8 +60,8 @@ const call = (method, p, body) => fetch(`${BASE}/api${p}`, { method, headers: { 
     await page.reload();
     await page.waitForSelector('#app:not([hidden])', { timeout: 15000 });
     await openTab(page, 'tax');
-    await page.waitForSelector('#tax-incomes .tax-income-row', { timeout: 15000 });
-    if (!(await page.$('#tax-years .segment.active[data-year="2569"]'))) { await page.click('#tax-years [data-year="2569"]'); await page.waitForTimeout(1500); }
+    await page.waitForSelector('#tax-incomes .tax-income-row', { state: 'attached', timeout: 15000 });
+    if (!(await page.$('#tax-years .segment.active[data-year="2569"]'))) { await page.click('#tax-year-pill'); await page.click('#tax-years [data-year="2569"]'); await page.waitForTimeout(1500); }
     assert(await page.isHidden('#tax-half'), 'salary only: no PND 94 card');
     assert(errors.length === 0, `no page errors (got ${JSON.stringify(errors)})`);
   } finally {

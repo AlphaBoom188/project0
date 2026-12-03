@@ -431,7 +431,7 @@ let editingLot = null; // lot open in the lot sheet, null when adding
 let lotSide = 'buy';
 // Performance chart state -- declared up here because applyTheme() (which
 // re-renders the chart) already runs while this script is still loading.
-let perfRange = '1y';
+let perfRange = '6m';
 let perfView = 'value'; // 'value' | 'return'
 let perfData = null; // last GET /portfolio/:u/performance response
 let perfChart = null; // Chart.js instance, destroyed before every re-render
@@ -746,7 +746,7 @@ function formatDate(isoString) {
 // exclusive, so the label shows the last included day, formatted in UTC -- in
 // local time (UTC+7) the end would otherwise read as the next cycle's first day.
 function formatCycleLabel(startISO, endISO) {
-  const fmt = (iso) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'Asia/Bangkok' });
+  const fmt = (iso) => { const d = new Date(new Date(iso).getTime() + 7 * 3600000); return `${d.getUTCDate()} ${'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ')[d.getUTCMonth()]}`; }; // board: "25 Nov – 24 Dec" (Bangkok)
   return `${fmt(startISO)} – ${fmt(new Date(new Date(endISO).getTime() - 1).toISOString())}`;
 }
 
@@ -902,7 +902,7 @@ function escapeHtml(str) {
 // else initials on --brand-subtle.
 function renderProfile(profile) {
   const name = profile.displayName || 'You';
-  const initials = name.trim().split(/\s+/).slice(0, 2).map((w) => [...w][0] || '').join('').toUpperCase() || 'Y';
+  const initials = ([...name.trim()][0] || 'Y').toUpperCase(); // board: one initial
   for (const node of document.querySelectorAll('[data-avatar]')) {
     node.textContent = '';
     if (profile.pictureUrl) {
@@ -1039,14 +1039,14 @@ window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () 
 // runs after, not blocking the switch, and reads through cachedGet so a repeat
 // visit this session resolves immediately instead of re-fetching.
 const TAB_LOADERS = {
-  more: async () => {},
+  more: () => loadMoreTab(),
   home: loadHomeTab,
   tasks: () => loadTasksTab(), // tasks.js
   tax: () => loadTaxTab(), // tax.js
   transactions: loadTransactionsTab,
   budgets: loadBudgetsTab,
   networth: loadNetWorthTab,
-  settings: loadSettingsTab,
+  settings: () => { setSettingsPage('all'); return loadSettingsTab(); },
   groups: () => loadGroupsTab(),
 };
 
@@ -1057,7 +1057,7 @@ let currentTab = 'home';
 // Financial, wealthView for Wealth). `money` is the old name for Financial.
 const NAV_FOR_TAB = { transactions: 'financial', budgets: 'financial', networth: 'wealth', tax: 'wealth', more: 'account', settings: 'account', groups: 'account' };
 const SUB_VIEWS = { financial: { key: 'moneyView', views: ['transactions', 'budgets'] }, wealth: { key: 'wealthView', views: ['networth', 'tax'] } };
-const NO_FAB_TABS = new Set(['networth', 'more', 'settings', 'groups']);
+const NO_FAB_TABS = new Set(['more', 'settings', 'groups']);
 function lastView(group) {
   const { key, views } = SUB_VIEWS[group];
   try { const v = localStorage.getItem(key); return views.includes(v) ? v : views[0]; } catch { return views[0]; }
@@ -1084,7 +1084,7 @@ function switchTab(tabName) {
   document.body.dataset.tab = tabName; // the Home dock shows on Home only (CSS)
   TAB_LOADERS[tabName]().catch((error) => showError(error.message));
   el.fabAdd.hidden = NO_FAB_TABS.has(tabName);
-  el.fabAdd.setAttribute('aria-label', tabName === 'tasks' ? 'Add reminder or note' : tabName === 'tax' ? 'Add income for tax' : 'Add');
+  el.fabAdd.setAttribute('aria-label', tabName === 'tasks' ? 'Add reminder or note' : tabName === 'tax' ? 'Add income for tax' : tabName === 'networth' ? 'Add transaction' : 'Add');
 }
 
 // ---- Dashboard tab ----
@@ -1309,14 +1309,15 @@ async function renderHomeBudgets(seq, endISO) {
   }
   const watch = rows.filter((r) => r.budget && r.pct >= 90).sort((a, b) => b.pct - a.pct).slice(0, 3);
   document.getElementById('home-watch').hidden = watch.length === 0;
-  // v6: real buttons (they looked like Money's category rows but did nothing): the budget sheet.
+  // Board HomeC: name and "฿419 of ฿450", a 4px bar, "Near the limit · ฿31 left" / "Over by ฿x".
+  // Each opens the budget sheet (v6 two-layer).
   document.getElementById('home-watch-list').innerHTML = watch.map((r) => {
     const over = r.spent > r.budget;
-    return `<li><button type="button" class="row watch-row" data-budget-sheet="${escapeHtml(r.categoryId || '')}">${categoryTile(r.name)}
-      <span class="row-main"><span class="row-title">${escapeHtml(r.name)}</span><span class="row-meta">${formatBaht(r.spent)} of ${formatBaht(r.budget)}</span>
-        <span class="bar bar-thin${over ? ' is-over' : ' is-warning'}"><span style="width:${Math.min(100, r.pct)}%"></span></span></span>
-      <span class="row-end"><span class="row-value ${over ? 'amount-over' : 'amount-warn'}">${over ? `Over ${formatBaht(r.spent - r.budget)}` : `${r.pct}% used`}</span></span>
-      <span class="row-chev" aria-hidden="true">${lucide('chevron-right')}</span>
+    const note = over ? `Over by ${formatBaht(r.spent - r.budget)}` : r.spent === r.budget ? 'At the limit' : `Near the limit · ${formatBaht(r.budget - r.spent)} left`;
+    return `<li><button type="button" class="watch-item" data-budget-sheet="${escapeHtml(r.categoryId || '')}">
+      <span class="watch-top"><span class="watch-name">${escapeHtml(r.name)}</span><span>${formatBaht(r.spent)} of ${formatBaht(r.budget)}</span></span>
+      <span class="bar${over ? ' is-over' : ''}"><span style="width:${Math.min(100, r.pct)}%"></span></span>
+      <span class="watch-note${over ? ' is-over' : ''}">${note}</span>
     </button></li>`;
   }).join('');
 }
@@ -1329,39 +1330,66 @@ async function renderFirstWeek(seq, txns) {
   if (typeof renderSetup === 'function') await renderSetup(seq, txns, firstWeek);
 }
 
-// Tax row: 1 Oct - 31 Mar (filing season for the year just ending).
+// Tax tile (Your money): 1 Oct - 31 Mar (filing season for the year just ending).
+// "Tax refund ฿x" / "Tax to pay ฿x" / "No tax to pay", "File PND 9x by 31 Mar".
 async function renderHomeTax(seq) {
   const wrap = document.getElementById('home-tax');
   const { year, month } = bangkokParts();
   const inSeason = month >= 10 || month <= 3;
-  if (!inSeason) { wrap.hidden = true; return; }
+  if (!inSeason) { wrap.hidden = true; syncHomeMoney(); return; }
   const taxYear = (month >= 10 ? year : year - 1) + 543;
   const d = await cachedGet(`/tax/${lineUserId}/${taxYear}`);
   if (seq !== homeLoadSeq) return;
   const r = d.result;
   const title = document.getElementById('home-tax-title');
+  const value = document.getElementById('home-tax-value');
   const meta = document.getElementById('home-tax-meta');
-  const saveEl = document.getElementById('home-tax-save');
-  saveEl.hidden = true;
-  document.getElementById('home-tax-row').removeAttribute('aria-label');
   if (!d.incomes.length) {
-    title.textContent = `Estimate your ${taxYear} tax`;
+    title.textContent = `Tax ${taxYear}`;
+    value.textContent = 'Estimate it';
     meta.textContent = 'File PND 90/91 by 31 Mar';
   } else {
-    title.textContent = r.result === 'refund' ? `Refund ${formatBaht(Math.abs(r.balance))}` : r.result === 'pay' ? `Tax to pay ${formatBaht(r.balance)}` : 'No tax to pay';
-    const plan = d.plan && d.plan.applicable ? d.plan.items : [];
-    const save = plan.length ? Math.max(...plan.map((it) => it.saves || 0)) : 0;
+    title.textContent = r.result === 'refund' ? 'Tax refund' : r.result === 'pay' ? 'Tax to pay' : `Tax ${taxYear}`;
+    value.textContent = r.result === 'refund' ? formatBaht(Math.abs(r.balance)) : r.result === 'pay' ? formatBaht(r.balance) : 'Nothing to pay';
     const form = d.guide && d.guide.form === 'PND91' ? 'PND 91' : 'PND 90';
     meta.textContent = `File ${form} by 31 Mar`;
-    const tips = plan.length && save > 0;
-    saveEl.hidden = !tips;
-    if (tips) {
-      // "Save up to" over the amount: at 390px "Save up to ฿x" on one line squeezes the title.
-      document.getElementById('home-tax-save-amount').textContent = formatBaht(save);
-      document.getElementById('home-tax-row').setAttribute('aria-label', `${title.textContent}. ${meta.textContent}. ${plan.length} tip${plan.length === 1 ? '' : 's'} can save up to ${formatBaht(save)}.`);
-    }
   }
+  wrap.setAttribute('aria-label', `${title.textContent} ${value.textContent}. ${meta.textContent}. Open Tax`);
   wrap.hidden = false;
+  syncHomeMoney();
+}
+
+// Your money: shown when a tile or the report card has something; one tile spans the row.
+function syncHomeMoney() {
+  const tiles = [...document.querySelectorAll('#home-money-tiles > .money-tile')];
+  const shown = tiles.filter((t) => !t.hidden);
+  document.getElementById('home-money-tiles').hidden = shown.length === 0;
+  tiles.forEach((t) => { t.style.gridColumn = shown.length === 1 && !t.hidden ? '1 / -1' : ''; });
+  document.getElementById('home-money').hidden = shown.length === 0 && document.getElementById('home-report-row').hidden;
+}
+
+// Last cycle card: "Last cycle · 25 Oct – 24 Nov", "Saved ฿x", "64% of income · ฿x under budget".
+async function renderHomeReportCard(seq) {
+  const card = document.getElementById('home-report-row');
+  const r = await cachedGet(`/reports/${lineUserId}/monthly?offset=-1`).then((x) => x.report).catch(() => null);
+  if (seq !== homeLoadSeq) return;
+  card.hidden = !r || !r.count;
+  if (!card.hidden) {
+    document.getElementById('home-report-cap').textContent = `Last cycle · ${reportRangeLabel(r)}`;
+    document.getElementById('home-report-title').textContent = r.net >= 0 ? `Saved ${formatBaht(r.net)}` : `Overspent ${formatBaht(-r.net)}`;
+    const budget = (r.categories || []).reduce((s2, c) => s2 + (c.budget || 0), 0);
+    const parts = [];
+    if (r.savingsRate != null && r.net >= 0) parts.push(`${r.savingsRate}% of income`);
+    else parts.push(`${formatBaht(r.expense)} spent`);
+    if (budget) parts.push(r.expense <= budget ? `${formatBaht(budget - r.expense)} under budget` : `${formatBaht(r.expense - budget)} over budget`);
+    document.getElementById('home-report-meta').textContent = parts.join(' · ');
+  }
+  syncHomeMoney();
+}
+// "25 Oct – 24 Nov" from a report's start / end (Bangkok dates).
+function reportRangeLabel(r) {
+  const fmt = (ms) => { const b = new Date(ms + 7 * 3600000); return `${b.getUTCDate()} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][b.getUTCMonth()]}`; };
+  return `${fmt(new Date(r.start).getTime())} – ${fmt(new Date(r.end).getTime() - 86400000)}`;
 }
 
 async function loadHomeTab() {
@@ -1382,6 +1410,7 @@ async function loadHomeTab() {
   homeCycleReport = fetchCycleReport();
   // Cards drawn after the first render (Investments, Tax): start their reads now, in parallel.
   cachedGet(`/portfolio/${lineUserId}`).catch(() => {});
+  cachedGet(`/reports/${lineUserId}/monthly?offset=-1`).catch(() => {});
   if (nowMonth >= 10 || nowMonth <= 3) cachedGet(`/tax/${lineUserId}/${(nowMonth >= 10 ? nowYear : nowYear - 1) + 543}`).catch(() => {});
   // Shared bills sit low on Home: drawn when they arrive, never holding up the first render.
   const billsLoad = cachedGet(`/bills/${lineUserId}`);
@@ -1417,10 +1446,12 @@ async function loadHomeTab() {
   const seq = ++homeLoadSeq;
   renderHomeBudgets(seq, endISO).catch(() => {});
   renderFirstWeek(seq, allTransactions).catch(() => {});
-  renderHomeTax(seq).catch(() => { document.getElementById('home-tax').hidden = true; });
+  renderHomeTax(seq).catch(() => { document.getElementById('home-tax').hidden = true; syncHomeMoney(); });
+  renderHomeReportCard(seq).catch(() => {});
   billsLoad.then((r) => { if (seq === homeLoadSeq) renderBillsList(r.bills); }).catch(() => {});
   renderHomeInvestments().catch(() => {
     el.homeInvestmentsCard.hidden = true;
+    syncHomeMoney();
   });
 }
 
@@ -1461,11 +1492,24 @@ function groupRowsHtml(groups) {
 const bindGroupRows = (list, groups) => list.querySelectorAll('.group-row').forEach((row) => onActivate(row, () => openGroupDetail(groups[Number(row.dataset.i)].group_id)));
 
 // Groups section on Home: hidden until the user is in a LINE group with the bot.
+// Board HomeC: users tile, name, who owes, amount (+฿ green when owed to you);
+// the heading's note totals "Owed ฿x · you owe ฿y" and opens the Groups page.
 async function renderHomeGroups() {
   const { groups } = await cachedGet(`/groups/${lineUserId}`);
   el.homeGroups.hidden = groups.length === 0;
-  el.groupsList.innerHTML = groupRowsHtml(groups);
-  bindGroupRows(el.groupsList, groups);
+  const owed = groups.reduce((s, g) => s + Number(g.my_owed || 0), 0);
+  const owe = groups.reduce((s, g) => s + Number(g.my_owe || 0), 0);
+  const note = [owed > 0 ? `Owed ${formatBaht(owed)}` : '', owe > 0 ? `${owed > 0 ? 'you' : 'You'} owe ${formatBaht(owe)}` : ''].filter(Boolean).join(' · ');
+  document.getElementById('home-groups-all').textContent = note || 'All paid';
+  const shown = groups.slice(0, 4);
+  el.groupsList.innerHTML = shown.map((g, i) => {
+    const bills = `${g.open_bills} open bill${g.open_bills === 1 ? '' : 's'}`;
+    const sub = g.my_owed > 0 ? `Owed to you · ${bills}` : g.my_owe > 0 ? `You owe · ${bills}` : `All paid · ${g.member_count} member${g.member_count === 1 ? '' : 's'}`;
+    const amt = g.my_owed > 0 ? `<span class="home-row-amt is-in">${formatBaht(g.my_owed, { sign: true })}</span>` : g.my_owe > 0 ? `<span class="home-row-amt">${formatBaht(g.my_owe)}</span>` : '';
+    return `<li class="group-row" data-i="${i}"><button type="button" class="home-row"><span class="home-ini" aria-hidden="true">${lucide('users', 18)}</span>
+      <span class="home-row-body"><span class="home-row-text"><span class="home-row-title category-name">${escapeHtml(groupDisplayName(g))}</span><span class="home-row-sub">${escapeHtml(sub)}</span></span>${amt}</span></button></li>`;
+  }).join('');
+  el.groupsList.querySelectorAll('.group-row > button').forEach((b) => b.addEventListener('click', () => openGroupDetail(shown[Number(b.parentElement.dataset.i)].group_id)));
 }
 
 // ---- Groups page (More > LINE groups, Home "See all", ?tab=groups) ----
@@ -1484,26 +1528,37 @@ async function loadGroupsTab() {
     console.error('[groups] load failed', error.message);
     errorBox.hidden = false;
     list.hidden = true;
-    document.getElementById('groups-hero-amount').textContent = '—';
-    document.getElementById('groups-hero-sub').textContent = '';
+    document.getElementById('groups-hero').hidden = true;
+    document.getElementById('groups-how').hidden = true;
     return;
   }
   if (seq !== groupsLoadSeq) return;
   const owe = groups.reduce((sum, g) => sum + Number(g.my_owe || 0), 0);
   const owed = groups.reduce((sum, g) => sum + Number(g.my_owed || 0), 0);
-  const net = Math.round((owed - owe) * 100) / 100;
-  document.getElementById('groups-hero-amount').textContent = formatBaht(net, { sign: true });
-  const open = groups.reduce((sum, g) => sum + g.open_bills, 0);
-  document.getElementById('groups-hero-sub').textContent = !groups.length ? 'No groups yet'
-    : net > 0 ? `Owed to you overall · ${open} open bill${open === 1 ? '' : 's'}`
-      : net < 0 ? `You owe overall · ${open} open bill${open === 1 ? '' : 's'}`
-        : open ? `Even overall · ${open} open bill${open === 1 ? '' : 's'}` : 'All settled up';
+  document.getElementById('groups-hero').hidden = groups.length === 0;
+  document.getElementById('groups-list-label').hidden = groups.length === 0;
+  document.getElementById('groups-how').hidden = groups.length === 0;
   document.getElementById('groups-owe').textContent = formatBaht(owe);
   document.getElementById('groups-owed').textContent = formatBaht(owed);
   list.hidden = groups.length === 0;
   empty.hidden = groups.length > 0;
-  list.innerHTML = groupRowsHtml(groups);
+  list.innerHTML = groupsPageRowsHtml(groups);
   bindGroupRows(list, groups);
+}
+
+// Groups page rows (board PagesC groups): people and open bills, then what's owed either way.
+function groupsPageRowsHtml(groups) {
+  return groups.map((g, i) => {
+    const ow = Number(g.my_owed || 0), oe = Number(g.my_owe || 0);
+    const detail = `${g.member_count} ${g.member_count === 1 ? 'person' : 'people'} · ${g.open_bills} open bill${g.open_bills === 1 ? '' : 's'}`;
+    const end = ow > 0 ? `<span class="groups-amt is-in">${formatBaht(ow, { sign: true })}</span><span class="groups-amt-note">Owed to you</span>`
+      : oe > 0 ? `<span class="groups-amt">${formatBaht(oe)}</span><span class="groups-amt-note">You owe</span>` : '<span class="groups-amt">Settled</span>';
+    return `<li class="row group-row acct-acc-row" data-i="${i}" role="button" tabindex="0">
+      <span class="acct-acc-ini" aria-hidden="true">${lucide('users')}</span>
+      <span class="row-main"><span class="row-title category-name">${escapeHtml(groupDisplayName(g))}</span><span class="row-meta">${escapeHtml(detail)}</span></span>
+      <span class="groups-end">${end}</span>
+    </li>`;
+  }).join('');
 }
 
 // One member row in the group sheet, from the viewer's side.
@@ -1787,6 +1842,9 @@ function renderPaymentDetails() {
   el.settingBankName.value = currentUser.bank_name || '';
   el.settingBankNo.value = currentUser.bank_account_no || '';
   el.settingBankHolder.value = currentUser.bank_account_name || '';
+  payBankOtherOpen = false;
+  el.savePaymentDetails.classList.remove('is-ready');
+  renderPayExtras();
 }
 
 async function handleSavePaymentDetails() {
@@ -1804,6 +1862,7 @@ async function handleSavePaymentDetails() {
     Object.assign(currentUser, saved);
     renderPaymentDetails();
     setAiStatus(el.paymentDetailsStatus, 'info', 'Saved.');
+    if (document.getElementById('tab-settings').dataset.page === 'paydetails') { showToast({ title: 'Payment details saved' }); switchTab('more'); }
   } catch (error) {
     setAiStatus(el.paymentDetailsStatus, 'error', plainError(error));
   } finally {
@@ -1862,14 +1921,27 @@ function openDeepLink() {
 
 // Compact "Investments" card, only for users with holdings; tapping it opens
 // Net Worth. Same cached GET the Net Worth tab uses, and never blocks Home.
+// Net worth tile (Your money): account balances plus the portfolio, as on
+// Wealth; the sub line is the portfolio's gain today when prices are in.
 async function renderHomeInvestments() {
-  const portfolio = await cachedGet(`/portfolio/${lineUserId}`);
-  el.homeInvestmentsCard.hidden = portfolio.holdings.length === 0;
-  if (portfolio.holdings.length === 0) return;
-  const { total_value: totalValue, day_gain: dayGain } = portfolio.totals;
-  el.homeInvestmentsValue.textContent = formatMoney(totalValue, 'THB');
-  el.homeInvestmentsToday.textContent = dayGain === null ? '—' : formatSignedMoney(dayGain, 'THB');
-  el.homeInvestmentsToday.style.color = dayGain === null ? '' : gainColor(dayGain);
+  const [portfolio, accounts] = await Promise.all([
+    cachedGet(`/portfolio/${lineUserId}`).catch(() => ({ holdings: [], totals: {} })),
+    cachedGet(`/accounts/${lineUserId}`).then((r) => r.accounts || []).catch(() => []),
+  ]);
+  const holdings = portfolio.holdings || [];
+  el.homeInvestmentsCard.hidden = holdings.length === 0 && accounts.length === 0;
+  if (!el.homeInvestmentsCard.hidden) {
+    const cash = accounts.reduce((sum, a) => sum + (parseFloat(a.balance) || 0), 0);
+    const inv = (portfolio.totals && portfolio.totals.total_value) || 0;
+    el.homeInvestmentsValue.textContent = formatBaht(Math.round(cash + inv));
+    const dayGain = holdings.length ? portfolio.totals.day_gain : null;
+    const sub = el.homeInvestmentsToday;
+    sub.className = 'money-tile-sub';
+    if (dayGain === null || dayGain === undefined) sub.textContent = holdings.length ? 'With investments' : 'All accounts';
+    else { sub.textContent = `${formatBaht(Math.round(dayGain), { sign: true })} today`; if (dayGain > 0) sub.classList.add('is-in'); }
+    el.homeInvestmentsCard.setAttribute('aria-label', `Net worth ${el.homeInvestmentsValue.textContent}. ${sub.textContent}. Open Wealth`);
+  }
+  syncHomeMoney();
 }
 
 // ---- Add Expense modal ----
@@ -2364,6 +2436,9 @@ function renderBillsList(bills) {
   el.billsList.innerHTML = '';
   el.billsEmptyState.hidden = bills.length > 0;
   el.billsList.hidden = bills.length === 0;
+  // Account shows Shared bills only once there are some (the board has no empty section; Split > Share a link starts one).
+  const billsSection = document.getElementById('more-shared-bills');
+  if (billsSection) billsSection.hidden = bills.length === 0;
 
   for (const bill of bills) {
     const participants = bill.shared_bill_participants || [];
@@ -2783,7 +2858,8 @@ function defaultHoldingCurrency(assetType, symbol) {
 }
 
 function renderPortfolio(data, surplus) {
-  el.portfolioTotalValue.textContent = formatMoney(data.totals.total_value, 'THB');
+  el.portfolioTotalValue.textContent = formatBaht(Math.round(data.totals.total_value || 0));
+  renderInvestHero(data); // wealth.js
   el.portfolioTotalCost.textContent = formatMoney(data.totals.total_cost_basis, 'THB');
   el.portfolioTotalGain.textContent = formatSignedMoney(data.totals.total_gain, 'THB');
   el.portfolioTotalGain.style.color = gainColor(data.totals.total_gain);
@@ -2829,27 +2905,28 @@ function formatPricedAt(holding) {
 // also where Edit / Delete live now.
 // v5 holding rows (spec 4.4): symbol tile, "Type · x% of portfolio",
 // value and gain. Tapping opens the detail sheet (Edit / Delete live there).
-function renderHoldingsList(holdings, totalThb = 0) {
+function renderHoldingsList(holdings) {
   el.holdingsList.innerHTML = '';
-  el.holdingsEmptyState.hidden = holdings.length > 0;
-  el.holdingsList.hidden = holdings.length === 0;
-  for (const holding of holdings) {
+  const open = holdings.filter((h) => h.quantity > 0);
+  el.holdingsEmptyState.hidden = open.length > 0;
+  el.holdingsList.hidden = open.length === 0;
+  for (const holding of open) {
     const li = document.createElement('li');
-    li.className = 'row holding-row';
+    li.className = 'holding-row wealth-row';
     li.setAttribute('role', 'button');
     li.tabIndex = 0;
-    const closed = holding.quantity === 0;
-    const share = totalThb > 0 && holding.market_value_thb != null ? `${((holding.market_value_thb / totalThb) * 100).toFixed(1)}% of portfolio` : closed ? 'Closed position' : `${formatShares(holding.quantity)} shares`;
+    const unit = holdingUnit(holding);
     const foreign = holding.currency && holding.currency !== 'THB' ? ` · ${holding.currency}` : '';
-    const gain = holding.current_price === null && !closed
-      ? '<span class="row-sub">No price yet</span>'
-      : holding.total_gain_percent === null || holding.total_gain_percent === undefined ? ''
-        : `<span class="row-sub holding-gain" style="color:${gainColor(holding.total_gain)}">${formatSignedPercent(holding.total_gain_percent).replace(/(\.\d)\d%$/, '$1%')}</span>`;
-    const value = holding.market_value_thb === null || holding.market_value_thb === undefined ? '—' : formatBaht(holding.market_value_thb);
-    li.innerHTML = `<span class="cat-tile symbol-tile" aria-hidden="true">${escapeHtml(String(holding.symbol).slice(0, 4))}</span>
-      <span class="row-main"><span class="row-title category-name">${escapeHtml(holding.symbol)}${holding.name ? ` <span class="holding-name">${escapeHtml(holding.name)}</span>` : ''}</span>
-        <span class="row-meta">${escapeHtml(ASSET_TYPE_LABELS[holding.asset_type] || holding.asset_type)} · ${share}${foreign}</span></span>
-      <span class="row-end"><span class="row-value holding-value">${value}</span>${gain}</span>`;
+    const ch = holding.day_gain_percent;
+    const change = holding.current_price === null
+      ? '<span class="wealth-row-sub">No price yet</span>'
+      : ch === null || ch === undefined ? ''
+        : `<span class="wealth-row-ch holding-gain" style="color:${gainColor(ch)}">${formatSignedPercent(ch).replace('-', '\u2212')}</span>`;
+    const value = holding.market_value_thb === null || holding.market_value_thb === undefined ? '—' : formatBaht(Math.round(holding.market_value_thb));
+    li.innerHTML = `<span class="wealth-tile" aria-hidden="true">${investIcon(holding.asset_type)}</span>
+      <span class="wealth-row-body"><span class="wealth-row-main"><span class="wealth-row-title">${escapeHtml(holdingShortSymbol(holding))}</span>
+        <span class="wealth-row-sub">${formatShares(holding.quantity)} ${unit} · ${escapeHtml(holdingKindLabel(holding))}${foreign}</span></span>
+      <span class="wealth-row-end"><span class="wealth-row-value holding-value">${value}</span>${change}</span></span>`;
     onActivate(li, () => openHoldingDetail(holding));
     el.holdingsList.appendChild(li);
   }
@@ -2872,10 +2949,7 @@ async function handleDeleteHolding(holdingId) {
 function renderHoldingDetail(holding, lots) {
   detailHolding = holding;
   const cur = holding.currency;
-  el.holdingDetailTitle.textContent = `${holding.symbol}${holding.name ? ` — ${holding.name}` : ''}`;
-  el.holdingDetailMeta.textContent = `${ASSET_TYPE_LABELS[holding.asset_type]} · ${cur}${
-    holding.current_price !== null ? ` · Price ${formatMoney(parseFloat(holding.current_price), cur, 4)}` : ''
-  }`;
+  renderHoldingHead(holding); // wealth.js: symbol, kind, name, price, note
 
   const setGain = (target, value, pct) => {
     if (value === null || value === undefined) {
@@ -2896,23 +2970,7 @@ function renderHoldingDetail(holding, lots) {
   el.holdingStatLots.textContent = `${holding.lots_open} open / ${holding.lots_closed} closed`;
   renderHoldingDividends(holding);
 
-  if (lots) {
-    el.holdingLotsList.innerHTML = '';
-    el.holdingLotsEmpty.hidden = lots.length > 0;
-    el.holdingLotsList.hidden = lots.length === 0;
-    for (const lot of lots) {
-      const state = lot.side === 'buy' ? (lot.is_closed ? 'Closed' : lot.remaining_quantity < parseFloat(lot.quantity) ? `${formatShares(lot.remaining_quantity)} left` : 'Open') : '';
-      const row = buildLotRow(lot, holding, `${formatTradeDate(lot.trade_date)}${state ? ` · ${state}` : ''}`);
-      row.classList.add('lot-row');
-      row.setAttribute('role', 'button');
-      row.tabIndex = 0;
-      row.addEventListener('click', () => openLotModal(lot));
-      row.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ' ') openLotModal(lot);
-      });
-      el.holdingLotsList.appendChild(row);
-    }
-  }
+  if (lots) renderHoldingRows(holding, lots); // wealth.js: Lots / Transactions / Dividends
 }
 
 // A lot's trade_date is already a Bangkok calendar date ('YYYY-MM-DD').
@@ -3221,7 +3279,7 @@ async function renderBudgetHero(endISO) {
   const bar = document.getElementById('budget-hero-bar');
   const report = await fetchCycleReport();
   if (!report) {
-    label.textContent = 'Left to spend';
+    label.textContent = 'Spent this cycle';
     amount.textContent = '—';
     amount.classList.remove('amount-over');
     amount.classList.add('is-unknown');
@@ -3233,25 +3291,26 @@ async function renderBudgetHero(endISO) {
     return;
   }
   amount.classList.remove('is-unknown');
+  // Final boards (MoneyC): "Spent this cycle · 25 Nov – 24 Dec", the spent
+  // amount, "of ฿X · ฿Y left", one bar.
   const budget = report.categories.reduce((sum, r) => sum + (r.budget || 0), 0);
-  const daysLeft = Math.max(1, Math.ceil((new Date(endISO) - Date.now()) / 86400000));
+  const { startISO } = getBillingCycleRange(currentUser.billing_cycle_start_day);
+  const day = (iso) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Asia/Bangkok' });
+  label.textContent = `Spent this cycle · ${day(startISO)} – ${day(new Date(endISO).getTime() - 1)}`;
+  amount.textContent = formatBaht(report.expense);
+  amount.classList.remove('amount-over');
   if (!budget) {
-    label.textContent = 'Spent this cycle';
-    amount.textContent = formatBaht(report.expense);
-    amount.classList.remove('amount-over');
     sub.textContent = 'Set a budget on a category to see what is left.';
     bar.hidden = true;
     return;
   }
   const left = budget - report.expense;
-  label.textContent = left >= 0 ? 'Left to spend' : 'Over budget';
-  amount.textContent = left >= 0 ? formatBaht(left) : `Over by ${formatBaht(-left)}`;
-  amount.classList.toggle('amount-over', left < 0);
-  sub.textContent = `${formatBaht(report.expense)} of ${formatBaht(budget)} spent${left > 0 ? ` · about ${formatBaht(Math.floor(left / daysLeft))} a day for ${daysLeft} day${daysLeft === 1 ? '' : 's'}` : ''}`;
+  sub.textContent = `of ${formatBaht(budget)} · ${left >= 0 ? `${formatBaht(left)} left` : `over by ${formatBaht(-left)}`}`;
+  const pct = Math.min(100, Math.round((report.expense / budget) * 100));
   bar.hidden = false;
+  bar.setAttribute('aria-valuenow', String(pct));
   bar.classList.toggle('is-over', left < 0);
-  bar.classList.toggle('is-warning', left >= 0 && report.expense >= budget * BUDGET_WARN_RATIO);
-  bar.firstElementChild.style.width = `${Math.min(100, Math.round((report.expense / budget) * 100))}%`;
+  bar.firstElementChild.style.width = `${pct}%`;
 }
 
 // ---- Event/Occasion budgets (Budgets tab) ----
@@ -3376,12 +3435,11 @@ function renderNetWorthHero(accounts, portfolio) {
   const cash = accounts.reduce((sum, a) => sum + (parseFloat(a.balance) || 0), 0);
   const inv = (portfolio && portfolio.totals && portfolio.totals.total_value) || 0;
   document.getElementById('networth-total').textContent = formatBaht(Math.round(cash + inv));
-  document.getElementById('networth-accounts').textContent = formatBaht(Math.round(cash));
-  document.getElementById('networth-investments').textContent = formatBaht(Math.round(inv));
+  renderWealthGroups(accounts, inv); // wealth.js: the Your money sheet
   const priced = (portfolio?.holdings || []).map((h) => h.priced_at).filter(Boolean).sort().pop();
   document.getElementById('networth-sub').textContent = priced
-    ? `Accounts plus investments, prices as of ${new Date(priced).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' })}`
-    : 'Accounts plus investments';
+    ? `Accounts and investments, prices as of ${new Date(priced).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' })}`
+    : 'Accounts and investments';
 }
 
 // ---- Performance card (Net Worth tab) ----
@@ -3440,6 +3498,7 @@ async function loadPerformance() {
   setGainCell(el.perfGainToday, data.summary.today_gain_thb, data.summary.today_pct);
   setGainCell(el.perfGainYesterday, data.summary.yesterday_gain_thb, data.summary.yesterday_pct);
   setGainCell(el.perfGainAll, data.summary.all_gain_thb, data.summary.all_pct);
+  renderInvestPeriod(data); // wealth.js: "+฿x (+y%) past 6 months"
   renderBenchmarkCard(el.perfBenchmarkSp500, data.benchmarks.sp500);
   renderBenchmarkCard(el.perfBenchmarkSet, data.benchmarks.set);
   renderPerfChart();
@@ -3464,11 +3523,9 @@ function perfDatasets(points) {
     borderWidth: 2, pointRadius: 0, pointHoverRadius: 3, tension: 0.2, spanGaps: true, ...extra,
   });
   // v5: your line in Clay (--brand) at 2.5px; S&P 500 solid muted; SET dotted.
+  // Board InvestC: one Ember line over a light Ember area, no axes or legend.
   if (perfView === 'value') {
-    return [
-      line('Portfolio', points.map((p) => p.value_thb), '--brand', { borderWidth: 2.5 }),
-      line('Invested', points.map((p) => p.invested_thb), '--muted-foreground', { borderDash: [6, 4], borderWidth: 1.5 }),
-    ];
+    return [line('Portfolio', points.map((p) => p.value_thb), '--brand', { borderWidth: 2.5, tension: 0, fill: 'start', backgroundColor: withAlpha(cssToken('--brand'), 0.12) })];
   }
   return [
     line('Portfolio', points.map((p) => p.twr_pct), '--brand', { borderWidth: 2.5 }),
@@ -3505,7 +3562,7 @@ function renderPerfChart() {
       animation: false,
       interaction: { mode: 'index', intersect: false },
       plugins: {
-        legend: { labels: { color: textColor, boxWidth: 12, boxHeight: 2 } },
+        legend: { display: false },
         tooltip: {
           callbacks: {
             title: (items) => formatPerfDate(points[items[0].dataIndex].date, true),
@@ -3515,10 +3572,12 @@ function renderPerfChart() {
       },
       scales: {
         x: {
+          display: false,
           ticks: { color: textColor, maxTicksLimit: 5, maxRotation: 0, callback: (_, i) => formatPerfDate(points[i].date, perfRange !== '1m' && perfRange !== '3m') },
           grid: { display: false },
         },
         y: {
+          display: false,
           ticks: {
             color: textColor,
             maxTicksLimit: 5,
@@ -3575,6 +3634,9 @@ async function loadDividends() {
   divData = data;
   wealthState.divError = null;
   renderGoalsIncome();
+  renderInvestEvents(); // wealth.js: Coming up, Activity, Dividends
+  if (investView === 'activity') renderInvestActivity();
+  if (investView === 'divs') renderInvestDividends();
   // Nothing that could pay a dividend (no stock/ETF at all) -> no card.
   el.divCard.hidden = data.holdings.length === 0 && data.missing.length === 0;
   if (detailHolding && !el.holdingDetailModal.hidden) renderHoldingDividends(detailHolding);
@@ -4392,12 +4454,13 @@ async function handleStatementImport() {
 // Emergency fund, investment goal, savings goals (money.js), dividends. Each
 // row opens its existing editor or card in a sheet.
 const wealthState = { accounts: null, holdings: 0, divError: null };
-function goalRow(key, { icon, title, meta, value, sub = '', subColor = '', pct = null, setUp = false }) {
-  const bar = pct === null ? '' : `<span class="bar bar-thin"><span style="width:${Math.max(0, Math.min(100, pct))}%"></span></span>`;
-  return `<li><button type="button" class="row goal-row" data-goal-row="${key}">
-    <span class="cat-tile tile-brand" aria-hidden="true">${lucide(icon, 18)}</span>
-    <span class="row-main"><span class="row-title">${escapeHtml(title)}</span><span class="row-meta">${escapeHtml(meta)}</span>${bar}</span>
-    <span class="row-end"><span class="row-value${setUp ? ' text-brand' : ''}">${escapeHtml(value)}</span>${sub ? `<span class="row-sub"${subColor ? ` style="color:${subColor}"` : ''}>${escapeHtml(sub)}</span>` : ''}</span>
+// Board InvestC "Savings goals": name and "฿x of ฿y" on top, a 6px Ember bar,
+// one muted line under it.
+function goalRow(key, { title, prog, pct = null, note = '', setUp = false, progColor = '' }) {
+  const bar = pct === null ? '' : `<span class="bar bar-thin wealth-goal-bar"><span style="width:${Math.max(0, Math.min(100, pct))}%"></span></span>`;
+  return `<li><button type="button" class="goal-row wealth-goal" data-goal-row="${key}">
+    <span class="wealth-goal-top"><span class="wealth-goal-name">${escapeHtml(title)}</span><span class="wealth-goal-prog${setUp ? ' text-brand' : ''}"${progColor ? ` style="color:${progColor}"` : ''}>${escapeHtml(prog)}</span></span>
+    ${bar}${note ? `<span class="wealth-goal-note">${escapeHtml(note)}</span>` : ''}
   </button></li>`;
 }
 
@@ -4415,29 +4478,21 @@ function renderGoalsIncome() {
   const rows = [];
   const ef = emergencyFundState();
   rows.push(ef
-    ? goalRow('ef', { icon: 'shield', title: 'Emergency fund', meta: `${formatBaht(ef.balance)} of ${formatBaht(ef.goal)} · ${ef.account}`, value: `${ef.pct}%`, pct: ef.pct })
-    : goalRow('ef', { icon: 'shield', title: 'Emergency fund', meta: 'Set a target and an account', value: 'Set up', setUp: true }));
+    ? goalRow('ef', { title: 'Emergency fund', prog: `${formatBaht(ef.balance)} of ${formatBaht(ef.goal)}`, pct: ef.pct, note: `Linked to ${ef.account} · ${ef.pct}%` })
+    : goalRow('ef', { title: 'Emergency fund', prog: 'Set up', setUp: true, note: 'Set a target and an account' }));
   const g = goalData && goalData.goal ? goalData.projection : null;
   if (g) {
-    const status = g.status === 'behind' ? ['Behind', 'var(--warning-foreground)'] : g.status === 'ahead' ? ['Ahead', 'var(--income)'] : g.status === 'on_track' ? ['On track', 'var(--income)'] : ['—', ''];
+    const status = g.status === 'behind' ? ['Behind', 'var(--warning-foreground)'] : g.status === 'ahead' ? ['Ahead', 'var(--income)'] : g.status === 'on_track' ? ['On track', 'var(--income)'] : ['', ''];
     const pct = g.progress_pct === null ? null : Math.round(g.progress_pct);
-    rows.push(goalRow('investment', { icon: 'trending-up', title: 'Investment goal', meta: `${formatBaht(g.target_value)} by ${new Date(`${g.end_date}T00:00:00Z`).getUTCFullYear()}`, value: status[0], sub: pct === null ? '' : `${pct}%`, pct, subColor: '' }).replace('<span class="row-value">', `<span class="row-value" style="color:${status[1]}">`));
+    rows.push(goalRow('investment', { title: 'Investment goal', prog: `${formatBaht(g.target_value)} by ${new Date(`${g.end_date}T00:00:00Z`).getUTCFullYear()}`, pct, note: [status[0], pct === null ? '' : `${pct}%`].filter(Boolean).join(' · ') }));
   } else {
-    rows.push(goalRow('investment', { icon: 'trending-up', title: 'Investment goal', meta: 'See if your portfolio is on track', value: 'Set up', setUp: true }));
+    rows.push(goalRow('investment', { title: 'Investment goal', prog: 'Set up', setUp: true, note: 'See if your portfolio is on track' }));
   }
   const goals = typeof moState !== 'undefined' ? moState.goals || [] : [];
   for (const sg of goals) {
     const st = sg.status;
-    const perMonth = !st.achieved && !st.overdue && st.perMonth ? ` · ${formatBaht(Math.ceil(st.perMonth))} a month` : '';
-    rows.push(goalRow(`savings:${sg.id}`, { icon: 'target', title: sg.name, meta: `${formatBaht(st.saved)} of ${formatBaht(sg.target_amount)}${perMonth}`, value: st.achieved ? 'Reached' : `${st.pct}%`, pct: st.pct }).replace('<li>', `<li data-goal="${sg.id}">`));
-  }
-  if (wealthState.holdings > 0 && (wealthState.divError || (divData && !(divData.holdings.length === 0 && divData.missing.length === 0)))) {
-    if (wealthState.divError) {
-      rows.push(goalRow('dividends', { icon: 'banknote', title: 'Dividends', meta: "Couldn't load dividends", value: '—' }));
-    } else {
-      const sm = divData.summary;
-      rows.push(goalRow('dividends', { icon: 'banknote', title: 'Dividends', meta: `Last 12 months${sm.portfolio_yield_pct === null ? '' : ` · yield ${formatPct(sm.portfolio_yield_pct)}`}`, value: formatBaht(sm.trailing_12m_thb), sub: sm.yoy_pct === null ? '' : formatSignedPercent(sm.yoy_pct), subColor: sm.yoy_pct === null ? '' : gainColor(sm.yoy_pct) }));
-    }
+    const note = st.achieved ? 'Reached' : !st.overdue && st.perMonth ? `Put aside ${formatBaht(Math.ceil(st.perMonth))} a month · ${st.pct}%` : `${st.pct}%`;
+    rows.push(goalRow(`savings:${sg.id}`, { title: sg.name, prog: `${formatBaht(st.saved)} of ${formatBaht(sg.target_amount)}`, pct: st.pct, note }).replace('<li>', `<li data-goal="${sg.id}">`));
   }
   list.innerHTML = rows.join('');
 }
@@ -4555,7 +4610,8 @@ async function handleAccountSubmit(event) {
       }),
     });
     closeAccountModal();
-    await loadNetWorthTab();
+    if (currentTab === 'settings') await renderAcctPage(); // Account › Accounts and cards
+    else await loadNetWorthTab();
   } catch (error) {
     showModalError(el.accountModalError, error.message);
   } finally {
@@ -4644,7 +4700,8 @@ function renderCategoriesList(categories, transactions, cycleStart, cycleEnd) {
   el.categoriesEmptyState.hidden = categories.length > 0;
   el.categoriesList.hidden = categories.length === 0;
   const inCycle = (t) => { const d = new Date(t.transaction_date); return d >= cycleStart && d < cycleEnd; };
-  for (const category of categories) {
+  const withBudget = (c) => (c.budget_amount && c.budget_period ? 1 : 0);
+  for (const category of [...categories].sort((a, b) => withBudget(b) - withBudget(a))) {
     const li = document.createElement('li');
     li.className = 'row category-row';
     li.tabIndex = 0;
@@ -4652,27 +4709,25 @@ function renderCategoriesList(categories, transactions, cycleStart, cycleEnd) {
     const mine = transactions.filter((t) => t.category_id === category.id);
     const cycleSpent = mine.filter(inCycle).reduce((sum, t) => sum + parseFloat(t.amount), 0);
     const verb = category.type === 'income' ? 'received' : 'spent';
-    let meta;
-    let end;
-    let barHtml = '';
+    // Final boards (MoneyC): name, "฿645 of ฿4,500" on the right, a thin bar,
+    // and a note from 80% ("Near the limit · ฿31 left") or over ("Over by ฿x").
+    let right;
+    let below = '';
     if (category.budget_amount && category.budget_period) {
       const periodStart = getPeriodStartDate(category.budget_period);
       const spent = mine.filter((t) => new Date(t.transaction_date) >= periodStart).reduce((sum, t) => sum + parseFloat(t.amount), 0);
       const budget = parseFloat(category.budget_amount);
       const pct = Math.round((spent / budget) * 100);
-      const period = category.budget_period === 'daily' ? 'today' : category.budget_period;
-      meta = `${formatBaht(spent)} of ${formatBaht(budget)} ${period}${category.budget_period === 'daily' ? ` · ${formatBaht(cycleSpent)} this cycle` : ''}`;
-      if (spent > budget) end = `<span class="row-value amount-over">Over ${formatBaht(spent - budget)}</span>`;
-      else if (spent >= budget * BUDGET_WARN_RATIO) end = `<span class="row-value">${formatBaht(budget - spent)} left</span><span class="row-sub amount-warn">${pct}% used</span>`;
-      else end = `<span class="row-value">${formatBaht(budget - spent)} left</span>`;
-      barHtml = `<span class="category-budget-track"><span class="${budgetFillClass(spent, budget)}" style="width:${Math.min(100, pct)}%"></span></span>`;
+      const per = { daily: ' a day', weekly: ' a week', yearly: ' a year' }[category.budget_period] || '';
+      right = `<strong>${formatBaht(spent)}</strong><span class="cat-of"> of ${formatBaht(budget)}${per}</span>`;
+      below = `<span class="category-budget-track"><span class="${budgetFillClass(spent, budget)}" style="width:${Math.min(100, pct)}%"></span></span>`;
+      if (spent > budget) below += `<span class="cat-note">Over by ${formatBaht(spent - budget)}</span>`;
+      else if (spent >= budget * BUDGET_WARN_RATIO) below += `<span class="cat-note">Near the limit · ${formatBaht(budget - spent)} left</span>`;
     } else {
-      meta = `${formatBaht(cycleSpent)} ${verb} this cycle`;
-      end = '<span class="row-sub set-budget-link">Set budget</span>';
+      right = '<span class="set-budget-link">Set budget</span>';
+      below = `<span class="row-meta"><strong>${formatBaht(cycleSpent)}</strong> ${verb} this cycle</span>`;
     }
-    li.innerHTML = `${categoryTile(category.name)}
-      <span class="row-main"><span class="row-title category-name">${escapeHtml(category.name)}</span><span class="row-meta">${meta}</span>${barHtml}</span>
-      <span class="row-end">${end}</span>`;
+    li.innerHTML = `<span class="cat-line"><span class="row-title category-name">${escapeHtml(category.name)}</span><span class="cat-amt">${right}</span></span>${below}`;
     onActivate(li, () => openBudgetSheet(category, transactions)); // v6: summary + choices first (actions.js)
     el.categoriesList.appendChild(li);
   }
@@ -4916,7 +4971,7 @@ async function loadTransactionsTab() {
     const sum = (type) => txns.filter((t) => t.type === type).reduce((acc, t) => acc + (parseFloat(t.amount) || 0), 0);
     document.getElementById('txn-period-sub').textContent = `Spent ${formatBaht(sum('expense'))} · Income ${formatBaht(sum('income'))} · ${txns.length} entr${txns.length === 1 ? 'y' : 'ies'}`;
     el.txnEmptyState.textContent = params.get('q') ? `No entries match "${params.get('q')}".` : 'No entries in this period.';
-    renderTransactionList(el.txnFullList, el.txnEmptyState, txns, { showPaymentMethod: true });
+    renderHistoryList(txns); // financial.js: day cards, chips, balance hero
   } catch (error) {
     if (seq !== txnLoadSeq) return;
     // Spec 4.2 item 8: an alert card, Try again, and skeleton rows.
@@ -4992,8 +5047,10 @@ async function handleDownloadData() {
     if (window.liff && liff.openWindow) liff.openWindow({ url: full, external: true });
     else window.open(full, '_blank');
     status.textContent = 'Opening in your browser. The zip saves to your downloads.';
+    if (currentTab !== 'settings') showToast({ title: 'Download my data', description: status.textContent });
   } catch (error) {
     status.textContent = plainError(error);
+    if (currentTab !== 'settings') showToast({ title: "Couldn't prepare your data", description: status.textContent, kind: 'bad' });
   } finally {
     button.disabled = false;
   }
@@ -5027,6 +5084,7 @@ async function loadSettingsTab() {
   // Only TRUE copies (NULL = never decided, FALSE = turned off): see migration 018.
   el.settingGroupCopies.checked = currentUser.group_ledger_copies === true;
   el.settingCycleDay.value = currentUser.billing_cycle_start_day || 1;
+  renderCycleGrid();
   el.settingEmail.value = currentUser.email || '';
   renderPaymentDetails();
   renderGoogleConnectState();
@@ -5164,6 +5222,8 @@ async function handleSaveCycleDay() {
     });
     currentUser = response.user;
     showSettingsStatus('Saved.');
+    renderCycleGrid();
+    if (document.getElementById('tab-settings').dataset.page === 'cycle') { showToast({ title: `Billing cycle starts on the ${ordinalDay(day)}` }); switchTab('more'); }
   } catch (error) {
     showSettingsStatus(error.message);
   } finally {
@@ -5524,6 +5584,159 @@ for (const button of document.querySelectorAll('[data-switch-to]')) {
   button.addEventListener('click', () => switchTab(button.dataset.switchTo));
 }
 
+// ---- Account tab and its pages (board MoneyC acct + PagesC) ----
+//
+// Account rows carry a value on the right (count, day, status). Each row opens
+// a page; the pages are the Settings panel showing only that page's blocks
+// ([data-sp]); the Profile card opens every block ("Settings").
+const SETTINGS_PAGES = {
+  all: ['Settings', ''],
+  accounts: ['Accounts and cards', ''],
+  cycle: ['Billing cycle', ''],
+  paydetails: ['Payment details', 'Shown to friends who owe you'],
+  appearance: ['Appearance', ''],
+  notif: ['Notifications', 'LINE messages from Muek'],
+  gcal: ['Google Calendar', 'Read only'],
+  email: ['Export email', 'Where CSV exports are sent'],
+  privacy: ['Privacy', 'What Muek keeps, download it, delete it'],
+};
+const ordinalDay = (d) => `${d}${d % 10 === 1 && d !== 11 ? 'st' : d % 10 === 2 && d !== 12 ? 'nd' : d % 10 === 3 && d !== 13 ? 'rd' : 'th'}`;
+const THEME_NAMES = { light: 'Light', dark: 'Dark', system: 'Match phone' };
+
+function setSettingsPage(page) {
+  const panel = document.getElementById('tab-settings');
+  const [title, sub] = SETTINGS_PAGES[page] || SETTINGS_PAGES.all;
+  panel.dataset.page = page;
+  for (const node of panel.querySelectorAll('[data-sp]')) node.classList.toggle('sp-off', !node.dataset.sp.split(' ').includes(page));
+  document.getElementById('settings-title').textContent = title;
+  const subEl = document.getElementById('settings-sub');
+  subEl.textContent = sub;
+  subEl.hidden = !sub;
+}
+
+function openSettingsPage(page) {
+  switchTab('settings');
+  setSettingsPage(page);
+  if (page === 'accounts') renderAcctPage();
+}
+
+async function loadMoreTab() {
+  const val = (key, text) => { const n = document.getElementById(`more-${key}-val`); if (n) n.textContent = text; };
+  let theme = 'system';
+  try { theme = localStorage.getItem('theme') || 'system'; } catch { /* private mode */ }
+  val('appearance', THEME_NAMES[theme] || 'Match phone');
+  await ensureCurrentUser();
+  val('cycle', ordinalDay(currentUser.billing_cycle_start_day || 1));
+  val('payment', currentUser.promptpay_id ? 'PromptPay' : currentUser.bank_account_no ? 'Bank account' : 'Not set');
+  const [accounts, groups, cal] = await Promise.allSettled([
+    cachedGet(`/accounts/${lineUserId}`),
+    cachedGet(`/groups/${lineUserId}`),
+    cachedGet(`/calendar/${lineUserId}/status`),
+  ]);
+  if (accounts.status === 'fulfilled') val('accounts', String((accounts.value.accounts || accounts.value || []).length || ''));
+  if (groups.status === 'fulfilled') val('groups', String((groups.value.groups || []).length || ''));
+  if (cal.status === 'fulfilled' && cal.value.configured) val('gcal', cal.value.connected ? 'On' : 'Off');
+}
+
+// Accounts and cards page: net across accounts, one inset card per type.
+const ACCT_PAGE_TYPES = [['bank', 'Bank'], ['e_wallet', 'E-wallet'], ['cash', 'Cash'], ['credit_card', 'Credit card']];
+let acctPageSeq = 0;
+async function renderAcctPage() {
+  const seq = ++acctPageSeq;
+  const box = document.getElementById('acct-page-groups');
+  let accounts;
+  try {
+    const data = await cachedGet(`/accounts/${lineUserId}`);
+    accounts = data.accounts || data || [];
+    await ensureCurrentUser();
+  } catch (error) {
+    if (seq !== acctPageSeq) return;
+    box.innerHTML = `<p class="acct-note">${escapeHtml(plainError(error))}</p>`;
+    return;
+  }
+  if (seq !== acctPageSeq) return;
+  const net = accounts.reduce((sum, a) => sum + (parseFloat(a.balance) || 0), 0);
+  document.getElementById('acct-page-net').textContent = `Net ${formatBaht(Math.round(net))}`;
+  document.getElementById('acct-page-count').textContent = `Across ${accounts.length} account${accounts.length === 1 ? '' : 's'}`;
+  document.getElementById('acct-page-empty').hidden = accounts.length > 0;
+  const known = new Set(ACCT_PAGE_TYPES.map(([k]) => k));
+  const types = [...ACCT_PAGE_TYPES, ...[...new Set(accounts.map((a) => a.account_type).filter((t) => !known.has(t)))].map((t) => [t, ACCOUNT_TYPE_LABELS[t] || t])];
+  box.innerHTML = types.map(([type, label]) => {
+    const list = accounts.filter((a) => a.account_type === type);
+    if (!list.length) return '';
+    return `<p class="acct-label">${escapeHtml(label)}</p><ul class="card card-flush acct-card row-list">${list.map((a) => {
+      const bal = parseFloat(a.balance) || 0;
+      const owe = type === 'credit_card' && bal < 0;
+      const sub = currentUser && currentUser.emergency_fund_account_id === a.id ? 'Emergency fund lives here' : 'Updated with each entry';
+      const name = (a.account_name || '?').trim();
+      return `<li class="row acct-acc-row"><span class="acct-acc-ini" aria-hidden="true">${escapeHtml(name.charAt(0).toUpperCase())}</span><span class="row-main"><span class="row-title">${escapeHtml(name)}</span><span class="row-meta">${escapeHtml(sub)}</span></span><span class="acct-acc-amt">${owe ? 'Owe ' : ''}${formatBaht(owe ? -bal : bal)}</span></li>`;
+    }).join('')}</ul>`;
+  }).join('');
+}
+
+// Billing cycle page: a 1-28 day grid that drives the (hidden) day input.
+function renderCycleGrid() {
+  const input = el.settingCycleDay;
+  const day = parseInt(input.value, 10) || 1;
+  const saved = (currentUser && currentUser.billing_cycle_start_day) || 1;
+  const grid = document.getElementById('cycle-grid');
+  grid.innerHTML = Array.from({ length: 28 }, (_, i) => i + 1).map((n) => `<button type="button" role="radio" class="cycle-day${n === day ? ' on' : ''}" aria-checked="${n === day}" data-day="${n}">${n}</button>`).join('');
+  const fmt = (d) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Asia/Bangkok' });
+  const { startISO, endISO } = getBillingCycleRange(day);
+  const end = new Date(new Date(endISO).getTime() - 86400000);
+  document.getElementById('cycle-now').textContent = `This cycle: ${fmt(new Date(startISO))} – ${fmt(end)}`;
+  document.getElementById('cycle-next').textContent = `Next one starts ${fmt(new Date(endISO))}`;
+  el.saveCycleDay.classList.toggle('is-ready', day !== saved);
+}
+document.getElementById('cycle-grid').addEventListener('click', (event) => {
+  const b = event.target.closest('[data-day]');
+  if (!b) return;
+  el.settingCycleDay.value = b.dataset.day;
+  renderCycleGrid();
+});
+
+// Payment details page: PromptPay type, bank chips over the full select, and
+// what friends see (last 4 digits only, as on group bills).
+const PAY_BANK_CHIPS = [['Kasikorn Bank (KBank)', 'KBank'], ['Siam Commercial Bank (SCB)', 'SCB'], ['Bangkok Bank (BBL)', 'Bangkok Bank'], ['Krungthai Bank (KTB)', 'Krungthai'], ['Krungsri (BAY)', 'Krungsri']];
+let payPpType = 'phone';
+function renderPayExtras() {
+  const pp = el.settingPromptpay.value.replace(/\D/g, '');
+  if (pp.length === 13) payPpType = 'nid';
+  for (const b of document.querySelectorAll('[data-pp-type]')) b.classList.toggle('active', b.dataset.ppType === payPpType);
+  el.settingPromptpay.placeholder = payPpType === 'nid' ? '1-2345-67890-12-3' : '081-234-5678';
+  const bank = el.settingBankName.value;
+  const chipOn = PAY_BANK_CHIPS.some(([v]) => v === bank);
+  const other = !!bank && !chipOn;
+  document.getElementById('pay-bank-chips').innerHTML = [...PAY_BANK_CHIPS, ['__other', 'Other bank']].map(([v, label]) => {
+    const on = v === '__other' ? (other || payBankOtherOpen) : v === bank;
+    return `<button type="button" class="chip${on ? ' active' : ''}" aria-pressed="${on}" data-bank="${escapeHtml(v)}">${escapeHtml(label)}</button>`;
+  }).join('');
+  document.getElementById('pay-bank-other').hidden = !(other || payBankOtherOpen);
+  const name = el.settingBankHolder.value.trim();
+  const acct = el.settingBankNo.value.replace(/\D/g, '');
+  const bankShort = (PAY_BANK_CHIPS.find(([v]) => v === bank) || [])[1] || bank.replace(/\s*\(.*\)$/, '');
+  const main = pp ? `PromptPay${name ? ` to ${name}` : ''} · •••${pp.slice(-4)}` : bank && acct ? `${bankShort} •••${acct.slice(-4)}${name ? ` · ${name}` : ''}` : '';
+  document.getElementById('pay-preview-main').textContent = main;
+  document.getElementById('pay-preview-sub').textContent = pp && bank && acct ? `or ${bankShort} •••${acct.slice(-4)}` : '';
+  document.getElementById('pay-preview-wrap').hidden = !main;
+}
+let payBankOtherOpen = false;
+document.getElementById('pay-bank-chips').addEventListener('click', (event) => {
+  const b = event.target.closest('[data-bank]');
+  if (!b) return;
+  if (b.dataset.bank === '__other') {
+    payBankOtherOpen = true;
+    if (PAY_BANK_CHIPS.some(([v]) => v === el.settingBankName.value)) el.settingBankName.value = 'Other';
+  } else {
+    payBankOtherOpen = false;
+    el.settingBankName.value = el.settingBankName.value === b.dataset.bank ? '' : b.dataset.bank;
+  }
+  markPayDirty();
+});
+for (const b of document.querySelectorAll('[data-pp-type]')) b.addEventListener('click', () => { payPpType = b.dataset.ppType; renderPayExtras(); el.settingPromptpay.focus(); });
+const markPayDirty = () => { el.savePaymentDetails.classList.add('is-ready'); renderPayExtras(); };
+for (const id of ['setting-promptpay', 'setting-bank-no', 'setting-bank-holder', 'setting-bank-name']) document.getElementById(id).addEventListener('input', markPayDirty);
+
 // More panel. Export/Import go through History's controls until the
 // export/import sheet lands (spec 6.2).
 function openTabAt(tab, selector) {
@@ -5533,15 +5746,16 @@ function openTabAt(tab, selector) {
 }
 const moreActions = {
   'more-profile': () => switchTab('settings'),
-  'more-settings': () => switchTab('settings'),
-  'more-accounts': () => openTabAt('networth', '#accounts-list'),
-  'more-cycle': () => { try { localStorage.setItem('cycleConfirmed', '1'); } catch { /* private mode */ } openTabAt('settings', '#setting-cycle-day'); },
-  'more-payment': () => openTabAt('settings', '#settings-groups'),
-  'more-gcal': () => openTabAt('settings', '#settings-connections'),
-  'more-email': () => openTabAt('settings', '#setting-email'),
-  'more-appearance': () => openTabAt('settings', '#settings-appearance'),
-  'more-notifications': () => openTabAt('settings', '#settings-notifications'),
-  'more-privacy': () => openTabAt('settings', '#settings-privacy'),
+  'more-accounts': () => openSettingsPage('accounts'),
+  'more-cycle': () => { try { localStorage.setItem('cycleConfirmed', '1'); } catch { /* private mode */ } openSettingsPage('cycle'); },
+  'more-payment': () => openSettingsPage('paydetails'),
+  'more-gcal': () => openSettingsPage('gcal'),
+  'more-email': () => openSettingsPage('email'),
+  'more-appearance': () => openSettingsPage('appearance'),
+  'more-notifications': () => openSettingsPage('notif'),
+  'more-privacy': () => openSettingsPage('privacy'),
+  'more-download': () => handleDownloadData(),
+  'acct-page-add': () => openAccountModal(),
   'more-groups': () => switchTab('groups'),
   'groups-back': () => switchTab('more'),
   'groups-retry': () => { getCache.delete(`/groups/${lineUserId}`); loadGroupsTab(); },
@@ -5558,6 +5772,7 @@ document.getElementById('help-close')?.addEventListener('click', () => { documen
 el.fabAdd.addEventListener('click', () => {
   if (currentTab === 'tasks') openTasksAddMenu(); // home.js: Reminder, To-do, Bill to pay, Note
   else if (currentTab === 'tax') openTaxIncomeModal();
+  else if (currentTab === 'networth') openInvestAdd(); // wealth.js: pick a holding or a new asset
   else openAddMenu(); // v6 two-layer: choose what to add first (actions.js)
 });
 el.cancelAddExpense.addEventListener('click', closeAddExpenseModal);
@@ -5622,7 +5837,7 @@ document.getElementById('home-speak').addEventListener('click', () => openListen
 document.getElementById('home-import').addEventListener('click', () => document.getElementById('import-statement-button').click());
 document.getElementById('home-watch-all').addEventListener('click', () => switchTab('budgets'));
 document.getElementById('home-recent-all').addEventListener('click', () => switchTab('transactions'));
-document.getElementById('home-tax-row').addEventListener('click', () => switchTab('tax'));
+document.getElementById('home-tax').addEventListener('click', () => switchTab('tax'));
 document.getElementById('txn-filter-category').addEventListener('change', () => loadTransactionsTab());
 document.getElementById('txn-retry').addEventListener('click', () => loadTransactionsTab());
 document.getElementById('txn-data-button').addEventListener('click', openDataSheet);
@@ -5791,6 +6006,9 @@ function setAmountsHidden(on, { save = true } = {}) {
   for (const b of document.querySelectorAll('[data-hide-amounts]')) {
     b.setAttribute('aria-pressed', String(on));
     b.setAttribute('aria-label', on ? 'Show amounts' : 'Hide amounts');
+    // Board: eye-off while hidden.
+    const svg = b.querySelector('svg');
+    if (svg) svg.innerHTML = on ? '<path d="M3 3l18 18"/><path d="M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.2"/><path d="M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a10 10 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>' : '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>';
   }
   if (save) { try { localStorage.setItem('hideAmounts', on ? '1' : '0'); } catch { /* private mode */ } }
   if (on) {

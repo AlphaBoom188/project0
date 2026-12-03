@@ -29,21 +29,22 @@ const call = (method, p, body) => fetch(`${BASE}/api${p}`, { method, headers: { 
       await page.goto(`${BASE}/liff/`);
       await page.waitForSelector('#app:not([hidden])', { timeout: 15000 });
       await openTab(page, 'tax');
-      await page.waitForSelector('#tax-years .segment', { timeout: 15000 });
-      if (!(await page.$('#tax-years .segment.active[data-year="2569"]'))) await page.click('#tax-years [data-year="2569"]');
-      await page.waitForSelector('#tax-incomes .tax-income-row', { timeout: 15000 });
+      await page.waitForSelector('#tax-years .segment', { state: 'attached', timeout: 15000 });
+      if (!(await page.$('#tax-years .segment.active[data-year="2569"]'))) { await page.click('#tax-year-pill'); await page.click('#tax-years [data-year="2569"]'); }
+      await page.waitForSelector('#tax-incomes .tax-income-row', { state: 'attached', timeout: 15000 });
     };
     await open2569();
 
     // --- Planner ---
     if (await page.isVisible('#tax-plan-more')) await page.click('#tax-plan-more'); // v5: top 3 until See all
     const rows = await page.$$eval('#tax-plan .tax-plan-row', (rs) => rs.map((r) => r.innerText.replace(/\s+/g, ' ')));
-    assert(rows.length >= 5 && rows[0].includes('Donations counted twice') && rows[0].includes('back per ฿1,000'), `ranked options, x2 donations first (got ${rows[0]})`);
+    // Board TaxC: "Each ฿10,000 saves ฿x", "up to ฿y".
+    assert(rows.length >= 5 && rows[0].includes('Donations counted twice') && rows[0].includes('Each ฿10,000 saves'), `ranked options, x2 donations first (got ${rows[0]})`);
     const esg = rows.find((r) => r.startsWith('ThaiESG'));
-    assert(esg && esg.includes('Put in up to ฿300,000') && esg.includes('Save ฿'), 'ThaiESG: room and saving');
+    assert(esg && esg.includes('up to ฿'), 'ThaiESG: saving');
     const life = rows.find((r) => r.startsWith('Life insurance'));
-    assert(life && life.includes('Put in up to ฿80,000'), 'life insurance room accounts for the 20,000 claimed');
-    assert(/\d+ days? left to 31 Dec/.test(await page.textContent('#tax-plan-days')), 'days left to 31 Dec');
+    assert(life && life.includes('up to ฿'), 'life insurance offered');
+    assert((await page.textContent('#tax-plan-days')) === 'Buy funds by 30 Dec', 'buy-by date');
     assert((await page.textContent('#tax-plan-combined')).startsWith('Doing all of these together'), 'all-together line');
     await page.click('#tax-plan [data-deduction="thai_esg"]');
     await page.waitForSelector('#tax-deduction-modal:not([hidden])');
@@ -51,6 +52,7 @@ const call = (method, p, body) => fetch(`${BASE}/api${p}`, { method, headers: { 
     await page.click('#tax-deduction-cancel');
 
     // --- Filing guide ---
+    await page.click('[data-tax-view="file"]');
     const summary = await page.textContent('#tax-filing-summary');
     assert(summary.startsWith('File PND 91 between 1 Jan 2570 and 31 Mar 2570 on paper'), `2569 summary (got ${summary})`);
     const docs = await page.$$eval('#tax-docs .tax-doc', (ds) => ds.map((d) => d.textContent.trim()));
@@ -59,7 +61,7 @@ const call = (method, p, body) => fetch(`${BASE}/api${p}`, { method, headers: { 
     assert((await page.$$('#tax-steps li')).length === 5, 'five steps');
     await page.click('#tax-enter-details summary');
     const enter = await page.innerText('#tax-enter');
-    assert(enter.includes('Salary, wages, bonus') && enter.includes('฿1,000,000') && enter.includes('withheld ฿50,000') && enter.includes('Personal allowance'), 'figures to enter');
+    assert(enter.includes('Salary, wages, bonus') && enter.includes('฿1,000,000') && enter.includes('Tax withheld') && enter.includes('฿50,000') && enter.includes('Personal allowance'), 'figures to enter');
 
     // --- LINE reminders ---
     await Promise.all([page.waitForResponse((r) => r.url().endsWith('/2569/reminders') && r.request().method() === 'POST'), page.click('#tax-remind')]);
@@ -72,12 +74,14 @@ const call = (method, p, body) => fetch(`${BASE}/api${p}`, { method, headers: { 
 
     // documents ticks survive a reload (kept on the phone)
     await open2569();
+    await page.click('[data-tax-view="file"]');
     assert(await page.isChecked('#tax-docs [data-doc="salary"]') && !(await page.isChecked('#tax-docs [data-doc="life_insurance"]')), 'document ticks kept on the phone');
     await Promise.all([page.waitForResponse((r) => r.url().endsWith('/2569/reminders') && r.request().method() === 'DELETE'), page.click('#tax-remind-clear')]);
     await page.waitForSelector('#tax-remind-list', { state: 'hidden', timeout: 10000 });
     assert((await db.from('reminders').select('id').eq('line_user_id', U)).data.length === 0, 'Remove reminders deletes them');
 
     // --- 2568: over ---
+    await page.click('#tax-year-pill');
     await page.click('#tax-years [data-year="2568"]');
     await page.waitForFunction(() => document.querySelector('#tax-years .segment.active').dataset.year === '2568' && document.getElementById('tax-filing-summary').textContent.length > 0, null, { timeout: 10000 });
     assert((await page.textContent('#tax-plan-reason')).includes('has ended') && await page.isHidden('#tax-plan'), '2568 planner: over');

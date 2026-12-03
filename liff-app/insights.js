@@ -131,26 +131,37 @@ async function openReport(offset = insState.offset) {
     const { report: r } = await cachedGet(`/reports/${lineUserId}/monthly?offset=${offset}`);
     if (seq !== insState.seq) return;
     hideAiStatus(ins.status);
-    ins.title.textContent = `${r.label}${offset === 0 ? ' (so far)' : ''}`;
-    if (!r.count) { ins.body.innerHTML = '<p class="empty-state">Nothing was logged in this period.</p>'; return; }
-    const line = (label, value, cls = '') => `<div class="tax-line ${cls}"><span>${escapeHtml(label)}</span><span>${value}</span></div>`;
-    const change = (c) => (c.change >= 0 ? `+${whole(c.change)}` : `-${whole(-c.change)}`);
+    // Board HomeC report sheet: "Last cycle · 25 Oct – 24 Nov", the amount spent,
+    // "spent of ฿x · ฿y under budget", Income / Spent / Saved tiles, Categories
+    // against budget, Biggest expenses, What changed.
+    ins.title.textContent = 'Monthly report';
+    const range = typeof reportRangeLabel === 'function' ? reportRangeLabel(r) : r.label;
+    const cap = offset === -1 ? `Last cycle · ${range}` : offset === 0 ? `This cycle so far · ${range}` : range;
+    if (!r.count) { ins.body.innerHTML = `<div class="report-hero"><span class="report-cap">${escapeHtml(cap)}</span></div><p class="empty-state">Nothing was logged in this period.</p>`; return; }
+    const budget = r.categories.reduce((s2, c) => s2 + (c.budget || 0), 0);
+    const bigSub = budget ? `spent of ${whole(budget)} · ${r.expense <= budget ? `${whole(budget - r.expense)} under budget` : `${whole(r.expense - budget)} over budget`}` : 'spent';
+    const budgeted = r.categories.filter((c) => c.budget != null);
+    const MO3 = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const dm = (ymd) => { const [, m, d] = String(ymd).split('-').map(Number); return m ? `${d} ${MO3[m - 1]}` : ''; };
+    const catRow = (c) => {
+      const over = c.spent > c.budget;
+      const cls = over ? ' is-over' : c.pct >= 90 ? ' is-near' : '';
+      return `<li class="report-cat"><span class="report-cat-top"><span>${escapeHtml(c.name)}</span><span>${whole(c.spent)} of ${whole(c.budget)}</span></span>
+        <span class="report-bar${cls}" aria-hidden="true"><span style="width:${Math.min(100, c.pct)}%"></span></span>
+        ${over ? `<span class="report-over">Over by ${whole(c.spent - c.budget)}</span>` : ''}</li>`;
+    };
+    const spentRow = (c) => `<li class="report-cat"><span class="report-cat-top"><span>${escapeHtml(c.name)}</span><span>${whole(c.spent)}</span></span></li>`;
     ins.body.innerHTML = `
-      <div class="tax-breakdown report-totals">
-        ${line('Income', whole(r.income))}
-        ${line('Spent', whole(r.expense))}
-        ${line(r.net >= 0 ? 'Saved' : 'Overspent', `${whole(Math.abs(r.net))}${r.savingsRate != null ? ` (${r.savingsRate}%)` : ''}`, 'is-total')}
-        ${r.expenseChangePct != null ? `<p class="tax-rates">Spending ${r.expenseChangePct >= 0 ? 'up' : 'down'} ${Math.abs(r.expenseChangePct)}% on the period before (${whole(r.prev.expense)}).</p>` : ''}
+      <div class="report-hero report-totals"><span class="report-cap">${escapeHtml(cap)}</span><span class="report-big">${whole(r.expense)}</span><span class="report-bigsub">${escapeHtml(bigSub)}</span></div>
+      <div class="report-stats">
+        <div class="report-stat"><span>Income</span><span>${whole(r.income)}</span></div>
+        <div class="report-stat"><span>Spent</span><span>${whole(r.expense)}</span></div>
+        <div class="report-stat"><span>${r.net >= 0 ? 'Saved' : 'Overspent'}</span><span>${r.savingsRate != null && r.net >= 0 ? `${r.savingsRate}%` : whole(Math.abs(r.net))}</span></div>
       </div>
-      <h3 class="tax-group-title report-sub">Where it went</h3>
-      <ul class="task-list report-cats">${r.categories.map((c) => `<li class="task-row">
-        <span class="task-main"><span class="task-title">${escapeHtml(c.name)}</span>
-          <span class="task-meta"><span>${c.budget != null ? `${c.pct}% of ${whole(c.budget)} budget` : 'No budget'}${c.prev ? ` · was ${whole(c.prev)}` : ''}</span></span>
-          ${c.budget != null ? `<span class="tax-bar${c.pct > 100 ? ' is-over' : ''}" aria-hidden="true"><span style="width:${Math.min(100, c.pct)}%"></span></span>` : ''}
-        </span>
-        <span class="tax-amount">${whole(c.spent)}</span></li>`).join('')}</ul>
-      ${r.changes.length ? `<h3 class="tax-group-title report-sub">Biggest changes</h3><ul class="task-list">${r.changes.map((c) => `<li class="task-row"><span class="task-main"><span class="task-title">${escapeHtml(c.name)}</span><span class="task-meta"><span>${whole(c.prev)} → ${whole(c.spent)}</span></span></span><span class="tax-amount">${change(c)}</span></li>`).join('')}</ul>` : ''}
-      ${r.biggest.length ? `<h3 class="tax-group-title report-sub">Largest expenses</h3><ul class="task-list">${r.biggest.map((t) => `<li class="task-row"><span class="task-main"><span class="task-title">${escapeHtml(t.description)}</span><span class="task-meta"><span>${escapeHtml([t.date, t.category].filter(Boolean).join(' · '))}</span></span></span><span class="tax-amount">${whole(t.amount)}</span></li>`).join('')}</ul>` : ''}`;
+      ${budgeted.length ? `<p class="home-sheet-label">Categories against budget</p><ul class="card card-flush report-cats">${budgeted.map(catRow).join('')}</ul>` : ''}
+      ${r.categories.some((c) => c.budget == null && c.spent > 0) ? `<p class="home-sheet-label">${budgeted.length ? 'Other spending' : 'Where it went'}</p><ul class="card card-flush report-cats">${r.categories.filter((c) => c.budget == null && c.spent > 0).map(spentRow).join('')}</ul>` : ''}
+      ${r.biggest.length ? `<p class="home-sheet-label">Biggest expenses</p><ul class="card card-flush">${r.biggest.map((t) => `<li class="report-big-row"><span class="cat-tile" aria-hidden="true">${escapeHtml(([...String(t.description).trim()][0] || 'E').toUpperCase())}</span><span class="row-main"><span class="row-title">${escapeHtml(t.description)}</span><span class="row-meta">${escapeHtml([t.category, dm(t.date)].filter(Boolean).join(' · '))}</span></span><span class="row-value">\u2212${whole(t.amount)}</span></li>`).join('')}</ul>` : ''}
+      ${r.changes.length ? `<p class="home-sheet-label">What changed</p><ul class="card card-flush">${r.changes.map((c) => `<li class="report-change">${escapeHtml(c.name)} ${c.change >= 0 ? 'up' : 'down'} ${whole(Math.abs(c.change))} on the cycle before</li>`).join('')}</ul>` : ''}`;
   } catch (error) {
     if (seq !== insState.seq) return;
     setAiStatus(ins.status, 'error', plainError(error));

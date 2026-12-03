@@ -706,7 +706,7 @@ t.todos.addEventListener('click', handleTaskListClick);
 t.notes.addEventListener('click', handleTaskListClick);
 t.addNote.addEventListener('click', () => openNoteModal(null));
 t.summary.addEventListener('click', (e) => { const b = e.target.closest('[data-open-list]'); if (b) openListSheet(b.dataset.openList); });
-t.monthButton.addEventListener('click', openMonthSheet);
+// The month title opens the mini month in the band (tasksviews.js); openMonthSheet stays for older callers.
 t.kind.addEventListener('click', (e) => {
   const b = e.target.closest('[data-kind]');
   if (!b) return;

@@ -103,15 +103,22 @@ function budgetSummaryHtml(category, transactions) {
     const cycleSpent = mine.filter((t) => new Date(t.transaction_date) >= new Date(startISO)).reduce((sum, t) => sum + parseFloat(t.amount), 0);
     return `<p class="summary-amount">${formatBaht(cycleSpent)}</p><p class="summary-sub">${category.type === 'income' ? 'received' : 'spent'} this cycle · no budget set</p>`;
   }
+  // Final boards (MoneyC budget sheet): "Monthly budget · dates", "฿645 of ฿4,500",
+  // then Left / To stay on track / Entries this cycle.
   const periodStart = getPeriodStartDate(category.budget_period);
-  const spent = mine.filter((t) => new Date(t.transaction_date) >= periodStart).reduce((sum, t) => sum + parseFloat(t.amount), 0);
+  const inPeriod = mine.filter((t) => new Date(t.transaction_date) >= periodStart);
+  const spent = inPeriod.reduce((sum, t) => sum + parseFloat(t.amount), 0);
   const budget = parseFloat(category.budget_amount);
-  const period = category.budget_period === 'daily' ? 'today' : category.budget_period;
-  const over = spent > budget;
-  const pct = Math.round((spent / budget) * 100);
-  return `<p class="summary-amount">${formatBaht(spent)} <span class="summary-sub">of ${formatBaht(budget)} ${escapeHtml(period)}</span></p>
-    <p class="summary-sub${over ? ' amount-over' : ''}">${over ? `Over by ${formatBaht(spent - budget)}` : `${formatBaht(budget - spent)} left · ${pct}% used`}</p>
-    <span class="bar"><span class="${budgetFillClass(spent, budget)}" style="width:${Math.min(100, pct)}%"></span></span>`;
+  const { startISO, endISO } = getBillingCycleRange(currentUser.billing_cycle_start_day, 0);
+  const day = (iso) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Asia/Bangkok' });
+  const kind = { daily: 'Daily', weekly: 'Weekly', monthly: 'Monthly', yearly: 'Yearly' }[category.budget_period] || 'Monthly';
+  const daysLeft = Math.max(1, Math.ceil((new Date(endISO) - Date.now()) / 86400000));
+  const left = budget - spent;
+  const track = category.budget_period === 'daily' ? `${formatBaht(Math.max(0, left))} today` : left > 0 ? `${formatBaht(Math.floor(left / daysLeft))} a day` : 'Pause this category';
+  const row = (k, v) => `<p class="bsum-row"><span>${k}</span><span>${v}</span></p>`;
+  return `<p class="summary-sub bsum-cap">${kind} budget · ${day(startISO)} – ${day(new Date(endISO).getTime() - 1)}</p>
+    <p class="summary-amount bsum-big">${formatBaht(spent)} of ${formatBaht(budget)}</p>
+    ${row('Left', left >= 0 ? formatBaht(left) : `Over by ${formatBaht(-left)}`)}${row('To stay on track', track)}${row('Entries this cycle', String(mine.filter((t) => new Date(t.transaction_date) >= new Date(startISO)).length))}`;
 }
 
 function openBudgetSheet(category, transactions) {
@@ -120,7 +127,7 @@ function openBudgetSheet(category, transactions) {
     title: category.name,
     summaryHtml: budgetSummaryHtml(category, transactions),
     actions: [
-      { icon: 'pencil', title: hasBudget ? 'Edit budget' : 'Set a budget', hint: 'Amount and period', run: () => openCategoryModal(category) },
+      { icon: 'pencil', title: hasBudget ? 'Edit limit' : 'Set a budget', hint: 'Amount and period', run: () => openCategoryModal(category) },
       { icon: 'list', title: 'See entries', hint: `History filtered to ${category.name}`, run: () => seeCategoryEntries(category.id) },
       // Only with a budget: 80% of nothing means nothing.
       hasBudget && category.type !== 'income' ? { icon: 'bell', title: 'Alert me at 80%', hint: category.alert_at_80 ? 'On: a heads-up when 80% is used' : 'Off: alerts only when the budget is used up', checked: category.alert_at_80 === true, run: () => toggleAlertAt80(category) } : null,

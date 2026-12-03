@@ -40,7 +40,7 @@ const SUITE_TIMEOUT_MS = 10 * 60 * 1000; // qa-seed suites take ~4 min on a slow
 const RUN_STARTED = new Date(Date.now() - 60000).toISOString(); // a minute of slack for clock skew with the DB
 function testCleanup(label, ...cleanupArgs) {
   if (process.env.TEST_CLEANUP === 'off') return;
-  const r = spawnSync(process.execPath, [path.join(__dirname, '..', 'scripts', 'test-cleanup.js'), ...cleanupArgs], { encoding: 'utf8', timeout: 5 * 60 * 1000 });
+  const r = spawnSync(process.execPath, [path.join(__dirname, '..', 'scripts', 'test-cleanup.js'), ...cleanupArgs, '--keep', 'test_qa'], { encoding: 'utf8', timeout: 5 * 60 * 1000 });
   const summary = `${r.stdout || ''}${r.stderr || ''}`.split('\n').filter((l) => l && !l.startsWith('◇')).join(' / ');
   if (r.status !== 0 || !/test users: 0,/.test(summary)) console.log(`[cleanup ${label}] ${summary || `exit ${r.status}`}`);
 }

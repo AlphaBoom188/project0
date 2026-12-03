@@ -30,6 +30,7 @@ fs.writeFileSync(CSV, 'Date;Category;Amount;Note\n25/10/2026;Food;-120;Coffee\n2
 
     // --- CSV import ---
     await page.click('.nav-tab[data-tab="financial"]');
+    await page.evaluate(() => setTxnTools(true)); // History tools sit behind the search button (final boards)
     await page.click('#txn-data-button'); await page.click('#import-csv-button');
     await page.waitForSelector('#csv-modal:not([hidden])');
     await page.setInputFiles('#csv-file', CSV);
@@ -52,6 +53,7 @@ fs.writeFileSync(CSV, 'Date;Category;Amount;Note\n25/10/2026;Food;-120;Coffee\n2
 
     // --- Savings goals ---
     await openTab(page, 'networth');
+    await page.evaluate(() => openWealthMoney()); // board: goals sit in the Net worth bar's "Your money" sheet
     await page.waitForSelector('#goals-income-list [data-goal-row="ef"]', { timeout: 10000 });
     await page.click('#add-goal-button');
     await page.waitForSelector('#add-goal-modal:not([hidden])');
@@ -63,6 +65,7 @@ fs.writeFileSync(CSV, 'Date;Category;Amount;Note\n25/10/2026;Food;-120;Coffee\n2
     await page.fill('#sgoal-saved', '10000');
     await page.selectOption('#sgoal-remind', '25');
     await Promise.all([page.waitForResponse((r) => r.url().includes('/goals/') && r.request().method() === 'POST'), page.click('#sgoal-save')]);
+    await page.evaluate(() => openWealthMoney());
     await page.waitForSelector('#goals-income-list [data-goal]', { timeout: 10000 });
     const card = await page.innerText('#goals-income-list [data-goal]');
     assert(card.includes('Japan trip') && card.includes('฿10,000 of ฿50,000') && card.includes('a month') && card.includes('20%'), `goal row (got ${card.replace(/\s+/g, ' ')})`);
@@ -72,13 +75,15 @@ fs.writeFileSync(CSV, 'Date;Category;Amount;Note\n25/10/2026;Food;-120;Coffee\n2
     await page.fill('#sgoal-add-amount', '5000');
     await Promise.all([page.waitForResponse((r) => r.url().endsWith('/add')), page.click('#sgoal-add')]);
     await page.waitForFunction(() => document.getElementById('goals-income-list').textContent.includes('฿15,000'), null, { timeout: 10000 });
-    assert((await page.innerText('#goals-income-list')).includes('30%'), 'add money updates progress');
+    assert((await page.textContent('#goals-income-list')).includes('30%'), 'add money updates progress');
+    await page.evaluate(() => openWealthMoney());
     await page.screenshot({ path: `${OUTPUT}/savings_goals.png` });
 
     // --- Subscriptions ---
     await openTab(page, 'budgets');
-    await page.waitForSelector('#subs-list:not([hidden]) .row', { timeout: 15000 });
-    assert((await page.textContent('#subs-total')) === '฿419 a month · ฿5,028 a year' && (await page.innerText('#subs-list')).includes('Netflix'), 'subscriptions total and list');
+    await page.evaluate(() => openSubsPage()); // rules, repeats and subscriptions live on the Subscriptions and bills page
+    await page.waitForSelector('#subs-list:not([hidden]) .subs-row', { timeout: 15000 });
+    assert((await page.textContent('#subs-month')) === '฿419 a month' && (await page.textContent('#subs-total')) === '฿5,028 a year on 1 repeating payment' && (await page.innerText('#subs-list')).includes('Netflix'), 'subscriptions total and list');
     assert(errors.length === 0, `no page errors (got ${JSON.stringify(errors)})`);
   } finally {
     await browser.close();

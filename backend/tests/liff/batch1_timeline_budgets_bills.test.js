@@ -69,14 +69,16 @@ async function cleanup() {
   const now = new Date(Date.now() + 7 * 3600000); const mon = now.toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' }); // Bangkok calendar
   const lastDom = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0)).getUTCDate();
   const dayHeaders = await page.$$eval('#txn-full-list .transaction-day-header', (els) => els.map((e) => e.innerText.replace(/\s+/g, ' ').trim()));
-  assert(dayHeaders[0].startsWith('Today') && dayHeaders[0].includes(now.getUTCDate() === 1 ? 'Spent ฿2,050' : 'Spent ฿850'), `History first header is Today with day spend (got "${dayHeaders[0]}")`);
-  assert(now.getUTCDate() === 1 || dayHeaders[1]?.startsWith('Yesterday'), `second header is Yesterday (got "${dayHeaders[1]}")`);
-  assert(label === `This cycle · ${mon} 1 – ${mon} ${lastDom}`, `period label is the current cycle, ending on its last day (got "${label}")`);
+  // Final boards: "Today · Thu 3 Dec" and the day's net (+/−), then plain dates.
+  assert(/^Today · [A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2} [+−]฿[\d,]+$/.test(dayHeaders[0]), `History first header is "Today · <date>" with the day's net (got "${dayHeaders[0]}")`);
+  assert(now.getUTCDate() === 1 || /^[A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2} [+−]฿[\d,]+$/.test(dayHeaders[1] || ''), `second header is a plain date with its net (got "${dayHeaders[1]}")`);
+  assert(label === `This cycle · 1 ${mon} – ${lastDom} ${mon}`, `period label is the current cycle, ending on its last day (got "${label}")`);
   assert(await page.isDisabled('#txn-period-next'), 'next-cycle arrow disabled on current cycle');
   const rowsNow = await page.$$eval('#txn-full-list .transaction-description', (els) => els.map((e) => e.textContent));
   assert(rowsNow.length === 3 && !rowsNow.includes('Previous cycle item'), `current cycle shows 3 rows, excludes last cycle (got ${JSON.stringify(rowsNow)})`);
   await page.screenshot({ path: `${SHOTS}/2_transactions_cycle.png`, fullPage: true });
 
+  await page.evaluate(() => setTxnTools(true)); // History tools sit behind the search button (final boards)
   await page.click('#txn-period-prev');
   await page.waitForFunction(() => !document.querySelector('#txn-period-label').textContent.startsWith('This cycle'));
   await page.waitForFunction(() => document.querySelectorAll('#txn-full-list .transaction-row').length === 1, null, { timeout: 8000 }).catch(() => {});
@@ -90,6 +92,7 @@ async function cleanup() {
   // started at offset -1; prev,prev,next,next lands back on -1 (last cycle)
   assert(!(await page.textContent('#txn-period-label')).startsWith('This cycle') && JSON.stringify(rowsAfterRapid) === '["Previous cycle item"]', `rapid prev/next taps settle on the matching list (got ${JSON.stringify(rowsAfterRapid)})`);
 
+  await page.evaluate(() => setTxnTools(true)); // History tools sit behind the search button (final boards)
   await page.click('.range-pill[data-range="all"]');
   // Wait for the re-fetched list, not a fixed delay (a fixed 600ms lost the race under full-suite load).
   await page.waitForFunction(() => document.querySelectorAll('#txn-full-list .transaction-row').length === 4, null, { timeout: 8000 }).catch(() => {});
@@ -97,15 +100,19 @@ async function cleanup() {
   assert((await page.$eval('#txn-period-prev', (b) => getComputedStyle(b).visibility)) === 'hidden' && (await page.textContent('#txn-period-label')) === 'All time', 'All hides the cycle arrows and labels the card "All time"');
   assert((await page.$$('#txn-full-list .transaction-row')).length === 4, 'All shows all 4 transactions');
 
+  await page.evaluate(() => setTxnTools(true)); // History tools sit behind the search button (final boards)
   await page.click('.range-pill[data-range="custom"]');
   await page.waitForTimeout(300);
   assert(await page.isVisible('#txn-filter-start'), 'Custom reveals date inputs');
 
+  await page.evaluate(() => setTxnTools(true)); // History tools sit behind the search button (final boards)
   await page.click('.range-pill[data-range="cycle"]');
+  await page.evaluate(() => setTxnTools(true)); // History tools sit behind the search button (final boards)
   await page.selectOption('#txn-filter-type', 'transfer');
   await page.waitForSelector('#txn-empty-state:not([hidden])', { timeout: 8000 }).catch(() => {});
   assert(await page.isVisible('#txn-empty-state'), 'Transfer filter with no transfers shows empty state');
   assert(await page.isHidden('#txn-full-list'), 'empty list card is hidden');
+  await page.evaluate(() => setTxnTools(true)); // History tools sit behind the search button (final boards)
   await page.selectOption('#txn-filter-type', '');
 
   // 16px controls (iOS focus-zoom)

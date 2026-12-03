@@ -48,10 +48,11 @@ async function waitToast(page, title) {
   // --- B7: pausing a rule updates Subscriptions ---
   const { recurring } = await api(`/recurring/${U}`);
   const mobile = recurring.find((r) => r.description === 'Mobile plan');
-  await page.waitForFunction(() => document.getElementById('tab-budgets').innerText.includes('Monthly · QA Wallet · Logs automatically'), null, { timeout: 15000 });
+  await page.evaluate(() => openSubsPage()); // Subscriptions live on their own page (final boards)
+  await page.waitForFunction(() => document.getElementById('subs-list').innerText.includes('Mobile plan'), null, { timeout: 15000 });
   await page.evaluate((id) => handleToggleRecurringActive(id, false), mobile.id);
-  await page.waitForFunction(() => !document.getElementById('tab-budgets').innerText.includes('Monthly · QA Wallet · Logs automatically'), null, { timeout: 10000 }).catch(() => {});
-  assert(!(await page.innerText('#tab-budgets')).includes('Monthly · QA Wallet · Logs automatically'), 'pausing a rule drops it from Subscriptions without a reload');
+  await page.waitForFunction(() => !document.getElementById('subs-list').innerText.includes('Mobile plan'), null, { timeout: 10000 }).catch(() => {});
+  assert(!(await page.innerText('#subs-list')).includes('Mobile plan'), 'pausing a rule drops it from Subscriptions without a reload');
   await page.evaluate((id) => handleToggleRecurringActive(id, true), mobile.id);
 
   // --- B2: repeat-payment Undo ---
@@ -61,7 +62,7 @@ async function waitToast(page, title) {
   // Subscriptions total (it kept counting the removed rule).
   // Anchor to the API's own figure and wait for the screen to show it at each step.
   const apiTotal = async () => Math.round((await api(`/recurring/${U}/overview`)).monthlyTotal);
-  const shown = (n) => page.waitForFunction((t) => document.getElementById('tab-budgets').innerText.includes(t), `฿${n.toLocaleString('en-US')} a month`, { timeout: 10000 }).then(() => true, () => false);
+  const shown = (n) => page.waitForFunction((t) => document.getElementById('subs-page').innerText.includes(t), `฿${n.toLocaleString('en-US')} a month`, { timeout: 10000 }).then(() => true, () => false);
   const totalBefore = await apiTotal();
   const beforeShown = await shown(totalBefore);
   await page.click('[data-repeat] [data-repeat-action="accept"]'); // default: Log it automatically
@@ -93,12 +94,14 @@ async function waitToast(page, title) {
   // --- B4 + B8: History totals and tap sizes ---
   await page.evaluate(() => switchTab('transactions'));
   await page.waitForFunction(() => /entr(y|ies)/.test(document.getElementById('txn-period-sub').textContent), null, { timeout: 15000 });
+  await page.evaluate(() => setTxnTools(true)); // the range pills sit behind the search button (final boards)
   for (const range of ['3months', 'all']) {
     await page.click(`.range-pill[data-range="${range}"]`);
     await page.waitForFunction(() => /entr(y|ies)/.test(document.getElementById('txn-period-sub').textContent), null, { timeout: 15000 }).catch(() => {});
     const s = await page.evaluate(() => ({ sub: document.getElementById('txn-period-sub').textContent, visible: document.getElementById('txn-period-sub').offsetParent !== null, label: document.getElementById('txn-period-label').textContent, arrows: getComputedStyle(document.getElementById('txn-period-prev')).visibility }));
     assert(s.visible && /^Spent ฿[\d,]+ · Income ฿[\d,]+ · \d+ entr/.test(s.sub) && s.arrows === 'hidden' && s.label, `${range}: totals stay, arrows hide (got ${JSON.stringify(s)})`);
   }
+  await page.evaluate(() => setTxnTools(true)); // History tools sit behind the search button (final boards)
   await page.click('.range-pill[data-range="cycle"]');
   await page.waitForFunction(() => document.getElementById('txn-period-label').textContent.startsWith('This cycle'), null, { timeout: 10000 });
   assert((await page.$eval('#txn-period-prev', (b) => getComputedStyle(b).visibility)) === 'visible', 'Cycle shows the arrows again');

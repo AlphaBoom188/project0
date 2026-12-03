@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#ECEBE5" />
   <title>Muek</title>
-  <link rel="stylesheet" href="style.css?v=20261203b" />
+  <link rel="stylesheet" href="style.css?v=20261203c" />
   <link rel="preload" href="fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="fonts/inter-tight-latin.woff2" as="font" type="font/woff2" crossorigin />
   <script>
@@ -59,8 +59,6 @@
           <button type="button" class="round-action" id="add-bill-button"><span class="round-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20c1-3 3-5 6-5s5 2 6 5"/><path d="M16 5a3 3 0 0 1 0 6"/><path d="M18 14c2 1 3 3 3 6"/></svg></span>Split bill</button>
           <button type="button" class="round-action" id="home-scan"><span class="round-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v12H4z"/><circle cx="12" cy="13" r="3.5"/></svg></span>Scan</button>
         </div>
-        <p class="streak-line" aria-label="Logging streak"><span class="streak-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg></span><span class="streak-count" id="streak-count"></span><span class="streak-hint" id="streak-hint"></span></p>
-
         <section class="card setup-card" id="home-setup" hidden aria-label="Get set up">
           <div class="setup-top"><h2 class="setup-title">Get set up · <span id="home-setup-count"></span></h2><button type="button" class="text-action" id="home-setup-hide">Hide</button></div>
           <span class="bar bar-thin bar-income"><span id="home-setup-bar"></span></span>
@@ -71,20 +69,22 @@
 
         <section id="home-today" hidden>
           <div class="section-head"><h2>Today</h2><button type="button" class="section-action" id="home-today-all">Open Tasks</button></div>
+          <p class="section-sub" id="home-today-note"></p>
           <ul id="home-today-list" class="card card-flush row-list"></ul>
         </section>
 
-        <div class="card card-flush" id="home-bill" hidden>
-          <button type="button" class="row" id="home-bill-row"><span class="cat-tile" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/></svg></span><span class="row-main"><span class="row-title" id="home-bill-title"></span><span class="row-meta" id="home-bill-meta"></span></span><span class="row-end"><span class="row-value" id="home-bill-amount"></span></span><span class="row-chev" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></span></button>
-        </div>
+        <section id="home-bill" hidden>
+          <div class="section-head"><h2>Bills due</h2><span class="section-note" id="home-bills-note"></span></div>
+          <ul id="home-bills-list" class="card card-flush row-list"></ul>
+        </section>
 
         <section id="home-watch" hidden>
-          <div class="section-head"><h2>Budgets to watch</h2><button type="button" class="section-action" id="home-watch-all">See all</button></div>
+          <div class="section-head"><h2>Budgets to watch</h2><button type="button" class="section-action" id="home-watch-all">All budgets</button></div>
           <ul id="home-watch-list" class="card card-flush row-list"></ul>
         </section>
 
         <section id="home-groups" hidden>
-          <div class="section-head"><h2>LINE groups</h2><button type="button" id="home-groups-all" class="section-action">See all</button></div>
+          <div class="section-head"><h2>LINE groups</h2><button type="button" id="home-groups-all" class="section-note section-note-button" aria-label="All LINE groups"></button></div>
           <ul id="groups-list" class="card card-flush row-list"></ul>
           <div id="home-people" hidden>
             <div class="section-head section-head-sub"><h3>People</h3><button type="button" id="home-people-add" class="section-action">Add</button></div>
@@ -92,15 +92,13 @@
           </div>
         </section>
 
-        <section id="home-money">
+        <section id="home-money" hidden>
           <div class="section-head"><h2>Your money</h2></div>
-          <div class="card card-flush" id="home-investments-wrap">
-            <button type="button" class="row" id="home-investments-card" hidden><span class="cat-tile" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg></span><span class="row-main"><span class="row-title">Investments</span><span class="row-meta">Today <span id="home-investments-today">—</span></span></span><span class="row-end"><span class="row-value" id="home-investments-value"></span></span></button>
-            <button type="button" class="row" id="home-report-row"><span class="cat-tile" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg></span><span class="row-main"><span class="row-title">Monthly report</span><span class="row-meta" id="home-report-meta">Last cycle: totals, savings rate, categories</span></span><span class="row-chev" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></span></button>
+          <div class="money-tiles" id="home-money-tiles">
+            <button type="button" class="money-tile" id="home-investments-card" hidden><span class="money-tile-label">Net worth<span class="home-chev"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></span></span><span class="money-tile-value" id="home-investments-value"></span><span class="money-tile-sub" id="home-investments-today"></span></button>
+            <button type="button" class="money-tile" id="home-tax" hidden><span class="money-tile-label"><span id="home-tax-title">Tax</span><span class="home-chev"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></span></span><span class="money-tile-value" id="home-tax-value"></span><span class="money-tile-sub" id="home-tax-meta"></span></button>
           </div>
-          <div class="card card-flush" id="home-tax" hidden>
-          <button type="button" class="row" id="home-tax-row"><span class="cat-tile" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M14 8H8"/><path d="M16 12H8"/><path d="M13 16H8"/></svg></span><span class="row-main"><span class="row-title" id="home-tax-title"></span><span class="row-meta" id="home-tax-meta"></span></span><span class="row-end home-tax-save" id="home-tax-save" hidden><span class="row-sub">Save up to</span><span class="row-value" id="home-tax-save-amount"></span></span><span class="row-chev" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></span></button>
-        </div>
+          <button type="button" class="report-card" id="home-report-row" hidden><span class="home-ini" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9v9z"/><path d="M15 3.5a9 9 0 0 1 5.5 5.5H15z"/></svg></span><span class="home-row-text"><span class="home-row-sub" id="home-report-cap">Last cycle</span><span class="report-title" id="home-report-title">Monthly report</span><span class="home-row-sub" id="home-report-meta"></span></span><span class="home-chev"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></span></button>
         </section>
 
         <!-- Kept for the scripts that fill them; Recent and the pulse are not on the redesigned Home. -->
@@ -111,12 +109,13 @@
           <p id="home-pulse-note" hidden></p>
           <button type="button" id="home-import" hidden></button>
           <button type="button" id="home-recent-all" hidden></button>
+                  <p class="streak-line" aria-label="Logging streak"><span class="streak-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg></span><span class="streak-count" id="streak-count"></span><span class="streak-hint" id="streak-hint"></span></p>
         </div>
       </section>
 
       <!-- Summary bar (Budgets: next bill, Invest: net worth, Tax: documents ready); tap opens the detail. home.js -->
       <div class="dock summary-dock" id="summary-dock" hidden>
-        <button type="button" class="summary-dock-main" id="summary-dock-open"><span class="summary-dock-label" id="summary-dock-label"></span><span class="summary-dock-value" id="summary-dock-value"></span></button>
+        <button type="button" class="summary-dock-main" id="summary-dock-open"><span class="summary-dock-text"><span class="summary-dock-line"><span class="summary-dock-label" id="summary-dock-label"></span><strong class="summary-dock-value" id="summary-dock-value"></strong></span><span class="summary-dock-bar" id="summary-dock-bar" hidden><span></span></span><span class="summary-dock-sub" id="summary-dock-sub" hidden></span></span><span class="summary-dock-chev" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg></span></button>
       </div>
 
       <!-- Quick add (Home dock): "Try coffee 60", mic, and the round + (#fab-add) beside it. -->
@@ -129,30 +128,36 @@
       <!-- Tasks: reminders, to-dos, notes, Google Calendar (tasks.js) -->
       <section id="tab-tasks" class="tab-panel" hidden>
         <!-- Tasks v4 (MUEK_REDESIGN_HANDOFF.md 2.4): Schedule, Week, Month (calendar) or List; tasksviews.js. -->
-        <header class="page-head tasks-band">
-          <button type="button" class="icon-button tasks-burger" id="tasks-menu-button" aria-haspopup="dialog" aria-controls="tasks-drawer" aria-label="Tasks menu"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/></svg></button>
-          <div class="tasks-head-text">
-            <p class="page-kicker">Tasks</p>
-            <h1 class="page-title"><button type="button" class="title-button" id="tasks-month-button" aria-label="Choose a month"><span id="tasks-month-title"></span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></h1>
+        <header class="page-head tasks-band" id="tasks-band">
+          <div class="tasks-band-row">
+            <button type="button" class="tasks-round tasks-burger" id="tasks-menu-button" aria-haspopup="dialog" aria-controls="tasks-drawer" aria-label="Menu"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/></svg></button>
+            <button type="button" class="tasks-title" id="tasks-month-button" aria-expanded="false" aria-controls="tasks-mini"><span class="tasks-title-stack"><span class="page-kicker tasks-kicker-line">Tasks</span><span class="page-title tasks-title-line"><span id="tasks-month-title"></span><span class="tasks-chev" id="tasks-month-chev"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></span></span></span></button>
+            <span class="tasks-band-gap"></span>
+            <span class="head-capsule tasks-capsule">
+              <button type="button" class="icon-button" id="tasks-view-button" aria-haspopup="menu" aria-expanded="false" aria-controls="tasks-view-menu" aria-label="View: Week"></button>
+              <button type="button" class="icon-button" id="tasks-search-button" aria-label="Search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></button>
+            </span>
+            <span class="tasks-switch" role="tablist" aria-label="Tasks view">
+              <button type="button" role="tab" id="tasks-cal-switch" aria-selected="true" aria-label="Calendar"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/></svg></button>
+              <button type="button" role="tab" id="tasks-mode-switch" aria-selected="false" aria-label="To-dos"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/></svg></button>
+            </span>
           </div>
-          <span class="head-capsule">
-            <button type="button" class="icon-button" id="tasks-view-button" aria-label="Change view"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg></button>
-            <button type="button" class="icon-button" id="tasks-search-button" aria-label="Search tasks"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></button>
-            <button type="button" class="icon-button view-switch" id="tasks-mode-switch" aria-label="Show the list"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/></svg></button>
-          </span>
+          <div id="tasks-mini" class="tasks-mini" hidden></div>
+          <div id="tasks-strip" class="tasks-strip" hidden></div>
+          <div id="tasks-dayhead" class="tasks-dayhead" hidden></div>
+          <div id="tasks-allday" class="tasks-allday" aria-label="All-day" hidden></div>
+          <div id="tasks-todo-tabs" class="tasks-todo-tabs" role="tablist" aria-label="Lists" hidden></div>
         </header>
-        <div class="tasks-toolbar" id="tasks-toolbar">
-          <button type="button" class="icon-button" id="tasks-prev" aria-label="Earlier"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
-          <span class="tasks-range" id="tasks-range"></span>
-          <button type="button" class="icon-button" id="tasks-next" aria-label="Later"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
-          <button type="button" class="chip tasks-today-pill" id="tasks-today">Today</button>
-        </div>
+        <div id="tasks-legend" class="tasks-legend" role="note" hidden></div>
         <div id="tasks-cal">
           <div id="tasks-schedule" class="tasks-schedule" hidden></div>
           <div id="tasks-weekview" class="tasks-weekview" hidden></div>
           <div id="tasks-monthview" class="tasks-monthview" hidden></div>
         </div>
-        <div id="tasks-listview">
+        <div id="tasks-todopage" class="tasks-todopage" hidden></div>
+        <button type="button" class="tasks-today-pill" id="tasks-today">Today</button>
+        <!-- The old day List (week strip, timeline, to-dos, notes) that tasks.js still draws; hidden since the final design (To-dos page above). -->
+        <div id="tasks-listview" hidden>
           <div class="tasks-list-head">
             <p class="tasks-kicker page-kicker" id="tasks-kicker">Today</p>
             <h2 class="tasks-date section-title" id="tasks-date"></h2>
@@ -191,12 +196,13 @@
             <p class="page-kicker">Financial</p>
             <h1 class="page-title">History</h1>
           </div>
-          <span class="head-capsule"><button type="button" class="icon-button" data-hide-amounts aria-pressed="false" aria-label="Hide amounts"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button><button type="button" class="icon-button" id="txn-data-button" aria-haspopup="dialog" aria-label="Import or export"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg></button><button type="button" class="icon-button view-switch" data-switch-to="budgets" aria-label="Show Budgets"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/></svg></button></span>
+          <span class="fin-head-tools"><span class="head-capsule"><button type="button" class="icon-button" data-hide-amounts aria-pressed="false" aria-label="Hide amounts"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button><button type="button" class="icon-button" id="txn-search-toggle" aria-pressed="false" aria-label="Search entries"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg></button></span><span class="fin-seg" role="tablist" aria-label="Financial views"><button type="button" class="fin-seg-btn" role="tab" aria-selected="true" aria-label="History"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/></svg></button><button type="button" class="fin-seg-btn view-switch" role="tab" aria-selected="false" data-switch-to="budgets" aria-label="Budgets"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9v9z"/><path d="M15 3.5a9 9 0 0 1 5.5 5.5H15z"/></svg></button></span></span>
         </header>
-        <div class="acct-tabs" id="txn-account-tabs" role="group" aria-label="Accounts" hidden></div>
+        <div class="acct-tabs-band"><div class="acct-tabs" id="txn-account-tabs" role="group" aria-label="Accounts" hidden></div></div>
+        <div id="txn-tools" class="txn-tools" hidden>
         <label class="search-field">
           <span class="icon"><svg class="lucide lucide-search" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" /></svg></span>
-          <input type="search" id="txn-search" placeholder="Search descriptions" maxlength="100" autocomplete="off" enterkeyhint="search" aria-label="Search transactions" />
+          <input type="search" id="txn-search" placeholder="Search entries" maxlength="100" autocomplete="off" enterkeyhint="search" aria-label="Search transactions" />
         </label>
 
         <div class="chip-row txn-chips">
@@ -234,6 +240,20 @@
           <input type="date" id="txn-filter-start" aria-label="Start date" />
           <input type="date" id="txn-filter-end" aria-label="End date" />
         </div>
+          <button type="button" class="section-action txn-data-link" id="txn-data-button" aria-haspopup="dialog">Import or export</button>
+        </div>
+        <section class="hist-hero" id="hist-hero" aria-label="Balance">
+          <p class="hist-cap" id="hist-cap">All accounts · balance</p>
+          <p class="hist-big" id="hist-big"><span class="skeleton skeleton-amount" aria-label="Loading"></span></p>
+          <p class="hist-sub" id="hist-sub"></p>
+        </section>
+        <div class="hist-types" id="txn-type-chips" role="group" aria-label="Entry type">
+          <button type="button" class="hist-chip" data-type-chip="" aria-pressed="true">All</button>
+          <button type="button" class="hist-chip" data-type-chip="expense" aria-pressed="false">Expense</button>
+          <button type="button" class="hist-chip" data-type-chip="income" aria-pressed="false">Income</button>
+          <button type="button" class="hist-chip" data-type-chip="transfer" aria-pressed="false">Transfer</button>
+          <button type="button" class="hist-chip hist-cat-chip" id="txn-cat-chip" aria-label="Remove category filter" hidden><span id="txn-cat-chip-label"></span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+        </div>
 
         <p id="export-status" class="settings-status" hidden></p>
 
@@ -246,7 +266,7 @@
           <ul class="card card-flush skeleton-list" aria-hidden="true"><li class="skeleton-row"></li><li class="skeleton-row"></li><li class="skeleton-row"></li><li class="skeleton-row"></li><li class="skeleton-row"></li></ul>
         </div>
         <ul id="txn-full-list" class="transaction-list"></ul>
-        <p id="txn-empty-state" class="empty-dashed" hidden>No entries in this period.</p>
+        <p id="txn-empty-state" class="hist-empty" hidden>No entries match. Try another account or filter.</p>
       </section>
 
       <!-- Budgets: recurring periods, event/occasion buckets, advanced (recurring rules) -->
@@ -256,51 +276,30 @@
             <p class="page-kicker">Financial</p>
             <h1 class="page-title">Budgets</h1>
           </div>
-          <span class="head-capsule"><button type="button" class="icon-button" data-hide-amounts aria-pressed="false" aria-label="Hide amounts"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button><button type="button" class="icon-button view-switch" data-switch-to="transactions" aria-label="Show History"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/></svg></button></span>
+          <span class="fin-head-tools"><span class="head-capsule"><button type="button" class="icon-button" data-hide-amounts aria-pressed="false" aria-label="Hide amounts"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button><button type="button" class="icon-button" id="budget-search-toggle" aria-pressed="false" aria-label="Search entries"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg></button></span><span class="fin-seg" role="tablist" aria-label="Financial views"><button type="button" class="fin-seg-btn view-switch" role="tab" aria-selected="false" data-switch-to="transactions" aria-label="History"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/></svg></button><button type="button" class="fin-seg-btn" role="tab" aria-selected="true" aria-label="Budgets"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9v9z"/><path d="M15 3.5a9 9 0 0 1 5.5 5.5H15z"/></svg></button></span></span>
         </header>
-        <section class="hero" id="budget-hero" aria-label="Left to spend">
-          <p class="hero-label" id="budget-hero-label">Left to spend</p>
-          <p class="hero-amount" id="budget-hero-amount"><span class="skeleton skeleton-amount" aria-label="Loading"></span></p>
-          <p class="hero-sub" id="budget-hero-sub"><span class="skeleton skeleton-line"></span></p>
-          <span class="bar" id="budget-hero-bar" hidden><span></span></span>
+        <section class="bud-hero" id="budget-hero" aria-label="Spent this cycle">
+          <p class="hist-cap" id="budget-hero-label">Spent this cycle</p>
+          <p class="hist-big" id="budget-hero-amount"><span class="skeleton skeleton-amount" aria-label="Loading"></span></p>
+          <p class="hist-sub" id="budget-hero-sub"><span class="skeleton skeleton-line"></span></p>
+          <span class="bud-bar" id="budget-hero-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-label="Share of the budget spent" hidden><span></span></span>
         </section>
 
-        <div class="section-head"><h2>Categories</h2><button type="button" id="add-category-button" class="section-action">Add category</button></div>
+        <div class="section-head fin-head"><h2>Categories</h2><button type="button" id="add-category-button" class="section-action">Add category</button></div>
+        <ul id="categories-list" class="card card-flush row-list categories-list"></ul>
+        <p id="categories-empty-state" class="empty-dashed" hidden>No categories yet.</p>
         <div class="seg type-toggle cat-type-seg">
           <button type="button" class="type-toggle-button active" id="categories-type-expense" data-type="expense">Expense</button>
           <button type="button" class="type-toggle-button" id="categories-type-income" data-type="income">Income</button>
         </div>
-        <ul id="categories-list" class="card card-flush row-list categories-list"></ul>
-        <p id="categories-empty-state" class="empty-dashed" hidden>No categories yet.</p>
 
         <p id="budgets-status" class="settings-status" hidden></p>
 
-        <div class="section-head" id="repeat-header" hidden><h2>Repeat payments we found</h2></div>
-        <ul id="repeat-list" class="rec-list" hidden></ul>
-        <p class="empty-dashed" id="repeat-empty" hidden>No new repeat payments. We check again after each import.</p>
-        <p id="repeat-status" class="scan-status tasks-status" hidden></p>
+        <div class="section-head fin-head" id="budget-bills-head"><h2>Subscriptions and bills</h2><button type="button" id="subs-see-all" class="section-action">See all</button></div>
+        <ul id="budget-bills" class="fin-card" hidden></ul>
+        <p id="budget-bills-empty" class="hist-empty" hidden>No repeating payments yet. Rent, phone and subscriptions can log themselves.</p>
 
-        <div class="section-head" id="subs-header" hidden><h2>Subscriptions &amp; bills</h2></div>
-        <section class="hero subs-hero" id="subs-hero" aria-label="Coming up" hidden>
-          <p class="hero-label">Next</p>
-          <p class="subs-next" id="subs-next"></p>
-          <div class="hero-stats">
-            <div><span class="hero-stat-label">Due in 7 days</span><span class="hero-stat-value" id="subs-due7"></span></div>
-            <div><span class="hero-stat-label">Left this cycle</span><span class="hero-stat-value" id="subs-left"></span></div>
-          </div>
-          <p class="hero-sub subs-totals" id="subs-total"></p>
-        </section>
-        <div class="chip-row subs-sort" id="subs-sort" role="group" aria-label="Sort subscriptions" hidden>
-          <button type="button" class="chip" data-subs-sort="due" aria-pressed="true">Next due</button>
-          <button type="button" class="chip" data-subs-sort="cost" aria-pressed="false">Cost</button>
-        </div>
-        <ul id="subs-list" class="card card-flush row-list" hidden></ul>
-
-        <div class="section-head"><h2>Recurring rules</h2><button type="button" id="add-recurring-button" class="section-action">Add rule</button></div>
-        <ul id="recurring-list" class="card card-flush row-list recurring-list" hidden></ul>
-        <p id="recurring-empty-state" class="empty-dashed" hidden>No recurring rules yet. Salary, rent and subscriptions can log themselves.</p>
-
-        <div class="section-head"><h2>Event budgets</h2><button type="button" id="add-event-button" class="section-action">Add event</button></div>
+        <div class="section-head fin-head"><h2>Event budgets</h2><button type="button" id="add-event-button" class="section-action">Add event</button></div>
         <ul id="events-list" class="card card-flush row-list categories-list"></ul>
         <p id="events-empty-state" class="empty-dashed" hidden>Planning a trip or a wedding? Set a one-off limit on a category for this month. You get alerts at 80% and 100%.</p>
       </section>
@@ -314,213 +313,197 @@
           </div>
           <span class="head-capsule"><button type="button" class="icon-button" data-hide-amounts aria-pressed="false" aria-label="Hide amounts"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button><button type="button" class="icon-button view-switch" data-switch-to="tax" aria-label="Show Tax"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/></svg></button></span>
         </header>
-        <section class="hero" id="networth-hero" aria-label="Net worth">
-          <p class="hero-label">Net worth</p>
-          <p class="hero-amount" id="networth-total"><span class="skeleton skeleton-amount" aria-label="Loading"></span></p>
-          <p class="hero-sub" id="networth-sub">Accounts plus investments</p>
-          <div class="hero-stats">
-            <div><span class="hero-stat-label">Cash &amp; accounts</span><span class="hero-stat-value" id="networth-accounts"><span class="skeleton skeleton-stat"></span></span></div>
-            <div><span class="hero-stat-label">Investments</span><span class="hero-stat-value" id="networth-investments"><span class="skeleton skeleton-stat"></span></span></div>
-          </div>
-        </section>
+        <div class="wealth-tabs" role="tablist" aria-label="Invest views">
+          <button type="button" role="tab" class="wealth-tab" data-inv-view="holdings" aria-selected="true">Holdings</button>
+          <button type="button" role="tab" class="wealth-tab" data-inv-view="activity" aria-selected="false">Activity</button>
+          <button type="button" role="tab" class="wealth-tab" data-inv-view="divs" aria-selected="false">Dividends</button>
+        </div>
 
-        <div class="section-head"><h2>Accounts</h2><button type="button" id="add-transfer-button" class="section-action">Transfer</button></div>
-        <ul id="accounts-list" class="card card-flush row-list accounts-card"></ul>
-        <p id="accounts-empty-state" class="empty-dashed" hidden>No accounts yet. Add your bank, card, e-wallet or cash to track balances.</p>
-        <div class="card card-flush add-row-card"><button type="button" id="add-account-button" class="row add-row"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg><span>Add account</span></button></div>
-        <div class="section-head"><h2>Investments</h2><button type="button" id="refresh-prices-button" class="section-action">Refresh prices</button></div>
-
-
-        <section class="hero-stats inv-stats" id="portfolio-summary-card">
-          <div class="summary-item">
-            <span class="summary-label">Value</span>
-            <span class="summary-value" id="portfolio-total-value">0.00</span>
-          </div>
-          <div class="summary-item">
-            <span class="summary-label">Cost Basis</span>
-            <span class="summary-value" id="portfolio-total-cost">0.00</span>
-          </div>
-          <div class="summary-item">
-            <span class="summary-label">Gain</span>
-            <span class="summary-value" id="portfolio-total-gain">0.00</span>
-          </div>
-        </section>
-        <p id="portfolio-subline" class="portfolio-subline" hidden></p>
-        <!-- Performance: value vs invested, or TWR vs S&P 500 / SET (Portseido Home & Benchmark) -->
-        <section class="perf-card" id="perf-card" hidden>
-          <span class="summary-label">Portfolio value</span>
-          <div class="perf-total" id="perf-total-value">—</div>
-          <div class="perf-gain-row">
-            <div class="perf-gain"><span class="perf-gain-value" id="perf-gain-today">—</span><span class="summary-label">Today</span></div>
-            <div class="perf-gain"><span class="perf-gain-value" id="perf-gain-yesterday">—</span><span class="summary-label">Yesterday</span></div>
-            <div class="perf-gain"><span class="perf-gain-value" id="perf-gain-all">—</span><span class="summary-label">All</span></div>
-          </div>
-          <div class="range-pills perf-range-pills" role="group" aria-label="Performance range">
-            <button type="button" class="range-pill" data-perf-range="1m">1M</button>
-            <button type="button" class="range-pill" data-perf-range="3m">3M</button>
-            <button type="button" class="range-pill" data-perf-range="6m">6M</button>
-            <button type="button" class="range-pill" data-perf-range="ytd">YTD</button>
-            <button type="button" class="range-pill active" data-perf-range="1y">1Y</button>
-            <button type="button" class="range-pill" data-perf-range="3y">3Y</button>
-            <button type="button" class="range-pill" data-perf-range="5y">5Y</button>
-            <button type="button" class="range-pill" data-perf-range="all">All</button>
-          </div>
-          <div class="type-toggle perf-view-toggle" role="group" aria-label="Chart view">
-            <button type="button" class="type-toggle-button active" data-perf-view="value">Value</button>
-            <button type="button" class="type-toggle-button" data-perf-view="return">Return</button>
-          </div>
-          <div class="perf-chart-wrap" id="perf-chart-wrap"><canvas id="perf-chart" aria-label="Portfolio performance chart"></canvas></div>
-          <p class="perf-note" id="perf-note" hidden></p>
-          <div class="perf-benchmarks">
-            <div class="perf-benchmark" id="perf-benchmark-sp500">
-              <span class="summary-label">S&amp;P 500</span>
-              <span class="perf-benchmark-level">—</span>
-              <span class="perf-benchmark-change"></span>
+        <div class="wealth-pane" data-inv-pane="holdings">
+          <section class="wealth-hero" id="inv-hero" aria-label="Investments">
+            <p class="wealth-hero-cap">Investments<span id="inv-count"></span></p>
+            <p class="wealth-hero-amount" id="portfolio-total-value"><span class="skeleton skeleton-amount" aria-label="Loading"></span></p>
+            <p class="wealth-hero-line" id="inv-day-line" hidden><strong id="inv-day"></strong> <span>today</span></p>
+            <p class="wealth-hero-line" id="inv-period-line" hidden><strong id="inv-period"></strong> <span id="inv-period-label"></span></p>
+          </section>
+          <section class="perf-card" id="perf-card" hidden>
+            <div class="perf-chart-wrap" id="perf-chart-wrap"><canvas id="perf-chart" aria-label="Portfolio performance chart"></canvas></div>
+            <p class="perf-note" id="perf-note" hidden></p>
+            <div class="range-pills perf-range-pills" role="group" aria-label="Performance range">
+              <button type="button" class="range-pill" data-perf-range="1m">1M</button>
+              <button type="button" class="range-pill active" data-perf-range="6m">6M</button>
+              <button type="button" class="range-pill" data-perf-range="ytd">YTD</button>
+              <button type="button" class="range-pill" data-perf-range="1y">1Y</button>
+              <button type="button" class="range-pill" data-perf-range="all">ALL</button>
             </div>
-            <div class="perf-benchmark" id="perf-benchmark-set">
-              <span class="summary-label">SET</span>
-              <span class="perf-benchmark-level">—</span>
-              <span class="perf-benchmark-change"></span>
+            <div class="perf-legacy" hidden>
+              <span id="perf-total-value">—</span><span id="perf-gain-today"></span><span id="perf-gain-yesterday"></span><span id="perf-gain-all"></span>
+              <div id="perf-benchmark-sp500"><span class="perf-benchmark-level">—</span><span class="perf-benchmark-change"></span></div>
+              <div id="perf-benchmark-set"><span class="perf-benchmark-level">—</span><span class="perf-benchmark-change"></span></div>
             </div>
-          </div>
-        </section>
-        <ul id="holdings-list" class="card card-flush row-list"></ul>
-        <p id="holdings-empty-state" class="empty-state" hidden>No holdings yet.</p>
-        <div class="card card-flush add-row-card"><button type="button" id="add-holding-button" class="row add-row"><span class="icon"><svg class="lucide lucide-plus" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14" /><path d="M12 5v14" /></svg></span><span>Add Holding</span></button></div>
+          </section>
+          <h2 class="wealth-sec">Holdings</h2>
+          <ul id="holdings-list" class="wealth-list"></ul>
+          <p id="holdings-empty-state" class="wealth-empty" hidden>No holdings yet. Tap + to add your first buy.</p>
+          <h2 class="wealth-sec" id="inv-events-head" hidden>Coming up</h2>
+          <ul id="inv-events" class="wealth-list" hidden></ul>
+        </div>
 
-        <div class="section-head"><h2>Goals and income</h2><button type="button" id="add-goal-button" class="section-action">Add goal</button></div>
-        <ul id="goals-income-list" class="card card-flush goals-income-list" aria-label="Goals and income"></ul>
+        <div class="wealth-pane" data-inv-pane="activity" hidden>
+          <div class="wealth-chips" role="group" aria-label="Show">
+            <button type="button" class="wealth-chip" data-inv-filter="all" aria-pressed="true">All</button>
+            <button type="button" class="wealth-chip" data-inv-filter="buy" aria-pressed="false">Buys</button>
+            <button type="button" class="wealth-chip" data-inv-filter="sell" aria-pressed="false">Sells</button>
+            <button type="button" class="wealth-chip" data-inv-filter="div" aria-pressed="false">Dividends</button>
+          </div>
+          <ul id="inv-activity" class="wealth-list" hidden></ul>
+          <p id="inv-activity-empty" class="wealth-empty-text" hidden>Nothing here yet.</p>
+        </div>
+
+        <div class="wealth-pane" data-inv-pane="divs" hidden>
+          <section class="wealth-hero" aria-label="Dividends">
+            <p class="wealth-hero-cap">Dividends received in <span id="inv-div-year"></span></p>
+            <p class="wealth-hero-amount" id="inv-div-total">฿0</p>
+          </section>
+          <p class="wealth-note" id="inv-div-note"></p>
+          <ul id="inv-divs" class="wealth-list"></ul>
+        </div>
+
+        <div class="wealth-legacy" hidden>
+          <span id="portfolio-total-cost"></span><span id="portfolio-total-gain"></span><p id="portfolio-subline"></p>
+          <button type="button" id="refresh-prices-button">Refresh prices</button>
+          <button type="button" id="add-holding-button">Add a new asset</button>
+          <ul id="accounts-list"></ul><p id="accounts-empty-state"></p>
+        </div>
         <p id="networth-status" class="settings-status" hidden></p>
       </section>
 
       <!-- Settings: identity, theme, notifications, export, danger zone -->
       <!-- Tax: Thai personal income tax, years 2568/2569 (tax.js) -->
       <section id="tab-tax" class="tab-panel" hidden>
-        <header class="page-head">
+        <header class="page-head tax-head">
           <div>
             <p class="page-kicker">Wealth</p>
             <h1 class="page-title">Tax</h1>
           </div>
-          <span class="head-capsule"><button type="button" class="icon-button" id="tax-help" aria-label="How the estimate works"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg></button><button type="button" class="icon-button view-switch" data-switch-to="networth" aria-label="Show Invest"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/></svg></button></span>
+          <div class="tax-head-end">
+            <button type="button" class="tax-year-pill" id="tax-year-pill" aria-haspopup="true" aria-expanded="false" aria-label="Tax year, change"><span id="tax-year-label"></span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+            <div class="tax-years-menu" id="tax-years" role="tablist" aria-label="Tax year" hidden></div>
+            <span class="head-capsule"><button type="button" class="icon-button view-switch" data-switch-to="networth" aria-label="Show Invest"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/></svg></button></span>
+          </div>
         </header>
-        <nav class="chip-row tax-jump" aria-label="Tax sections">
-          <a class="chip" href="#tax-sec-tips">Tips</a><a class="chip" href="#tax-sec-income">Income</a><a class="chip" href="#tax-sec-deductions">Deductions</a><a class="chip" href="#tax-sec-breakdown">Breakdown</a><a class="chip" href="#tax-sec-filing">Filing</a>
-        </nav>
-        <div class="tax-years-row">
-          <div class="segmented tax-years" id="tax-years" role="tablist" aria-label="Tax year"></div>
+        <div class="wealth-tabs" role="tablist" aria-label="Tax views">
+          <button type="button" role="tab" class="wealth-tab" data-tax-view="plan" aria-selected="true">Plan</button>
+          <button type="button" role="tab" class="wealth-tab" data-tax-view="income" aria-selected="false">Income</button>
+          <button type="button" role="tab" class="wealth-tab" data-tax-view="deductions" aria-selected="false">Deductions</button>
+          <button type="button" role="tab" class="wealth-tab" data-tax-view="file" aria-selected="false">File</button>
         </div>
-        <section class="tax-hero" id="tax-hero" aria-live="polite">
-          <p class="tax-hero-label" id="tax-hero-label">Tax to pay</p>
-          <p class="tax-hero-amount" id="tax-hero-amount"><span class="skeleton skeleton-amount" aria-label="Loading"></span></p>
-          <p class="tax-hero-sub" id="tax-hero-sub"></p>
-          <p class="tax-hero-filing" id="tax-hero-filing"></p>
+        <section class="wealth-hero tax-hero" id="tax-hero" aria-live="polite">
+          <p class="wealth-hero-cap" id="tax-hero-label">Your tax</p>
+          <p class="wealth-hero-amount" id="tax-hero-amount"><span class="skeleton skeleton-amount" aria-label="Loading"></span></p>
+          <p class="wealth-hero-line" id="tax-hero-filing"></p>
+          <p class="wealth-hero-line" id="tax-hero-sub"></p>
         </section>
         <p id="tax-status" class="scan-status tasks-status" hidden></p>
 
-        <div class="section-header-row">
-          <h2 class="section-title">You</h2>
-        </div>
-        <button type="button" id="tax-profile-summary" class="tasks-summary tax-profile-summary">
-          <span class="tax-profile-text" id="tax-profile-text"></span>
-          <span class="tasks-summary-chevron"><span class="icon"><svg class="lucide lucide-chevron-right" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg></span></span>
-        </button>
-
-        <div class="section-header-row" id="tax-sg-header" hidden>
-          <h2 class="section-title">Found in your data</h2>
-          <button type="button" id="tax-sg-toggle" class="link-button" hidden></button>
-        </div>
-        <p id="tax-sg-status" class="scan-status tasks-status" hidden></p>
-        <ul id="tax-suggestions" class="tax-suggestions" hidden></ul>
-
-        <div class="section-header-row" id="tax-sec-tips">
-          <h2 class="section-title">Lower your tax</h2>
-          <span class="transaction-date" id="tax-plan-days"></span>
-        </div>
-        <p id="tax-plan-reason" class="empty-state tax-empty" hidden></p>
-        <ul id="tax-plan" class="task-list" hidden></ul>
-        <button type="button" class="btn btn-ghost btn-block" id="tax-plan-more" hidden></button>
-        <p id="tax-plan-combined" class="group-hint tax-plan-combined" hidden></p>
-        <div class="section-header-row" id="tax-sec-income">
-          <h2 class="section-title">Income</h2>
-          <button type="button" id="tax-add-income" class="link-button">Add income</button>
-        </div>
-        <ul id="tax-incomes" class="task-list" hidden></ul>
-        <p id="tax-incomes-empty" class="empty-dashed">Start with your first income: salary, freelance work, rent, dividends or a business.</p>
-        <button type="button" class="btn btn-outline btn-block tax-scan-tab" id="tax-scan-tab"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/></svg><span>Scan a 50 ทวิ to fill this in</span></button>
-
-        <div class="section-header-row" id="tax-sec-deductions">
-          <h2 class="section-title">Deductions</h2>
-          <button type="button" class="link-button" id="tax-ded-browse"></button>
-        </div>
-        <div id="tax-deductions" class="tax-ded-list"></div>
-        <p class="group-hint tax-ded-foot" id="tax-deductions-total"></p>
-
-
-        <div class="section-header-row" id="tax-sec-breakdown">
-          <h2 class="section-title">How it's worked out</h2>
-        </div>
-        <div class="tax-breakdown" id="tax-breakdown"></div>
-        <ul id="tax-warnings" class="tax-warnings" hidden></ul>
-
-        <div class="section-header-row" id="tax-half-header" hidden>
-          <h2 class="section-title">Half-year return (PND 94)</h2>
-          <span class="transaction-date" id="tax-half-when"></span>
-        </div>
-        <div class="tax-filing" id="tax-half" hidden>
-          <p class="tax-filing-summary" id="tax-half-summary"></p>
-          <h3 class="tax-group-title tax-filing-sub">Income January-June</h3>
-          <div id="tax-half-lines"></div>
-          <div class="tax-line is-strong"><span>Estimated PND 94 tax</span><span id="tax-half-tax"></span></div>
-          <p class="group-hint" id="tax-half-note"></p>
-          <label class="field">Tax you paid with PND 94 (THB)
-            <input type="text" id="tax-half-prepaid" inputmode="decimal" autocomplete="off" placeholder="0" />
-          </label>
-          <button type="button" id="tax-half-save" class="secondary-button tax-remind">Save</button>
-          <p id="tax-half-status" class="scan-status" hidden></p>
-        </div>
-
-        <div class="section-header-row" id="tax-sec-filing">
-          <h2 class="section-title">Filing</h2>
-          <span class="transaction-date" id="tax-filing-when"></span>
-        </div>
-        <div class="tax-filing" id="tax-filing">
-          <p class="tax-filing-summary" id="tax-filing-summary"></p>
-          <button type="button" id="tax-remind" class="secondary-button tax-remind">Remind me on LINE</button>
-          <ul id="tax-remind-list" class="tax-remind-list" hidden></ul>
-          <button type="button" id="tax-remind-clear" class="link-button" hidden>Remove reminders</button>
-          <p id="tax-remind-status" class="scan-status" hidden></p>
-          <h3 class="tax-group-title tax-filing-sub" id="tax-docs-title">Documents to gather</h3>
-          <ul id="tax-docs" class="tax-docs"></ul>
-          <h3 class="tax-group-title tax-filing-sub">Steps</h3>
-          <ol id="tax-steps" class="tax-steps"></ol>
-          <div class="tax-export-row">
-            <button type="button" id="tax-export-pdf" class="secondary-button">Summary (print or PDF)</button>
-            <button type="button" id="tax-export-csv" class="secondary-button">CSV</button>
+        <div class="wealth-pane" data-tax-pane="plan">
+          <h2 class="wealth-sec" id="tax-bracket-head" hidden>Your tax bracket</h2>
+          <div class="wealth-list tax-card" id="tax-bracket" hidden></div>
+          <h2 class="wealth-sec" id="tax-sec-tips"><span>Lower your tax</span><span id="tax-plan-days"></span></h2>
+          <p id="tax-plan-reason" class="wealth-empty" hidden></p>
+          <ul id="tax-plan" class="wealth-list" hidden></ul>
+          <button type="button" class="wealth-link tax-more" id="tax-plan-more" hidden></button>
+          <p id="tax-plan-combined" class="wealth-note" hidden></p>
+          <h2 class="wealth-sec" id="tax-sg-header" hidden><span>Found in your data</span><button type="button" id="tax-sg-toggle" class="wealth-link tax-sec-link" hidden></button></h2>
+          <p id="tax-sg-status" class="scan-status tasks-status" hidden></p>
+          <ul id="tax-suggestions" class="tax-suggestions" hidden></ul>
+          <h2 class="wealth-sec" id="tax-sec-breakdown">How it is worked out</h2>
+          <div class="wealth-list tax-card">
+            <button type="button" class="tax-steps-toggle" id="tax-bd-toggle" aria-expanded="false" aria-controls="tax-bd-body"><span id="tax-bd-label">Show the steps</span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+            <div class="tax-bd-body" id="tax-bd-body" hidden>
+              <div class="tax-breakdown" id="tax-breakdown"></div>
+              <p class="tax-bd-note" id="tax-bd-note"></p>
+            </div>
           </div>
-          <p id="tax-export-status" class="scan-status" hidden></p>
-          <details class="tax-enter" id="tax-enter-details">
-            <summary>Figures to enter</summary>
-            <div id="tax-enter"></div>
-          </details>
+          <ul id="tax-warnings" class="tax-warnings" hidden></ul>
         </div>
-        <p class="group-hint tax-disclaimer">An estimate from what you entered, using the Revenue Department's rules for this year. It isn't tax advice: check your figures when you file at efiling.rd.go.th.</p>
+
+        <div class="wealth-pane" data-tax-pane="income" hidden>
+          <h2 class="wealth-sec" id="tax-sec-income"><span>Income in <span id="tax-inc-year"></span></span><span id="tax-inc-total"></span></h2>
+          <div class="wealth-list">
+            <ul id="tax-incomes" class="tax-inc-list" hidden></ul>
+            <button type="button" id="tax-add-income" class="wealth-add-row"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg><span>Add income</span></button>
+            <button type="button" id="tax-scan-tab" class="wealth-add-row"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3"/><path d="M16 4h3a1 1 0 0 1 1 1v3"/><path d="M20 16v3a1 1 0 0 1-1 1h-3"/><path d="M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M7 12h10"/></svg><span>Scan a 50 ทวิ</span></button>
+          </div>
+          <p id="tax-incomes-empty" class="wealth-empty-text">Start with your salary. Muek works out the rest as you go.</p>
+
+          <h2 class="wealth-sec" id="tax-half-header" hidden><span>Half-year return (PND 94)</span><span id="tax-half-when"></span></h2>
+          <div class="wealth-list tax-card tax-half" id="tax-half" hidden>
+            <p class="tax-card-text" id="tax-half-summary"></p>
+            <h3 class="tax-card-sub">Income January-June</h3>
+            <div id="tax-half-lines"></div>
+            <div class="tax-line is-strong"><span>Estimated PND 94 tax</span><span id="tax-half-tax"></span></div>
+            <p class="tax-card-text is-small" id="tax-half-note"></p>
+            <label class="field">Tax you paid with PND 94 (THB)
+              <input type="text" id="tax-half-prepaid" inputmode="decimal" autocomplete="off" placeholder="0" />
+            </label>
+            <button type="button" id="tax-half-save" class="tax-pill-button">Save</button>
+            <p id="tax-half-status" class="scan-status" hidden></p>
+          </div>
+        </div>
+
+        <div class="wealth-pane" data-tax-pane="deductions" hidden>
+          <h2 class="wealth-sec" id="tax-cap-head" hidden><span>Retirement savings cap</span><span id="tax-cap-left"></span></h2>
+          <div class="wealth-list tax-card" id="tax-cap" hidden></div>
+          <h2 class="wealth-sec">About you</h2>
+          <div class="wealth-list">
+            <button type="button" id="tax-profile-summary" class="tax-profile-row"><span class="tax-profile-text" id="tax-profile-text"></span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
+          </div>
+          <div id="tax-deductions" class="tax-ded-list show-all"></div>
+          <p class="wealth-note" id="tax-deductions-total"></p>
+        </div>
+
+        <div class="wealth-pane" data-tax-pane="file" hidden>
+          <h2 class="wealth-sec" id="tax-sec-filing"><span>How to file</span><span id="tax-filing-when"></span></h2>
+          <div class="wealth-list tax-filing" id="tax-filing">
+            <div class="tax-file-head"><span class="tax-file-form" id="tax-filing-form"></span><span class="tax-file-when" id="tax-filing-summary"></span></div>
+            <button type="button" id="tax-remind" class="wealth-add-row"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/></svg><span>Remind me on LINE</span></button>
+            <ul id="tax-remind-list" class="tax-remind-list" hidden></ul>
+            <button type="button" id="tax-remind-clear" class="wealth-add-row" hidden><span>Remove reminders</span></button>
+            <p id="tax-remind-status" class="scan-status" hidden></p>
+            <button type="button" id="tax-export-pdf" class="wealth-add-row"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4"/><path d="M10 12h5"/><path d="M10 16h5"/></svg><span>Summary PDF</span></button>
+            <button type="button" id="tax-export-csv" class="wealth-add-row"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4"/><path d="M10 13h5"/></svg><span>Summary CSV</span></button>
+            <p id="tax-export-status" class="scan-status" hidden></p>
+          </div>
+          <h2 class="wealth-sec" id="tax-docs-title"><span>Documents to gather</span><span id="tax-docs-count"></span></h2>
+          <ul id="tax-docs" class="wealth-list wealth-checks"></ul>
+          <h2 class="wealth-sec">Figures for e-Filing</h2>
+          <div class="wealth-list" id="tax-enter"></div>
+          <h2 class="wealth-sec">Steps</h2>
+          <div class="wealth-list tax-card">
+            <details class="tax-enter" id="tax-enter-details">
+              <summary>Show the steps on efiling.rd.go.th</summary>
+              <ol id="tax-steps" class="tax-steps"></ol>
+            </details>
+          </div>
+          <h2 class="wealth-sec">After you file</h2>
+          <div class="wealth-list tax-card" id="tax-stages"></div>
+          <p class="wealth-note tax-disclaimer">An estimate from what you entered, using the Revenue Department's rules for this year. It isn't tax advice: check your figures when you file at efiling.rd.go.th.</p>
+        </div>
       </section>
       <section id="tab-groups" class="tab-panel" hidden>
         <header class="page-head page-head-back">
-          <button type="button" class="icon-button" id="groups-back" aria-label="Back to Account"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
-          <h1 class="page-title">Groups</h1>
+          <button type="button" class="icon-button acct-back" id="groups-back" aria-label="Back to Account"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
+          <span class="acct-head-text"><h1 class="page-title">LINE groups</h1></span>
+          <span class="acct-head-pad" aria-hidden="true"></span>
         </header>
-        <section class="hero" id="groups-hero" aria-label="Across your LINE groups">
-          <p class="hero-label">Across your LINE groups</p>
-          <p class="hero-amount" id="groups-hero-amount"><span class="skeleton skeleton-amount" aria-label="Loading"></span></p>
-          <p class="hero-sub" id="groups-hero-sub"><span class="skeleton skeleton-line"></span></p>
-          <div class="hero-stats">
-            <div><span class="hero-stat-label">You owe</span><span class="hero-stat-value" id="groups-owe"></span></div>
-            <div><span class="hero-stat-label">Owed to you</span><span class="hero-stat-value" id="groups-owed"></span></div>
-          </div>
-        </section>
-        <div class="section-head"><h2>Your groups</h2></div>
-        <ul id="groups-page-list" class="card card-flush row-list"></ul>
+        <div class="groups-stats" id="groups-hero" aria-label="Across your LINE groups">
+          <div class="groups-stat"><span class="groups-stat-label">Owed to you</span><span class="groups-stat-value is-in" id="groups-owed"></span></div>
+          <div class="groups-stat"><span class="groups-stat-label">You owe</span><span class="groups-stat-value" id="groups-owe"></span></div>
+        </div>
+        <p class="acct-label" id="groups-list-label">Your groups</p>
+        <ul id="groups-page-list" class="card card-flush acct-card row-list"></ul>
+        <p class="acct-note" id="groups-how">Start a bill in the group chat: type “+dinner 600”. Muek splits it between everyone who joined.</p>
         <div id="groups-empty" class="empty-dashed" hidden>
           <p class="row-title">No LINE groups yet</p>
           <p class="row-meta">Add the bot to a LINE group, then type "+ข้าว 600" to split a bill with everyone, or "+taxi 300 @name" for one person. Members pay here with PromptPay or a slip.</p>
@@ -533,8 +516,8 @@
           <button type="button" class="btn btn-block txn-retry" id="groups-retry">Try again</button>
         </div>
         <div id="people-section">
-          <div class="section-head"><h2>People</h2><button type="button" id="people-add" class="section-action">Add</button></div>
-          <ul id="people-page-list" class="card card-flush row-list" hidden></ul>
+          <p class="acct-label acct-label-row"><span>People</span><button type="button" id="people-add" class="section-action">Add</button></p>
+          <ul id="people-page-list" class="card card-flush acct-card row-list" hidden></ul>
           <div id="people-empty" class="empty-dashed" hidden>
             <p class="row-title">Nothing owed outside groups</p>
             <p class="row-meta">Money between you and one friend, like "Ann owes you ฿450". Add it here, or forward the chat to Muek in LINE.</p>
@@ -544,66 +527,80 @@
 
       <section id="tab-settings" class="tab-panel" hidden>
         <header class="page-head page-head-back">
-          <button type="button" class="icon-button" id="settings-back" aria-label="Back to Account"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
-          <h1 class="page-title">Settings</h1>
+          <button type="button" class="icon-button acct-back" id="settings-back" aria-label="Back to Account"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
+          <span class="acct-head-text"><h1 class="page-title" id="settings-title">Settings</h1><span class="acct-head-sub" id="settings-sub" hidden></span></span>
+          <span class="acct-head-pad" aria-hidden="true"></span>
         </header>
-        <div class="settings-profile">
+        <div data-sp="accounts">
+          <div class="acct-net"><p class="acct-net-amount" id="acct-page-net"></p><p class="acct-net-sub" id="acct-page-count"></p></div>
+          <div id="acct-page-groups"></div>
+          <div id="acct-page-empty" class="empty-dashed" hidden><p class="row-title">No accounts yet</p><p class="row-meta">Add your bank, card, e-wallet or cash. Balances move with each entry.</p></div>
+          <div class="sp-primary"><button type="button" class="sp-primary-btn" id="acct-page-add">Add an account</button></div>
+        </div>
+        <div class="settings-profile" data-sp="all">
           <span class="avatar" data-avatar aria-hidden="true"></span><span class="row-main"><span class="row-title" data-profile-name>You</span><span class="row-meta">Signed in with LINE</span></span>
         </div>
-        <nav class="settings-jump chip-row" aria-label="Settings sections">
+        <nav class="settings-jump chip-row" aria-label="Settings sections" data-sp="all">
           <a href="#settings-general">General</a><a href="#settings-notifications">Notifications</a><a href="#settings-groups">LINE groups</a><a href="#settings-connections">Connected services</a><a href="#settings-privacy">Privacy &amp; data</a>
         </nav>
         <p id="settings-status" class="settings-status" hidden></p>
-        <h2 class="section-title settings-section" id="settings-general">General</h2>
-        <p class="group-hint settings-hint">How the app looks, and when your budget month starts.</p>
-        <h3 class="settings-subtitle" id="settings-appearance">Appearance</h3>
-        <div class="settings-card">
-          <p class="settings-label" id="mode-label">Mode</p>
+        <h2 data-sp="all" class="section-title settings-section" id="settings-general">General</h2>
+        <p class="group-hint settings-hint" data-sp="all">How the app looks, and when your budget month starts.</p>
+        <h3 data-sp="all" class="settings-subtitle" id="settings-appearance">Appearance</h3>
+        <div class="settings-card sp-plain" data-sp="all appearance">
+          <p class="settings-label acct-label" id="mode-label">Light or dark</p>
           <div class="theme-toggle seg" role="group" aria-labelledby="mode-label">
-            <button type="button" class="theme-toggle-button" id="theme-option-system" data-theme-option="system">Match phone</button>
             <button type="button" class="theme-toggle-button" id="theme-option-light" data-theme-option="light">Light</button>
             <button type="button" class="theme-toggle-button" id="theme-option-dark" data-theme-option="dark">Dark</button>
+            <button type="button" class="theme-toggle-button" id="theme-option-system" data-theme-option="system">Match phone</button>
           </div>
-          <p class="settings-note">Saved on this phone.</p>
+          <p class="settings-note">Match phone follows your phone’s dark mode setting.</p>
         </div>
-        <h3 class="settings-subtitle">Budget cycle</h3>
-        <div class="settings-card">
-          <label class="field">
-            Cycle start day
-            <input type="number" id="setting-cycle-day" min="1" max="31" />
-          </label>
-          <button id="save-cycle-day" class="secondary-button">Save</button>
+        <h3 data-sp="all" class="settings-subtitle">Budget cycle</h3>
+        <div class="settings-card sp-plain" data-sp="all cycle">
+          <p class="acct-label" id="cycle-grid-label">Your month starts on</p>
+          <input type="number" id="setting-cycle-day" min="1" max="31" hidden />
+          <div class="cycle-grid" id="cycle-grid" role="radiogroup" aria-labelledby="cycle-grid-label"></div>
+          <p class="cycle-now" id="cycle-now"></p>
+          <p class="cycle-next" id="cycle-next"></p>
+          <p class="cycle-why">Most people pick the day after payday. Budgets, the summary bar and the monthly report all follow it.</p>
+          <div class="sp-primary"><button id="save-cycle-day" class="secondary-button sp-primary-btn">Save</button></div>
         </div>
-        <h2 class="section-title settings-section" id="settings-notifications">Notifications</h2>
-        <p class="group-hint settings-hint">What the bot sends you on LINE. Reminders you set are always sent.</p>
-        <div class="settings-card">
+        <h2 data-sp="all" class="section-title settings-section" id="settings-notifications">Notifications</h2>
+        <p class="group-hint settings-hint" data-sp="all">What the bot sends you on LINE. Reminders you set are always sent.</p>
+        <div class="settings-card acct-toggles" data-sp="all notif">
           <label class="toggle-row">
-            <span>LINE notifications<span class="toggle-sub">Budget alerts, the 21:00 digest and nudges</span></span>
+            <span>Budget alerts, bills and summaries<span class="toggle-sub">80% and 100% budget alerts, bill reminders, the 21:00 digest, the monthly report and gentle nudges</span></span>
             <input type="checkbox" role="switch" id="setting-notifications" />
           </label>
           <label class="toggle-row">
-            <span>Morning briefing<span class="toggle-sub">07:30 on LINE: today's reminders, events and to-dos</span></span>
+            <span>Morning briefing<span class="toggle-sub">07:30 · today’s reminders and bills</span></span>
             <input type="checkbox" role="switch" id="setting-morning-briefing" />
           </label>
         </div>
-        <h2 class="section-title settings-section" id="settings-groups">LINE groups</h2>
-        <p class="group-hint settings-hint">Bills you split in LINE groups.</p>
-        <div class="settings-card">
+        <p class="acct-note" data-sp="notif">Reminders you set yourself always arrive, even with these off.</p>
+        <h2 data-sp="all" class="section-title settings-section" id="settings-groups">LINE groups</h2>
+        <p class="group-hint settings-hint" data-sp="all">Bills you split in LINE groups.</p>
+        <div class="settings-card acct-toggles" data-sp="all">
           <label class="toggle-row">
             <span>Add my group shares to my history<span class="toggle-sub">Your share of LINE group bills appears in your transactions</span></span>
             <input type="checkbox" role="switch" id="setting-group-copies" />
           </label>
         </div>
-        <h3 class="settings-subtitle">Get paid for group bills</h3>
-        <div class="settings-card">
-          <p class="danger-text">Shown on bills you collect in LINE groups, only to the members who owe you.</p>
-          <label class="field">
-            PromptPay (mobile or ID number)
-            <input type="text" id="setting-promptpay" inputmode="numeric" maxlength="17" autocomplete="off" />
-          </label>
-          <label class="field">
-            Bank
-            <select id="setting-bank-name">
+        <h3 data-sp="all" class="settings-subtitle">Get paid for group bills</h3>
+        <div class="settings-card sp-plain pay-details" data-sp="all paydetails">
+          <p class="danger-text" data-sp="all">Shown on bills you collect in LINE groups, only to the members who owe you.</p>
+          <p class="acct-label">PromptPay</p>
+          <div class="seg pay-pp-type" role="group" aria-label="PromptPay type">
+            <button type="button" class="theme-toggle-button" data-pp-type="phone">Phone</button>
+            <button type="button" class="theme-toggle-button" data-pp-type="nid">National ID</button>
+          </div>
+          <div class="acct-fields">
+            <label class="acct-field"><span>PromptPay</span><input type="text" id="setting-promptpay" inputmode="numeric" maxlength="17" autocomplete="off" placeholder="081-234-5678" /></label>
+          </div>
+          <p class="acct-label">Bank account (backup)</p>
+          <div class="chip-row pay-bank-chips" id="pay-bank-chips"></div>
+          <label class="acct-field acct-field-select" id="pay-bank-other" hidden><span>Bank</span><select id="setting-bank-name" aria-label="Bank">
               <option value="">None</option>
               <option>Kasikorn Bank (KBank)</option>
               <option>Siam Commercial Bank (SCB)</option>
@@ -618,30 +615,30 @@
               <option>Kiatnakin Phatra (KKP)</option>
               <option>LH Bank</option>
               <option>Other</option>
-            </select>
-          </label>
-          <label class="field">
-            Account number
-            <input type="text" id="setting-bank-no" inputmode="numeric" maxlength="20" autocomplete="off" />
-          </label>
-          <label class="field">
-            Account name
-            <input type="text" id="setting-bank-holder" maxlength="128" autocomplete="off" />
-          </label>
-          <button id="save-payment-details" class="secondary-button">Save</button>
+            </select></label>
+          <div class="acct-fields">
+            <label class="acct-field"><span>Account no.</span><input type="text" id="setting-bank-no" inputmode="numeric" maxlength="20" autocomplete="off" /></label>
+            <label class="acct-field"><span>Name</span><input type="text" id="setting-bank-holder" maxlength="128" autocomplete="off" /></label>
+          </div>
+          <div id="pay-preview-wrap" hidden>
+            <p class="acct-label">Friends see</p>
+            <div class="pay-preview"><p class="pay-preview-main" id="pay-preview-main"></p><p class="pay-preview-sub" id="pay-preview-sub"></p></div>
+          </div>
+          <p class="acct-note">Only the last 4 digits show in group chats.</p>
           <p id="payment-details-status" class="scan-status" hidden></p>
+          <div class="sp-primary"><button id="save-payment-details" class="secondary-button sp-primary-btn">Save</button></div>
         </div>
-        <h2 class="section-title settings-section" id="settings-connections">Connected services</h2>
-        <p class="group-hint settings-hint">Google accounts linked to the app. You can disconnect them any time.</p>
-        <h3 class="settings-subtitle">Google Calendar</h3>
-        <div class="settings-card">
+        <h2 data-sp="all" class="section-title settings-section" id="settings-connections">Connected services</h2>
+        <p class="group-hint settings-hint" data-sp="all">Google accounts linked to the app. You can disconnect them any time.</p>
+        <h3 data-sp="all" class="settings-subtitle">Google Calendar</h3>
+        <div class="settings-card" data-sp="all gcal">
           <p class="danger-text" id="gcal-status-text">Show your Google Calendar events under Tasks. Read-only: the app never changes your calendar or stores your events.</p>
           <button type="button" id="gcal-connect" class="secondary-button">Connect Google Calendar</button>
           <button type="button" id="gcal-disconnect" class="secondary-button danger-button" hidden>Disconnect</button>
           <p id="gcal-status" class="scan-status" hidden></p>
         </div>
-        <h3 class="settings-subtitle">Export email</h3>
-        <div class="settings-card">
+        <h3 data-sp="all" class="settings-subtitle">Export email</h3>
+        <div class="settings-card" data-sp="all email">
           <div id="google-connected-row" class="verified-row" hidden>
             <span class="verified-badge"><span class="icon"><svg class="lucide lucide-circle-check" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="m9 12 2 2 4-4" /></svg></span><span id="google-connected-email"></span></span>
             <button type="button" id="disconnect-google" class="link-button">Change</button>
@@ -654,74 +651,77 @@
           </label>
           <button id="save-email" class="secondary-button">Save</button>
         </div>
-        <h2 class="section-title settings-section" id="settings-privacy">Privacy &amp; data</h2>
-        <p class="group-hint settings-hint">What the app keeps, downloading it and deleting it.</p>
-        <div class="settings-card">
+        <h2 data-sp="all" class="section-title settings-section" id="settings-privacy">Privacy &amp; data</h2>
+        <p class="group-hint settings-hint" data-sp="all">What the app keeps, downloading it and deleting it.</p>
+        <div class="settings-card acct-toggles" data-sp="all privacy">
           <label class="toggle-row">
-            <span>Save receipt thumbnails</span>
+            <span>Save receipt thumbnails<span class="toggle-sub">A small copy of each receipt photo, shown on the entry</span></span>
             <input type="checkbox" role="switch" id="setting-thumbnails" />
           </label>
         </div>
-        <div class="settings-card">
+        <div class="settings-card" data-sp="all privacy">
           <p class="settings-card-text">A zip of spreadsheets (CSV): entries, budgets, accounts, tasks, notes, tax, investments, goals and bills. Photos stay in the app.</p>
           <button id="download-data-button" class="secondary-button btn-block">Download my data</button>
           <p id="download-data-status" role="status" hidden></p>
         </div>
-        <h3 class="settings-subtitle">Delete data</h3>
-        <div class="settings-card">
+        <h3 data-sp="all" class="settings-subtitle">Delete data</h3>
+        <div class="settings-card" data-sp="all privacy">
           <p class="danger-text">Permanently deletes every transaction in your history. This cannot be undone.</p>
           <button id="clear-history-button" class="btn btn-destructive btn-block">Clear transaction history</button>
         </div>
-        <div class="settings-card">
+        <div class="settings-card" data-sp="all privacy">
           <p class="danger-text">Deletes your account and everything in it: transactions, categories, accounts, budgets, investments, shared bills, group history, payment details, payment slips, reminders, notes, people who owe you or you owe, tax records and receipt images, and disconnects Google Calendar. This cannot be undone.</p>
           <button id="delete-account-button" class="btn btn-destructive btn-block">Delete my account</button>
         </div>
-        <p class="legal-links"><a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a><a href="terms.html" target="_blank" rel="noopener">Terms of Service</a></p>
+        <p class="legal-links" data-sp="all privacy"><a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a><a href="terms.html" target="_blank" rel="noopener">Terms of Service</a></p>
       </section>
       <section id="tab-more" class="tab-panel" hidden>
-        <!-- Account (MUEK_REDESIGN_HANDOFF.md 2.7): profile, money setup, connected, preferences. -->
+        <!-- Account (board MoneyC acct): profile card, then four grouped lists of 52px rows with a value on the right. -->
         <header class="page-head">
           <div>
             <h1 class="page-title">Account</h1>
           </div>
         </header>
-        <div class="card card-flush">
-          <button type="button" class="row more-profile" id="more-profile"><span class="avatar" data-avatar aria-hidden="true"></span><span class="row-main"><span class="row-title" data-profile-name>You</span><span class="row-meta">Signed in with LINE · Settings</span></span><span class="row-chev" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></span></button>
+        <div class="card card-flush acct-profile-card">
+          <button type="button" class="row more-profile" id="more-profile"><span class="avatar" data-avatar aria-hidden="true"></span><span class="row-main"><span class="row-title" data-profile-name>You</span><span class="row-meta">Signed in with LINE</span></span><span class="acct-profile-link">Profile</span></button>
         </div>
-        <div class="section-head"><h2>Money setup</h2></div>
-        <div class="card card-flush">
-          <button type="button" class="row" id="more-accounts"><span class="cat-tile" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/></svg></span><span class="row-main"><span class="row-title">Accounts and cards</span><span class="row-meta">Balances, cards, the emergency fund</span></span><span class="row-chev" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></span></button>
-          <button type="button" class="row" id="more-cycle"><span class="cat-tile" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/></svg></span><span class="row-main"><span class="row-title">Billing cycle</span><span class="row-meta">The day your month starts</span></span><span class="row-chev" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></span></button>
-          <button type="button" class="row" id="more-payment"><span class="cat-tile" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/><path d="M21 21v.01"/><path d="M12 7v3a2 2 0 0 1-2 2H7"/><path d="M3 12h.01"/><path d="M12 3h.01"/><path d="M12 16v.01"/><path d="M16 12h1"/><path d="M21 12v.01"/><path d="M12 21v-1"/></svg></span><span class="row-main"><span class="row-title">Payment details</span><span class="row-meta">PromptPay and a backup bank account</span></span><span class="row-chev" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></span></button>
-          <button type="button" class="row" id="more-import"><span class="cat-tile" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg></span><span class="row-main"><span class="row-title">Import or export</span><span class="row-meta">Statement PDF, CSV, slips; download or email</span></span><span class="row-chev" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></span></button>
+        <p class="acct-label">Money setup</p>
+        <div class="card card-flush acct-card">
+          <button type="button" class="row acct-row" id="more-accounts"><span class="acct-ico" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 9 9-5 9 5"/><path d="M5 9v9"/><path d="M10 9v9"/><path d="M14 9v9"/><path d="M19 9v9"/><path d="M3 20h18"/></svg></span><span class="acct-line"><span class="row-title">Accounts and cards</span><span class="acct-val" id="more-accounts-val"></span><span class="acct-chev" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></span></span></button>
+          <button type="button" class="row acct-row" id="more-cycle"><span class="acct-ico" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-3-6.2"/><path d="M20 4v4h-4"/></svg></span><span class="acct-line"><span class="row-title">Billing cycle</span><span class="acct-val" id="more-cycle-val"></span><span class="acct-chev" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></span></span></button>
+          <button type="button" class="row acct-row" id="more-payment"><span class="acct-ico" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="6" height="6"/><rect x="14" y="4" width="6" height="6"/><rect x="4" y="14" width="6" height="6"/><path d="M14 14h2v2h-2z"/><path d="M18 18h2v2h-2z"/></svg></span><span class="acct-line"><span class="row-title">Payment details</span><span class="acct-val" id="more-payment-val"></span><span class="acct-chev" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></span></span></button>
+          <button type="button" class="row acct-row" id="more-import"><span class="acct-ico" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v12"/><path d="m3 12 4 4 4-4"/><path d="M17 20V8"/><path d="m13 12 4-4 4 4"/></svg></span><span class="acct-line"><span class="row-title">Import or export</span><span class="acct-chev" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></span></span></button>
         </div>
-        <div class="section-head"><h2>Connected</h2></div>
-        <div class="card card-flush">
-          <button type="button" class="row" id="more-groups"><span class="cat-tile" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20c1-3 3-5 6-5s5 2 6 5"/><path d="M16 5a3 3 0 0 1 0 6"/><path d="M18 14c2 1 3 3 3 6"/></svg></span><span class="row-main"><span class="row-title">LINE groups</span><span class="row-meta">Bills you owe and are owed</span></span><span class="row-chev" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></span></button>
-          <button type="button" class="row" id="more-gcal"><span class="cat-tile" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M3 10h18"/><path d="m9 16 2 2 4-4"/></svg></span><span class="row-main"><span class="row-title">Google Calendar</span><span class="row-meta">Events on your Tasks timeline</span></span><span class="row-chev" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></span></button>
-          <button type="button" class="row" id="more-email"><span class="cat-tile" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg></span><span class="row-main"><span class="row-title">Export email</span><span class="row-meta">Where CSV exports are sent</span></span><span class="row-chev" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></span></button>
+        <p class="acct-label">Connected</p>
+        <div class="card card-flush acct-card">
+          <button type="button" class="row acct-row" id="more-groups"><span class="acct-ico" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20c1-3 3-5 6-5s5 2 6 5"/><path d="M16 5a3 3 0 0 1 0 6"/><path d="M18 14c2 1 3 3 3 6"/></svg></span><span class="acct-line"><span class="row-title">LINE groups</span><span class="acct-val" id="more-groups-val"></span><span class="acct-chev" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></span></span></button>
+          <button type="button" class="row acct-row" id="more-gcal"><span class="acct-ico" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="16" rx="3"/><path d="M4 10h16"/><path d="M9 3v4"/><path d="M15 3v4"/></svg></span><span class="acct-line"><span class="row-title">Google Calendar</span><span class="acct-val" id="more-gcal-val"></span><span class="acct-chev" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></span></span></button>
+          <button type="button" class="row acct-row" id="more-email"><span class="acct-ico" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg></span><span class="acct-line"><span class="row-title">Export email</span><span class="acct-chev" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></span></span></button>
         </div>
-        <div class="section-head"><h2>Preferences</h2></div>
-        <div class="card card-flush">
-          <button type="button" class="row" id="more-appearance"><span class="cat-tile" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="M2 12h2"/><path d="M20 12h2"/></svg></span><span class="row-main"><span class="row-title">Appearance</span><span class="row-meta">Match phone, light or dark</span></span><span class="row-chev" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></span></button>
-          <label class="toggle-row account-toggle" for="setting-hide-on-open"><span>Hide amounts on open<span class="toggle-sub">Start every visit with amounts hidden</span></span><input type="checkbox" role="switch" id="setting-hide-on-open" /></label>
-          <button type="button" class="row" id="more-notifications"><span class="cat-tile" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/></svg></span><span class="row-main"><span class="row-title">Notifications</span><span class="row-meta">Budget alerts, bills, day summary, nudges</span></span><span class="row-chev" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></span></button>
-          <button type="button" class="row" id="more-settings"><span class="cat-tile" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></span><span class="row-main"><span class="row-title">All settings</span></span><span class="row-chev" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></span></button>
-          <button type="button" class="row" id="more-help"><span class="cat-tile" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg></span><span class="row-main"><span class="row-title">Help</span><span class="row-meta">LINE bot commands</span></span><span class="row-chev" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></span></button>
-          <button type="button" class="row" id="more-privacy"><span class="cat-tile" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span><span class="row-main"><span class="row-title">Privacy</span><span class="row-meta">Your data, delete your account</span></span><span class="row-chev" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></span></button>
+        <p class="acct-label">Preferences</p>
+        <div class="card card-flush acct-card">
+          <button type="button" class="row acct-row" id="more-appearance"><span class="acct-ico" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m5 5 1.5 1.5"/><path d="m17.5 17.5 1.5 1.5"/><path d="m5 19 1.5-1.5"/><path d="m17.5 6.5 1.5-1.5"/></svg></span><span class="acct-line"><span class="row-title">Appearance</span><span class="acct-val" id="more-appearance-val"></span><span class="acct-chev" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></span></span></button>
+          <label class="row acct-row toggle-row account-toggle" for="setting-hide-on-open"><span class="acct-ico" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.2"/><path d="M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a10 10 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg></span><span class="acct-line"><span class="acct-two"><span class="row-title">Hide amounts on open</span><span class="toggle-sub">Tap the eye to show them</span></span><input type="checkbox" role="switch" id="setting-hide-on-open" /></span></label>
+          <button type="button" class="row acct-row" id="more-notifications"><span class="acct-ico" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/></svg></span><span class="acct-line"><span class="row-title">Notifications</span><span class="acct-chev" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></span></span></button>
+          <button type="button" class="row acct-row" id="more-help"><span class="acct-ico" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg></span><span class="acct-line"><span class="row-title">Chat commands</span><span class="acct-chev" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></span></span></button>
+        </div>
+        <p class="acct-label">Privacy and data</p>
+        <div class="card card-flush acct-card">
+          <button type="button" class="row acct-row" id="more-privacy"><span class="acct-ico" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span><span class="acct-line"><span class="row-title">Privacy</span><span class="acct-chev" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></span></span></button>
+          <button type="button" class="row acct-row" id="more-download"><span class="acct-ico" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="m8 11 4 4 4-4"/><path d="M5 20h14"/></svg></span><span class="acct-line"><span class="row-title">Download my data</span><span class="acct-chev" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></span></span></button>
         </div>
         <div id="more-owner" hidden>
-          <div class="section-head"><h2>Owner</h2></div>
-          <div class="card card-flush">
-            <button type="button" class="row" id="more-ops"><span class="cat-tile" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></span><span class="row-main"><span class="row-title">Ops dashboard</span><span class="row-meta">Errors, jobs, AI cost, LINE pushes</span></span><span class="row-chev" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></span></button>
-          </div>
+          <p class="acct-label">Owner</p>
+          <div class="card card-flush acct-card">
+          <button type="button" class="row acct-row" id="more-ops"><span class="acct-ico" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></span><span class="acct-line"><span class="row-title">Ops dashboard</span><span class="acct-chev" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></span></span></button>
         </div>
-        <section id="more-shared-bills">
-          <div class="section-head"><h2>Shared bills</h2><button type="button" id="new-bill-button" class="section-action">New bill</button></div>
+        </div>
+        <section id="more-shared-bills" hidden>
+          <p class="acct-label acct-label-row"><span>Shared bills</span><button type="button" id="new-bill-button" class="section-action">New bill</button></p>
           <ul id="bills-list" class="card card-flush row-list" hidden></ul>
           <p id="bills-empty-state" class="empty-dashed" hidden>No shared bills yet. Split a dinner or a trip and share a link.</p>
         </section>
-        <p class="legal-links"><a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a><a href="terms.html" target="_blank" rel="noopener">Terms of Service</a></p>
+        <p class="acct-foot">Muek · <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a> · <a href="terms.html" target="_blank" rel="noopener">Terms of Service</a></p>
       </section>
     </main>
 
@@ -732,23 +732,23 @@
 
     <nav class="bottom-nav" aria-label="Main">
       <button type="button" class="nav-tab active" data-tab="home" aria-current="page">
-        <span class="icon nav-pill"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span>
+        <span class="icon nav-pill"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg></span>
         <span class="nav-tab-label">Home</span>
       </button>
       <button type="button" class="nav-tab" data-tab="tasks">
-        <span class="icon nav-pill"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="6" height="6" rx="1"/><path d="m3 17 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/></svg></span>
+        <span class="icon nav-pill"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="16" rx="3"/><path d="M4 10h16"/><path d="M9 3v4"/><path d="M15 3v4"/><path d="m9 15 2 2 4-4"/></svg></span>
         <span class="nav-tab-label">Tasks</span>
       </button>
       <button type="button" class="nav-tab" data-tab="financial">
-        <span class="icon nav-pill"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/></svg></span>
+        <span class="icon nav-pill"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="14" rx="3"/><path d="M3 10h18"/><path d="M16 15h2"/></svg></span>
         <span class="nav-tab-label">Financial</span>
       </button>
       <button type="button" class="nav-tab" data-tab="wealth">
-        <span class="icon nav-pill"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="m19 9-5 5-4-4-3 3"/></svg></span>
+        <span class="icon nav-pill"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h16"/><path d="m6 15 4-4 3 3 5-6"/><path d="M15 8h3v3"/></svg></span>
         <span class="nav-tab-label">Wealth</span>
       </button>
       <button type="button" class="nav-tab" data-tab="account">
-        <span class="icon nav-pill"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span>
+        <span class="icon nav-pill"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg></span>
         <span class="nav-tab-label">Account</span>
       </button>
     </nav>
@@ -881,6 +881,34 @@
   </div>
 
   <!-- Wealth sheets: Goals and income rows open these (B1) -->
+  <!-- Wealth dock sheet "Your money" (board InvestC dockOpen): net worth, account groups, savings goals. wealth.js -->
+  <div id="wealth-money-modal" class="modal" hidden>
+    <div class="modal-content sheet-scroll wealth-sheet">
+      <div class="sheet-head wealth-sheet-head"><h2 class="sheet-title">Your money</h2></div>
+      <div class="wealth-sheet-card wealth-nw">
+        <span class="wealth-nw-label">Net worth</span>
+        <div class="wealth-nw-total" id="networth-total"><span class="skeleton skeleton-amount" aria-label="Loading"></span></div>
+        <span class="wealth-nw-note" id="networth-sub">Accounts plus investments</span>
+      </div>
+      <div class="wealth-sheet-card wealth-groups" id="wealth-groups"></div>
+      <div class="wealth-sheet-card wealth-goals">
+        <div class="wealth-goals-head"><span>Savings goals</span><button type="button" id="add-goal-button" class="wealth-link">New goal</button></div>
+        <ul id="goals-income-list" class="goals-income-list" aria-label="Savings goals"></ul>
+      </div>
+      <div class="wealth-sheet-actions"><button type="button" id="add-account-button" class="wealth-link" hidden>Add account</button><button type="button" id="add-transfer-button" class="wealth-link">Transfer between accounts</button></div>
+    </div>
+  </div>
+
+  <!-- Tax dock sheet "Filing checklist" (board TaxC dockOpen). tax.js -->
+  <div id="tax-docs-modal" class="modal" hidden>
+    <div class="modal-content sheet-scroll wealth-sheet">
+      <div class="sheet-head wealth-sheet-head"><h2 class="sheet-title">Filing checklist</h2></div>
+      <p class="wealth-sheet-sub" id="tax-docs-sheet-sub"></p>
+      <ul class="wealth-list wealth-checks" id="tax-docs-sheet"></ul>
+      <p class="wealth-sheet-foot">Tick each one as you find it. The figures to type into e-Filing are in File.</p>
+    </div>
+  </div>
+
   <div id="ef-modal" class="modal" hidden>
     <div class="modal-content sheet-scroll">
       <div class="sheet-head"><h2 class="sheet-title">Emergency fund</h2></div>
@@ -1339,14 +1367,11 @@
 
   <div id="report-modal" class="modal" hidden>
     <div class="modal-content sheet-scroll">
-      <div class="month-head">
-        <button type="button" id="report-prev" class="icon-button" aria-label="Previous period"><span class="icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg></span></button>
-        <h2 id="report-title" class="month-title"></h2>
-        <button type="button" id="report-next" class="icon-button" aria-label="Next period"><span class="icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg></span></button>
-      </div>
+      <h2 class="sheet-title" id="report-title">Monthly report</h2>
+      <div hidden><button type="button" id="report-prev" aria-label="Previous period"></button><button type="button" id="report-next" aria-label="Next period"></button></div>
       <p id="report-status" class="scan-status" hidden></p>
       <div id="report-body"></div>
-      <button type="button" id="close-report" class="secondary-button recurring-add-button">Close</button>
+      <button type="button" id="close-report" class="secondary-button recurring-add-button" hidden>Close</button>
     </div>
   </div>
 
@@ -1370,21 +1395,25 @@
   </div>
 
   <!-- v6 two-layer: one sheet for budget, entry and split choices (app.js openActionSheet) -->
-  <div id="tasks-drawer" class="drawer" hidden>
-    <div class="drawer-backdrop" data-drawer-close></div>
-    <nav class="drawer-panel" role="dialog" aria-modal="true" aria-labelledby="tasks-drawer-title">
-      <div class="drawer-head">
-        <h2 class="sheet-title" id="tasks-drawer-title">Muek Tasks</h2>
-        <button type="button" class="icon-button" data-drawer-close aria-label="Close the menu"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
-      </div>
-      <h3 class="section-title">Show on calendar</h3>
-      <div class="settings-card" id="tasks-drawer-filters"></div>
-      <div class="card card-flush drawer-links">
-        <button type="button" class="row" id="tasks-drawer-look"><span class="row-main"><span class="row-title">How items look</span><span class="row-meta" id="tasks-drawer-look-meta"></span></span></button>
-        <button type="button" class="row" id="tasks-drawer-settings"><span class="row-main"><span class="row-title">Settings</span><span class="row-meta">Reminders, briefing, Google Calendar</span></span></button>
-      </div>
+  <div id="tasks-drawer" class="drawer tasks-drawer" hidden>
+    <button type="button" class="drawer-backdrop" data-drawer-close aria-label="Close menu"></button>
+    <nav class="drawer-panel" aria-label="Calendar menu">
+      <p class="tasks-drawer-title" id="tasks-drawer-title">Muek <span>Tasks</span></p>
+      <p class="tasks-drawer-label">Show on calendar</p>
+      <div id="tasks-drawer-filters"></div>
+      <div class="tasks-drawer-rule"></div>
+      <button type="button" class="tasks-drawer-row" id="tasks-drawer-look"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.94 14.06 4 20"/><path d="m14 4-1 3-3 1 3 1 1 3 1-3 3-1-3-1z"/><path d="M5 3v4"/><path d="M3 5h4"/></svg>How items look</button>
+      <div class="tasks-drawer-rule"></div>
+      <button type="button" class="tasks-drawer-row" id="tasks-drawer-settings"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>Settings</button>
     </nav>
   </div>
+  <!-- Tasks overlays (tasksviews.js): view menu, + speed dial, item detail, quick add, date and time, repeat. -->
+  <div id="tasks-view-menu" class="tasks-pop" hidden></div>
+  <div id="tasks-fab-menu" class="tasks-fab-menu" hidden></div>
+  <div id="tasks-detail" class="tasks-page" role="dialog" aria-labelledby="tasks-detail-title" hidden></div>
+  <div id="tasks-qa" class="tasks-sheet-wrap" hidden></div>
+  <div id="tasks-ds" class="tasks-sheet-wrap tasks-ds-wrap" hidden></div>
+  <div id="tasks-rp" class="tasks-page tasks-rp" role="dialog" aria-label="Repeat" hidden></div>
   <div id="action-sheet" class="modal" hidden>
     <div class="modal-content">
       <h2 class="sheet-title" id="action-sheet-title"></h2>
@@ -1404,31 +1433,63 @@
         <button type="button" role="tab" data-qa-type="expense" aria-selected="true">Expense</button>
         <button type="button" role="tab" data-qa-type="income" aria-selected="false">Income</button>
       </div>
-      <label class="field qa-field">
-        <span class="sr-only">What did you spend?</span>
-        <input type="text" id="quick-add-text" maxlength="200" autocomplete="off" enterkeyhint="done" placeholder="coffee 60" />
+      <label class="qa-field">
+        <span class="sr-only">What did you spend, or what should I remind you?</span>
+        <input type="text" id="quick-add-text" maxlength="200" autocomplete="off" enterkeyhint="done" placeholder="coffee 60, or remind me …" />
+        <button type="button" class="icon-button qa-mic" id="quick-add-mic" aria-label="Speak instead"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg></button>
       </label>
+      <p class="home-sheet-label" id="quick-add-try">Try</p>
       <div class="chip-row qa-examples" id="quick-add-examples"></div>
-      <p class="field-note qa-hint" id="quick-add-hint">In LINE, forward any message to Muek: it finds what you spent, who owes whom and what to do.</p>
       <p id="quick-add-status" class="scan-status" hidden></p>
+      <p class="home-sheet-label" id="quick-add-trace-label" hidden>How I read this</p>
       <div class="card card-flush sheet-card qa-trace" id="quick-add-trace" hidden>
         <p class="qa-trace-title">How I read this</p>
         <ul class="row-list" id="quick-add-rows"></ul>
       </div>
+      <button type="button" id="quick-add-save" class="qa-save-wide" disabled>Save expense</button>
+      <p class="field-note qa-hint" id="quick-add-hint">In LINE, forward any message to Muek: it finds what you spent, who owes whom and what to do.</p>
       <div class="modal-actions">
         <button type="button" id="quick-add-cancel" class="secondary-button">Cancel</button>
-        <button type="button" id="quick-add-save" class="btn" disabled>Save</button>
       </div>
     </div>
   </div>
 
+  <div id="subs-page" class="modal fin-page" role="dialog" aria-modal="true" aria-labelledby="subs-page-title" hidden>
+    <div class="modal-content">
+      <div class="fin-page-bar"><button type="button" class="icon-button sheet-close fin-back" id="subs-page-back" aria-label="Back"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><h2 class="fin-page-title" id="subs-page-title">Subscriptions and bills</h2><span class="fin-back-space" aria-hidden="true"></span></div>
+      <div class="fin-page-body">
+        <section class="bud-hero subs-page-hero" id="subs-hero" hidden>
+          <p class="subs-month" id="subs-month"></p>
+          <p class="hist-sub" id="subs-total"></p>
+          <p id="subs-next" hidden></p>
+        </section>
+        <div class="section-head fin-head" id="subs-due-head" hidden><h2>Due in the next 7 days</h2></div>
+        <ul id="subs-due-list" class="fin-card" hidden></ul>
+        <div class="section-head fin-head" id="subs-header" hidden><h2>Repeating payments</h2></div>
+        <ul id="subs-list" class="card card-flush row-list" hidden></ul>
+
+        <div class="section-head fin-head" id="repeat-header" hidden><h2>Found in your data</h2></div>
+        <ul id="repeat-list" class="rec-list" hidden></ul>
+        <p class="empty-dashed" id="repeat-empty" hidden>No new repeat payments. We check again after each import.</p>
+        <p id="repeat-status" class="scan-status tasks-status" hidden></p>
+
+        <div class="section-head fin-head"><h2>Rules</h2></div>
+        <ul id="recurring-list" class="card card-flush row-list recurring-list" hidden></ul>
+        <p id="recurring-empty-state" class="empty-dashed" hidden>No recurring rules yet. Salary, rent and subscriptions can log themselves.</p>
+      </div>
+      <div class="fin-page-foot"><button type="button" class="btn btn-lg btn-block" id="add-recurring-button">Add a repeating payment</button></div>
+    </div>
+  </div>
   <div id="search-modal" class="modal modal-full" hidden>
     <div class="modal-content">
-      <h2 class="sheet-title">Search everything</h2>
+      <h2 class="sheet-title">Search</h2>
       <label class="search-field">
-        <span class="sr-only">Search</span>
-        <input type="search" id="search-everything" maxlength="60" autocomplete="off" enterkeyhint="search" placeholder="Entries, tasks, bills, investments" />
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+        <span class="sr-only">Search entries, tasks, bills, investments and tax</span>
+        <input type="search" id="search-everything" maxlength="60" autocomplete="off" enterkeyhint="search" placeholder="Entries, tasks, bills, funds…" />
       </label>
+      <div id="search-recent-wrap" hidden><p class="home-sheet-label">Recent searches</p><div class="search-recent" id="search-recent"></div></div>
+      <p class="search-count" id="search-count" hidden></p>
       <p id="search-status" class="scan-status" hidden></p>
       <div id="search-results"></div>
       <div class="modal-actions">
@@ -1787,41 +1848,44 @@
     </div>
   </div>
 
-  <div id="holding-detail-modal" class="modal" hidden>
-    <div class="modal-content sheet-scroll">
-      <h2 class="section-title" id="holding-detail-title"></h2>
-      <p id="holding-detail-meta" class="transaction-date"></p>
-      <div class="holding-stats-card">
-        <h3 class="holding-stats-heading">My Holdings</h3>
-        <dl class="holding-stats">
-          <div><dt>Day's gain</dt><dd id="holding-stat-day-gain"></dd></div>
-          <div><dt>Total gain</dt><dd id="holding-stat-total-gain"></dd></div>
-          <div><dt>Shares</dt><dd id="holding-stat-shares"></dd></div>
-          <div><dt>Average cost</dt><dd id="holding-stat-average-cost"></dd></div>
+  <!-- Holding page (board InvestC holdOpen): back, symbol, more; kind, name, price; stats; Lots / Transactions / Dividends; Buy / Sell / Dividend. -->
+  <div id="holding-detail-modal" class="modal wealth-page" role="dialog" aria-labelledby="holding-detail-symbol" hidden>
+    <div class="modal-content wealth-page-content">
+      <button type="button" id="close-holding-detail" class="icon-button sheet-close wealth-round" aria-label="Back to Invest"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
+      <div class="wealth-page-head"><span class="wealth-page-title" id="holding-detail-symbol"></span><button type="button" class="icon-button wealth-round" id="holding-detail-more" aria-label="Edit or delete this holding"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg></button></div>
+      <div class="wealth-page-body">
+        <span class="hd-kind" id="holding-detail-meta"></span>
+        <h2 class="hd-name" id="holding-detail-title"></h2>
+        <div class="hd-price"><span class="hd-price-value" id="holding-detail-price"></span><span class="hd-price-ch" id="holding-detail-change"></span></div>
+        <span class="hd-note" id="holding-detail-note"></span>
+        <dl class="holding-stats hd-stats">
           <div><dt>Market value</dt><dd id="holding-stat-market-value"></dd></div>
-          <div><dt>Realized gain</dt><dd id="holding-stat-realized-gain"></dd></div>
-          <div><dt>Win rate</dt><dd id="holding-stat-win-rate"></dd></div>
-          <div><dt>Lots</dt><dd id="holding-stat-lots"></dd></div>
+          <div><dt>Day’s gain</dt><dd id="holding-stat-day-gain"></dd></div>
+          <div><dt>Total gain</dt><dd id="holding-stat-total-gain"></dd></div>
+          <div><dt>Realised gain</dt><dd id="holding-stat-realized-gain"></dd></div>
+          <div><dt id="holding-stat-shares-label">Units</dt><dd id="holding-stat-shares"></dd></div>
+          <div><dt>Average cost</dt><dd id="holding-stat-average-cost"></dd></div>
           <div id="holding-stat-dividends-row" hidden><dt>Dividends</dt><dd id="holding-stat-dividends"></dd></div>
           <div id="holding-stat-next-dividend-row" hidden><dt>Next dividend</dt><dd id="holding-stat-next-dividend"></dd></div>
+          <div hidden><dt>Win rate</dt><dd id="holding-stat-win-rate"></dd></div>
+          <div hidden><dt>Lots</dt><dd id="holding-stat-lots"></dd></div>
         </dl>
+        <div class="hd-tabs" role="tablist" aria-label="Holding history">
+          <button type="button" role="tab" class="hd-tab" data-hd-tab="lots" aria-selected="true">Lots</button>
+          <button type="button" role="tab" class="hd-tab" data-hd-tab="tx" aria-selected="false">Transactions</button>
+          <button type="button" role="tab" class="hd-tab" data-hd-tab="div" aria-selected="false">Dividends</button>
+        </div>
+        <p class="hd-tab-note" id="hd-tab-note">Sells use your oldest lots first (FIFO). Tap a lot to edit or delete the buy.</p>
+        <ul id="holding-lots-list" class="hd-rows"></ul>
+        <p id="holding-lots-empty" class="hd-empty" hidden>Nothing yet.</p>
+        <p id="holding-detail-error" class="modal-error" hidden></p>
       </div>
-      <h2 class="section-title">Lots</h2>
-      <ul id="holding-lots-list" class="transaction-list holding-lots-list"></ul>
-      <p id="holding-lots-empty" class="empty-state" hidden>No lots yet.</p>
-      <p id="holding-detail-error" class="modal-error" hidden></p>
-      <!-- Redesign 2.6: Buy / Sell / Dividend at the bottom (down arrow = buy, up arrow = sell). -->
-      <div class="holding-actions" role="group" aria-label="Record">
-        <button type="button" class="holding-action" id="holding-buy"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg><span>Buy</span></button>
-        <button type="button" class="holding-action" id="holding-sell"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg><span>Sell</span></button>
-        <button type="button" class="holding-action" id="holding-dividend"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M14.5 9.5a2.5 2 0 0 0-2.5-1.5c-1.4 0-2.5.9-2.5 2s1.1 1.7 2.5 2 2.5.9 2.5 2-1.1 2-2.5 2a2.5 2 0 0 1-2.5-1.5"/><path d="M12 6v12"/></svg><span>Dividend</span></button>
+      <div class="holding-actions hd-actions" role="group" aria-label="Record">
+        <button type="button" class="hd-action is-primary" id="holding-buy">Buy</button>
+        <button type="button" class="hd-action" id="holding-sell">Sell</button>
+        <button type="button" class="hd-action" id="holding-dividend">Dividend</button>
       </div>
-      <button type="button" id="holding-add-lot" hidden></button>
-      <div class="modal-actions">
-        <button type="button" id="holding-detail-edit" class="secondary-button">Edit Holding</button>
-        <button type="button" id="holding-detail-delete" class="danger-button">Delete Holding</button>
-      </div>
-      <button type="button" id="close-holding-detail" class="secondary-button recurring-add-button">Close</button>
+      <div hidden><button type="button" id="holding-add-lot"></button><button type="button" id="holding-detail-edit">Edit holding</button><button type="button" id="holding-detail-delete">Delete holding</button></div>
     </div>
   </div>
 
@@ -2040,20 +2104,21 @@
   <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
   <script src="/liff-config.js"></script>
   <!-- Chart.js for the Net Worth performance chart; app.js renders everything else without it if this is blocked. -->
-  <script src="app.js?v=20261203b"></script>
-  <script src="tasks.js?v=20261203b"></script>
-  <script src="tax.js?v=20261203b"></script>
-  <script src="insights.js?v=20261203b"></script>
-  <script src="money.js?v=20261203b"></script>
-  <script src="slips.js?v=20261203b"></script>
-  <script src="actions.js?v=20261203b"></script>
-  <script src="home.js?v=20261203b"></script>
-  <script src="allocate.js?v=20261203b"></script>
-  <script src="tasksviews.js?v=20261203b"></script>
-  <script src="financial.js?v=20261203b"></script>
-  <script src="groupbill.js?v=20261203b"></script>
-  <script src="people.js?v=20261203b"></script>
-  <script src="ops.js?v=20261203b"></script>
-  <script src="states.js?v=20261203b"></script>
+  <script src="app.js?v=20261203c"></script>
+  <script src="tasks.js?v=20261203c"></script>
+  <script src="tax.js?v=20261203c"></script>
+  <script src="insights.js?v=20261203c"></script>
+  <script src="money.js?v=20261203c"></script>
+  <script src="wealth.js?v=20261203c"></script>
+  <script src="slips.js?v=20261203c"></script>
+  <script src="actions.js?v=20261203c"></script>
+  <script src="home.js?v=20261203c"></script>
+  <script src="allocate.js?v=20261203c"></script>
+  <script src="tasksviews.js?v=20261203c"></script>
+  <script src="financial.js?v=20261203c"></script>
+  <script src="groupbill.js?v=20261203c"></script>
+  <script src="people.js?v=20261203c"></script>
+  <script src="ops.js?v=20261203c"></script>
+  <script src="states.js?v=20261203c"></script>
 </body>
 </html>

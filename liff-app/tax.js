@@ -11,7 +11,7 @@ const TAX_GROUPS = [
   ['retirement', 'Retirement savings'],
   ['investment', 'Investments'],
   ['other', 'Other'],
-  ['measures', 'This year only'],
+  ['measures', 'Government measures'],
   ['donation', 'Donations'],
 ];
 const TAX_GROUP_NOTES = {
@@ -232,26 +232,23 @@ function impactText(sg) {
   return sg.impact < 0 ? `Lowers your tax by ${taxBaht(-sg.impact)}` : `Raises your tax by ${taxBaht(sg.impact)}`;
 }
 
+// Board TaxC finds: Ember spark, "<b>Title ฿x.</b> why, and the tax effect",
+// Not now / Add on the right.
 function suggestionCard(sg) {
   const hiddenState = sg.status === 'added' || sg.status === 'dismissed';
   const action = sg.status === 'dismissed'
-    ? `<button type="button" class="secondary-button tax-sg-btn" data-sg="${sg.id}" data-sg-action="restore">Show again</button>`
+    ? `<button type="button" class="tax-sg-btn is-primary" data-sg="${sg.id}" data-sg-action="restore">Show again</button>`
     : sg.status === 'added' ? '<span class="tax-sg-added">Added</span>'
-      : `<button type="button" class="secondary-button tax-sg-btn" data-sg="${sg.id}" data-sg-action="dismiss">Dismiss</button>
-         <button type="button" class="primary-button tax-sg-btn" data-sg="${sg.id}" data-sg-action="accept">${sg.status === 'changed' ? `Update to ${taxBaht(sg.amount)}` : sg.status === 'entered' ? `Use ${taxBaht(sg.amount)}` : 'Add'}</button>`;
-  const conf = sg.confidence === 'high' && !/portfolio/.test(sg.reason) ? 'Confident' : SG_CONFIDENCE[sg.confidence];
+      : `<button type="button" class="tax-sg-btn" data-sg="${sg.id}" data-sg-action="dismiss">Not now</button>
+         <button type="button" class="tax-sg-btn is-primary" data-sg="${sg.id}" data-sg-action="accept">${sg.status === 'changed' ? `Update to ${taxBaht(sg.amount)}` : sg.status === 'entered' ? `Use ${taxBaht(sg.amount)}` : 'Add to my tax'}</button>`;
   const status = sg.status === 'changed' ? 'Your data changed since you added this.' : sg.status === 'entered' ? `You entered ${taxBaht(sg.entered)}.` : '';
+  const impact = impactText(sg);
   const sources = sg.sources && sg.sources.length
     ? `<details class="tax-sg-sources"><summary>Based on ${sg.sources.length}${sg.sources.length === 20 ? '+' : ''} item${sg.sources.length === 1 ? '' : 's'}</summary><ul>${sg.sources.map((src) => `<li><span>${escapeHtml([src.date, src.description].filter(Boolean).join(' · '))}</span><span>${taxBaht(src.amount)}</span></li>`).join('')}</ul></details>`
     : '';
+  const body = [sg.reason, impact ? `${impact}.` : '', status, sg.note || ''].filter(Boolean).join(' ');
   return `<li class="tax-sg${sg.warning ? ' is-warning' : ''}${hiddenState ? ' is-muted' : ''}" data-sg-card="${sg.id}">
-    <div class="tax-sg-top">
-      <span class="tax-sg-title">${escapeHtml(sg.title)}</span>
-      <span class="tax-sg-amount">${taxBaht(sg.amount)}</span>
-    </div>
-    <div class="tax-sg-tags"><span class="tax-sg-tag conf-${sg.confidence}">${conf}</span>${impactText(sg) ? `<span class="tax-sg-impact${sg.impact < 0 ? ' is-good' : ''}">${impactText(sg)}</span>` : ''}</div>
-    <p class="tax-sg-reason">${escapeHtml(sg.reason)}${status ? ` ${escapeHtml(status)}` : ''}</p>
-    ${sg.note ? `<p class="tax-sg-note">${escapeHtml(sg.note)}</p>` : ''}
+    <p class="tax-sg-text"><span class="tax-sg-spark" aria-hidden="true">${wSvg('spark', 18)}</span><span><strong><span class="tax-sg-title">${escapeHtml(sg.title)}</span> ${taxBaht(sg.amount)}.</strong> ${escapeHtml(body)}</span></p>
     ${sources}
     <div class="tax-sg-actions">${action}</div>
   </li>`;
@@ -287,13 +284,25 @@ async function handleSuggestionAction(event) {
   }
 }
 
-// ---- Render ----
+// ---- Render (board TaxC: Plan / Income / Deductions / File) ----
+let taxView = 'plan';
+function setTaxView(view) {
+  taxView = view;
+  for (const b of document.querySelectorAll('[data-tax-view]')) b.setAttribute('aria-selected', String(b.dataset.taxView === view));
+  for (const pane of document.querySelectorAll('[data-tax-pane]')) pane.hidden = pane.dataset.taxPane !== view;
+}
+const taxFormName = (form) => (form === 'PND91' ? 'PND 91' : 'PND 90');
+// "31 Mar 2570" without the year when another date in the same line has it.
+const thaiDayMonth = (ymd) => { const t = thaiDate(ymd); return t ? t.replace(/ \d{4}$/, '') : t; };
+
 function renderTax() {
   const d = taxState.data;
   const rules = taxState.rules[d.year];
+  document.getElementById('tax-year-label').textContent = String(d.year);
   x.years.innerHTML = d.years.map((y) => `<button type="button" class="segment${y === d.year ? ' active' : ''}" data-year="${y}" role="tab" aria-selected="${y === d.year}">Tax year ${y}</button>`).join('');
   renderHero(d, rules);
   renderProfileSummary(d.profile);
+  renderBracket(d.result);
   renderIncomes(d);
   renderDeductions(d, rules);
   renderBreakdown(d.result);
@@ -309,11 +318,11 @@ function renderHero(d, rules) {
   const r = d.result;
   x.hero.dataset.result = r.result;
   if (!d.incomes.length) {
-    x.heroLabel.textContent = 'Your tax';
+    x.heroLabel.textContent = 'Start your estimate';
     x.heroAmount.textContent = taxBaht(0);
     x.heroSub.textContent = 'Add your income to see what you owe or get back.';
   } else {
-    x.heroLabel.textContent = r.result === 'refund' ? 'Refund' : r.result === 'pay' ? 'Tax to pay' : 'Nothing to pay';
+    x.heroLabel.textContent = r.result === 'refund' ? 'Refund estimate' : r.result === 'pay' ? 'To pay' : 'Nothing to pay';
     x.heroAmount.textContent = taxBaht(Math.abs(r.balance));
     const parts = [`Tax ${taxBaht(r.taxDue)}`];
     if (r.withheld) parts.push(`withheld ${taxBaht(r.withheld)}`);
@@ -321,17 +330,57 @@ function renderHero(d, rules) {
     if (r.prepaid) parts.push(`paid with PND 94 ${taxBaht(r.prepaid)}`);
     x.heroSub.textContent = parts.join(' · ');
   }
+  // The board shows one line under the amount: when to file. The tax and
+  // withholding split is in "How it is worked out".
+  x.heroSub.hidden = d.incomes.length > 0;
   const f = r.filing;
-  const deadline = f.onlineDeadline ? `online by ${thaiDate(f.onlineDeadline)}` : `by ${thaiDate(f.paperDeadline)} on paper (online date not announced yet)`;
   const lastDay = f.onlineDeadline || f.paperDeadline;
   const [gy, gm, gd] = bangkokYmd().split('-');
   const todayBE = `${Number(gy) + 543}-${gm}-${gd}`; // deadlines are Buddhist-era dates
   const late = lastDay && todayBE > lastDay;
+  const days = d.guide && d.guide.daysLeft != null && d.guide.daysLeft >= 0 ? ` · ${d.guide.daysLeft} day${d.guide.daysLeft === 1 ? '' : 's'} left` : '';
+  const by = f.onlineDeadline && f.onlineDeadline !== f.paperDeadline
+    ? `File by ${thaiDate(f.paperDeadline)}, or ${thaiDayMonth(f.onlineDeadline)} online`
+    : f.onlineDeadline ? `File by ${thaiDate(f.onlineDeadline)}` : `File by ${thaiDate(f.paperDeadline)} on paper (online date not announced yet)`;
   x.heroFiling.textContent = !d.incomes.length ? '' : f.mustFile && late
-    ? `The ${f.form === 'PND91' ? 'PND 91' : 'PND 90'} deadline was ${thaiDate(lastDay)}. File as soon as you can: unpaid tax gets a 1.5% monthly surcharge.`
+    ? `The ${taxFormName(f.form)} deadline was ${thaiDate(lastDay)}. File as soon as you can: unpaid tax gets a 1.5% monthly surcharge.`
     : f.mustFile
-    ? `File ${f.form === 'PND91' ? 'PND 91' : 'PND 90'} ${deadline}${r.instalments ? '. You can pay in 3 instalments.' : ''}${d.guide && d.guide.daysLeft != null && d.guide.daysLeft >= 0 ? ` · ${d.guide.daysLeft} day${d.guide.daysLeft === 1 ? '' : 's'} left` : ''}`
-    : `Your income is under ${taxBaht(f.threshold)}, so you don't need to file for ${d.year}${r.result === 'refund' ? ', but filing gets your refund' : ''}.`;
+      ? `${by}${days}${r.instalments ? ' · you can pay in 3 instalments' : ''}`
+      : `Your income is under ${taxBaht(f.threshold)}, so you don't need to file for ${d.year}${r.result === 'refund' ? ', but filing gets your refund' : ''}.`;
+  x.heroFiling.hidden = !x.heroFiling.textContent;
+}
+
+// "Your tax bracket": top rate, taxable income, how far into the band.
+function renderBracket(r) {
+  const card = document.getElementById('tax-bracket');
+  const head = document.getElementById('tax-bracket-head');
+  const taxable = r.totals.netIncome;
+  const bands = r.brackets || [];
+  const show = taxable > 0 && bands.length > 0;
+  card.hidden = !show;
+  head.hidden = !show;
+  if (!show) return;
+  let i = bands.findIndex((b) => b.to === null || taxable <= b.to);
+  if (i < 0) i = bands.length - 1;
+  const band = bands[i];
+  // The result stops at your band; the next rate up comes from the statutory
+  // ladder (unchanged since 2560), only for the label.
+  const LADDER = [[150000, 0], [300000, 0.05], [500000, 0.1], [750000, 0.15], [1000000, 0.2], [2000000, 0.25], [5000000, 0.3], [null, 0.35]];
+  const li = LADDER.findIndex(([upTo]) => upTo === band.to);
+  const next = bands[i + 1] || (li >= 0 && LADDER[li + 1] ? { rate: LADDER[li + 1][1] } : null);
+  const floor = band.from || 0;
+  const top = band.to;
+  const rate = Math.round(band.rate * 100);
+  const pct = top ? Math.max(0, Math.min(100, Math.round(((taxable - floor) / (top - floor)) * 100))) : 100;
+  const note = rate === 0
+    ? `The first ${taxBaht(top || 150000)} of taxable income is tax free.`
+    : `Each ฿1,000 you deduct saves ${taxBaht(band.rate * 1000)}.${next ? ` The ${Math.round(next.rate * 100)}% rate starts ${taxBaht(Math.max(0, top - taxable))} higher.` : ''}`;
+  card.innerHTML = `<div class="tax-bracket">
+    <div class="tax-bracket-top"><span class="tax-bracket-title">Top rate ${rate}%</span><span class="tax-bracket-taxable">Taxable ${taxBaht(taxable)}</span></div>
+    <div class="tax-track" role="progressbar" aria-label="Taxable income ${taxBaht(taxable)}, in the ${rate}% bracket" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><span style="width:${pct}%"></span></div>
+    <div class="tax-bracket-ends"><span>${taxBaht(floor)}</span><span>${top ? `${taxBaht(top)}${next ? ` → ${Math.round(next.rate * 100)}%` : ''}` : 'Top band'}</span></div>
+    <p class="tax-bracket-note">${note}</p>
+  </div>`;
 }
 
 function renderProfileSummary(p) {
@@ -347,22 +396,22 @@ function renderProfileSummary(p) {
 function renderIncomes(d) {
   x.incomes.hidden = d.incomes.length === 0;
   x.incomesEmpty.hidden = d.incomes.length > 0;
+  document.getElementById('tax-inc-year').textContent = String(d.year);
+  document.getElementById('tax-inc-total').textContent = d.incomes.length ? taxBaht(d.result.totals.gross) : '';
   const lines = d.result.incomes;
   x.incomes.innerHTML = d.incomes.map((inc, i) => {
     const k = kindOf(inc.kind) || { label: inc.kind, type: '' };
     const line = lines.find((l) => l.index === i) || {};
-    const meta = [k.type, inc.payer, inc.withheld ? `withheld ${taxBaht(inc.withheld)}` : null, line.expense ? `expenses ${taxBaht(line.expense)}` : null].filter(Boolean).join(' · ');
-    return `<li class="task-row tax-income-row">
-      <button type="button" class="task-main" data-income="${inc.id}">
-        <span class="task-title">${escapeHtml(k.label)}</span>
-        <span class="task-meta"><span>${escapeHtml(meta)}</span></span>
-      </button>
-      <span class="tax-amount">${taxBaht(inc.amount)}</span>
-    </li>`;
-  }).join('') + `<li class="tax-total-row"><span>Total for ${d.year}</span><span>${taxBaht(d.result.totals.gross)}</span></li>`;
+    const meta = [`Withheld ${taxBaht(inc.withheld || 0)}`, inc.payer, line.expenseMethod === 'actual' && line.expense ? `expenses ${taxBaht(line.expense)}` : null].filter(Boolean).join(' · ');
+    return `<li class="tax-income-row"><button type="button" class="wealth-row" data-income="${inc.id}">
+      <span class="wealth-tile" aria-hidden="true">${escapeHtml(k.type || '')}</span>
+      <span class="wealth-row-body"><span class="wealth-row-main"><span class="wealth-row-title">${escapeHtml(k.label)}</span><span class="wealth-row-sub">${escapeHtml(meta)}</span></span>
+      <span class="wealth-row-value tax-amount">${taxBaht(inc.amount)}</span></span>
+    </button></li>`;
+  }).join('');
 }
 
-function deductionRow(def, d) {
+function deductionRow(def, d, last) {
   const r = d.result;
   const row = r.allowances.find((a) => a.key === def.key) || r.donations.find((a) => a.key === def.key);
   const claimed = d.claims[def.key];
@@ -370,37 +419,43 @@ function deductionRow(def, d) {
   const limit = r.limits[def.key];
   let meta;
   if (def.input === 'auto') {
-    meta = def.key === 'personal' ? (d.claims.personal === false ? 'Not claimed' : 'Everyone gets this') : allowed ? 'From your profile' : 'Set in About you';
+    meta = def.key === 'personal' ? (d.claims.personal === false ? 'Not claimed' : 'Everyone gets this') : allowed ? 'From About you' : 'Set in About you';
   } else if (claimed != null) {
-    const paid = def.input === 'count' ? `${claimed} ${claimed === 1 ? 'person' : 'people'}` : `paid ${taxBaht(claimed)}`;
-    meta = row && row.trimmedBy ? `${paid} · over the shared limit` : row && row.allowed < (def.input === 'count' ? row.claimed : Number(claimed) * (def.multiplier || 1)) ? `${paid} · capped` : paid;
+    const paid = def.input === 'count' ? `${claimed} ${claimed === 1 ? 'person' : 'people'}` : `You entered ${taxBaht(claimed)}`;
+    const capped = row && (row.trimmedBy || row.allowed < (def.input === 'count' ? row.claimed : Number(claimed) * (def.multiplier || 1)));
+    meta = capped ? `${paid} · ${taxBaht(allowed)} counts` : paid;
   } else meta = limit == null ? 'No limit of its own' : `Up to ${taxBaht(limit)}`;
-  const pct = limit ? Math.min(100, Math.round((allowed / limit) * 100)) : 0;
   const tappable = def.input !== 'auto' || def.key !== 'personal';
-  return `<li class="task-row tax-ded-row${allowed ? ' is-claimed' : ''}">
-    <button type="button" class="task-main" data-deduction="${def.key}"${tappable ? '' : ' disabled'}>
-      <span class="task-title">${escapeHtml(def.label)}${def.verified ? '' : ' <span class="tax-unverified">Unverified</span>'}</span>
-      <span class="task-meta"><span>${escapeHtml(meta)}</span></span>
-      ${limit ? `<span class="tax-bar" aria-hidden="true"><span style="width:${pct}%"></span></span>` : ''}
-    </button>
-    <span class="tax-amount${allowed ? '' : ' is-zero'}">${allowed ? taxBaht(allowed) : '-'}</span>
-  </li>`;
+  return `<li class="tax-ded-row${allowed ? ' is-claimed' : ''}"><button type="button" class="wealth-row" data-deduction="${def.key}"${tappable ? '' : ' disabled'}>
+    <span class="tax-ded-icon${allowed ? ' is-on' : ''}" aria-hidden="true">${wSvg(allowed ? 'check' : 'circle', 20)}</span>
+    <span class="wealth-row-body"><span class="wealth-row-main"><span class="wealth-row-title">${escapeHtml(def.label)}</span><span class="wealth-row-sub">${def.verified ? '' : '<span class="tax-unverified">Unverified</span> '}${escapeHtml(meta)}</span></span>
+    <span class="wealth-row-value tax-amount${allowed ? '' : ' is-add'}">${allowed ? taxBaht(allowed) : 'Add'}</span></span>
+  </button></li>`;
 }
 
-// v5 (spec 4.6 item 9): claimed items show; "Browse all n" opens the rest.
 function renderDeductions(d, rules) {
   const visible = rules.deductions.filter((def) => d.result.limits[def.key] !== 0 || d.claims[def.key] != null);
   const claimedCount = [...d.result.allowances, ...d.result.donations].filter((a) => a.allowed > 0).length;
   x.deductionsTotal.textContent = `${claimedCount} claimed · ${taxBaht(d.result.totals.allowances + d.result.totals.donations)} in all`;
-  const browse = document.getElementById('tax-ded-browse');
-  browse.textContent = x.deductions.classList.contains('show-all') ? 'Claimed only' : `Browse all ${visible.length}`;
   x.deductions.innerHTML = TAX_GROUPS.map(([group, title]) => {
     const defs = visible.filter((def) => def.group === group);
     if (!defs.length) return '';
-    const anyClaimed = defs.some((def) => [...d.result.allowances, ...d.result.donations].some((a) => a.key === def.key && a.allowed > 0));
-    return `<section class="tax-ded-group${anyClaimed ? ' has-claimed' : ''}"><h3 class="tax-group-title">${title}</h3>${TAX_GROUP_NOTES[group] ? `<p class="group-hint tax-group-note">${TAX_GROUP_NOTES[group]}</p>` : ''}
-      <ul class="task-list">${defs.map((def) => deductionRow(def, d)).join('')}</ul></section>`;
+    return `<section class="tax-ded-group"><h3 class="wealth-sec">${title}</h3>${TAX_GROUP_NOTES[group] ? `<p class="wealth-note tax-group-note">${TAX_GROUP_NOTES[group]}</p>` : ''}
+      <ul class="wealth-list">${defs.map((def) => deductionRow(def, d)).join('')}</ul></section>`;
   }).join('');
+  // Retirement savings cap (board TaxC "cap"): what the shared 500,000 has left.
+  const cap = (d.result.sharedCaps || []).find((c) => c.key === 'retirement');
+  const capCard = document.getElementById('tax-cap');
+  const capHead = document.getElementById('tax-cap-head');
+  capCard.hidden = !cap;
+  capHead.hidden = !cap;
+  if (!cap) return;
+  const used = [...d.result.allowances].filter((a) => cap.members.includes(a.key)).reduce((s, a) => s + a.allowed, 0);
+  const pct = cap.cap ? Math.min(100, Math.round((used / cap.cap) * 100)) : 0;
+  const names = cap.members.map((k) => (rules.deductions.find((x2) => x2.key === k) || {}).label).filter(Boolean);
+  document.getElementById('tax-cap-left').textContent = `${taxBaht(Math.max(0, cap.cap - used))} left`;
+  capCard.innerHTML = `<div class="tax-bracket"><div class="tax-track" role="progressbar" aria-label="Retirement savings cap used" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><span style="width:${pct}%"></span></div>
+    <p class="tax-bracket-note">${taxBaht(used)} of ${taxBaht(cap.cap)} used by ${escapeHtml(names.length ? names.join(', ') : 'retirement savings')} together.</p></div>`;
 }
 
 function renderBreakdown(r) {
@@ -422,6 +477,7 @@ function renderBreakdown(r) {
   lines.push(row(r.result === 'refund' ? 'Refund' : 'To pay', taxBaht(Math.abs(r.balance)), 'is-total'));
   const rates = r.totals.gross ? `Effective rate ${(r.effectiveRate * 100).toFixed(2)}%${r.marginalRate != null ? ` · top rate ${Math.round(r.marginalRate * 100)}%` : ''}` : '';
   x.breakdown.innerHTML = lines.join('') + (rates ? `<p class="tax-rates">${rates}</p>` : '');
+  document.getElementById('tax-bd-note').textContent = `An estimate using the ${taxState.year} rules in Muek. Check your figures when you file at efiling.rd.go.th.`;
 }
 
 // ---- Half-year return, PND 94 (Phase 6) ----
@@ -471,21 +527,20 @@ async function saveHalfYear() {
 // ---- Planner (Phase 4) ----
 function renderPlan(plan) {
   if (!plan) return;
-  x.planDays.textContent = plan.daysLeft != null && plan.daysLeft >= 0 ? `${plan.daysLeft} day${plan.daysLeft === 1 ? '' : 's'} left to 31 Dec` : '';
+  x.planDays.textContent = plan.daysLeft != null && plan.daysLeft >= 0 ? 'Buy funds by 30 Dec' : '';
   x.planReason.hidden = plan.applicable;
   x.planReason.textContent = plan.reason || '';
   x.plan.hidden = !plan.applicable;
   const more = document.getElementById('tax-plan-more');
+  const all = x.plan.classList.contains('show-all');
   more.hidden = !plan.applicable || plan.items.length <= 3;
-  more.textContent = x.plan.classList.contains('show-all') ? 'Show top 3' : `See all ${plan.items.length}`;
-  x.plan.innerHTML = plan.items.map((it) => `<li class="task-row tax-plan-row">
-    <button type="button" class="task-main" data-deduction="${it.key}">
-      <span class="task-title">${escapeHtml(it.label)}${it.verified ? '' : ' <span class="tax-unverified">Unverified</span>'}</span>
-      <span class="task-meta"><span>Put in up to ${taxBaht(it.room)} · ${taxBaht(it.perThousand)} back per ฿1,000</span></span>
-    </button>
-    <span class="tax-amount tax-saves">Save ${taxBaht(it.saves)}</span>
-  </li>`).join('');
-  x.planCombined.hidden = !(plan.applicable && plan.combined && plan.items.length > 1);
+  more.textContent = all ? 'Show top 3' : `See all ${plan.items.length}`;
+  x.plan.innerHTML = plan.items.map((it) => `<li class="tax-plan-row"><button type="button" class="wealth-row" data-deduction="${it.key}">
+    <span class="wealth-tile" aria-hidden="true">${wSvg('spark', 18)}</span>
+    <span class="wealth-row-body"><span class="wealth-row-main"><span class="wealth-row-title">${escapeHtml(it.label)}</span><span class="wealth-row-sub">${it.verified ? '' : '<span class="tax-unverified">Unverified</span> '}Each ฿10,000 saves ${taxBaht(it.perThousand * 10)}</span></span>
+    <span class="wealth-row-up tax-saves"><span>up to</span><span>${taxBaht(it.saves)}</span></span></span>
+  </button></li>`).join('');
+  x.planCombined.hidden = !(all && plan.applicable && plan.combined && plan.items.length > 1);
   if (plan.combined) x.planCombined.textContent = `Doing all of these together: put in ${taxBaht(plan.combined.pay)} and save ${taxBaht(plan.combined.saves)} (shared limits counted once). Tap an option to see its rules.`;
 }
 
@@ -501,9 +556,11 @@ function saveDocTicks(ticks) {
 function renderFiling(d) {
   const g = d.guide;
   if (!g) return;
-  const form = g.form === 'PND91' ? 'PND 91' : 'PND 90';
+  const form = taxFormName(g.form);
   const due = `${thaiDate(g.deadline)}${g.onlineAnnounced ? ' online' : ' on paper'}`;
-  x.filingWhen.textContent = g.status === 'late' ? 'Deadline passed' : g.daysLeft != null ? `${g.daysLeft} days to the deadline` : '';
+  x.filingWhen.textContent = g.status === 'late' ? 'Deadline passed' : g.daysLeft != null ? `${g.daysLeft} days left` : '';
+  const salaryOnly = d.incomes.length > 0 && d.incomes.every((i) => i.kind === 'salary');
+  document.getElementById('tax-filing-form').textContent = d.incomes.length === 0 ? 'Filing' : `${form} · ${salaryOnly ? 'salary only' : 'salary and other income'}`;
   const need = d.incomes.length === 0 ? 'Add your income to see what to file.'
     : !g.mustFile ? `You don't have to file for ${d.year}${d.result.result === 'refund' ? ', but filing gets your refund back' : ''}. If you do: ${form}, by ${due}.`
       : g.status === 'not_open' ? `File ${form} between ${thaiDate(`${Number(g.opens.slice(0, 4)) + 543}${g.opens.slice(4)}`)} and ${due}.${g.onlineAnnounced ? '' : ' The online deadline is announced later, usually a week after paper.'}`
@@ -512,25 +569,77 @@ function renderFiling(d) {
   x.filingSummary.textContent = need;
   const rem = d.reminders || [];
   x.remind.hidden = g.status === 'late' || d.incomes.length === 0;
-  x.remind.textContent = rem.length ? 'Update LINE reminders' : 'Remind me on LINE';
+  x.remind.querySelector('span').textContent = rem.length ? 'Update LINE reminders' : 'Remind me on LINE';
   x.remindList.hidden = rem.length === 0;
   x.remindList.innerHTML = rem.map((r) => `<li>${SVG(ICONS.bell, 16)}<span>${escapeHtml(r.title)}</span><span class="transaction-date">${thaiDate(`${Number(bkkYmdOf(r.remind_at).slice(0, 4)) + 543}${bkkYmdOf(r.remind_at).slice(4)}`)}</span></li>`).join('');
   x.remindClear.hidden = rem.length === 0;
   const ticks = loadDocTicks();
+  const ready = g.documents.filter((doc) => ticks[doc.key] || doc.attached).length;
+  document.getElementById('tax-docs-count').textContent = g.documents.length ? `${ready} of ${g.documents.length}` : '';
   x.docsTitle.hidden = g.documents.length === 0;
-  x.docs.innerHTML = g.documents.map((doc) => `<li><label class="tax-doc"><input type="checkbox" data-doc="${doc.key}"${ticks[doc.key] || doc.attached ? ' checked' : ''}${doc.attached ? ' disabled' : ''} /><span>${escapeHtml(doc.label)}</span>${doc.attached ? '<span class="tax-doc-attached">Attached</span>' : ''}</label></li>`).join('');
+  x.docs.hidden = g.documents.length === 0;
+  x.docs.innerHTML = taxDocItems(g, ticks);
   x.steps.innerHTML = g.steps.map((st) => `<li><strong>${escapeHtml(st.title)}</strong><span>${escapeHtml(st.body)}</span></li>`).join('');
-  const line = (label, value) => `<div class="tax-line"><span>${escapeHtml(label)}</span><span>${value}</span></div>`;
-  x.enter.innerHTML = [
-    '<h4 class="tax-enter-head">Income</h4>',
-    ...g.enter.incomes.map((i) => line(`${i.type} ${i.label}`, `${taxBaht(i.amount)}${i.withheld ? ` (withheld ${taxBaht(i.withheld)})` : ''}`)),
-    '<h4 class="tax-enter-head">Deductions</h4>',
-    ...g.enter.deductions.map((a) => line(a.label, taxBaht(a.amount))),
-    '<h4 class="tax-enter-head">Result</h4>',
-    line('Tax', taxBaht(g.enter.taxDue)),
-    line('Tax withheld', taxBaht(g.enter.withheld)),
-    line(g.enter.balance < 0 ? 'Refund' : 'To pay', taxBaht(Math.abs(g.enter.balance))),
-  ].join('');
+  // Figures for e-Filing: each with a copy button (board TaxC figs).
+  const figs = [
+    ...g.enter.incomes.flatMap((i) => [{ k: `${i.label} ${i.type}`, where: 'Income', v: i.amount }, ...(i.withheld ? [{ k: 'Tax withheld', where: 'Same page', v: i.withheld }] : [])]),
+    ...g.enter.deductions.map((a) => ({ k: a.label, where: 'Deductions', v: a.amount })),
+    { k: 'Tax', where: 'Result', v: g.enter.taxDue },
+    { k: g.enter.balance < 0 ? 'Refund' : 'To pay', where: 'Result', v: Math.abs(g.enter.balance) },
+  ];
+  x.enter.innerHTML = figs.map((f, i) => `<div class="tax-fig"><span class="tax-fig-main"><span>${escapeHtml(f.k)}</span><span class="tax-fig-where">${escapeHtml(f.where)}</span></span><span class="tax-fig-v">${taxBaht(f.v)}</span><button type="button" class="tax-fig-copy" data-copy="${i}" aria-label="Copy ${escapeHtml(f.k)}">${wSvg('copy', 18)}</button></div>`).join('');
+  x.enter.querySelectorAll('[data-copy]').forEach((b) => b.addEventListener('click', () => {
+    const f = figs[Number(b.dataset.copy)];
+    try { if (navigator.clipboard) navigator.clipboard.writeText(String(Math.round(f.v * 100) / 100)); } catch { /* no clipboard */ }
+    showToast({ title: `Copied ${taxBaht(f.v)}` });
+  }));
+  renderTaxStages();
+  renderTaxDocsSheet();
+}
+
+// Documents as round checks; the checkbox stays a real input (dock count, tests).
+function taxDocItems(g, ticks) {
+  return g.documents.map((doc) => `<li><label class="tax-doc"><input type="checkbox" data-doc="${doc.key}"${ticks[doc.key] || doc.attached ? ' checked' : ''}${doc.attached ? ' disabled' : ''} /><span class="tax-doc-box" aria-hidden="true">${wSvg('check', 14)}</span><span class="tax-doc-label">${escapeHtml(doc.label)}</span>${doc.attached ? '<span class="tax-doc-attached">Attached</span>' : ''}</label></li>`).join('');
+}
+
+// Filing checklist sheet behind the Documents bar (board TaxC dockOpen).
+function renderTaxDocsSheet() {
+  const d = taxState.data;
+  const list = document.getElementById('tax-docs-sheet');
+  if (!d || !d.guide || !list) return;
+  const g = d.guide;
+  list.innerHTML = taxDocItems(g, loadDocTicks());
+  document.getElementById('tax-docs-sheet-sub').textContent = taxDockSub();
+}
+function taxDockSub() {
+  const d = taxState.data;
+  if (!d || !d.guide) return '';
+  const g = d.guide;
+  return `${taxFormName(g.form)} · file ${g.onlineAnnounced ? 'online' : 'on paper'} by ${thaiDate(g.deadline)}`;
+}
+function openTaxDocsSheet() {
+  renderTaxDocsSheet();
+  document.getElementById('tax-docs-modal').hidden = false;
+}
+
+// After you file: your own progress, saved on this phone like the ticks.
+const TAX_STAGES = [['Not filed yet', 'Muek keeps your figures ready'], ['Filed', 'Keep the PDF the RD gives you'], ['RD reviewing', 'Usually 1 to 3 months. They may ask for documents'], ['Refund paid', 'Paid by PromptPay linked to your ID card']];
+const stageKey = () => `taxStage:${lineUserId}:${taxState.year}`;
+function renderTaxStages() {
+  const box = document.getElementById('tax-stages');
+  let st = { n: 0, at: {} };
+  try { st = JSON.parse(localStorage.getItem(stageKey()) || '') || st; } catch { /* none yet */ }
+  const refund = taxState.data && taxState.data.result.result === 'refund';
+  const stages = refund ? TAX_STAGES : TAX_STAGES.slice(0, 3);
+  box.innerHTML = `<ol class="tax-stages">${stages.map(([label, sub], i) => `<li class="${i <= st.n ? 'is-done' : ''}${i === st.n ? ' is-now' : ''}"><span class="tax-stage-dot" aria-hidden="true">${i <= st.n ? wSvg('check', 14) : ''}</span><span class="tax-stage-text"><span>${label}</span><span>${sub}${i > 0 && st.at[i] ? ` · marked ${st.at[i]}` : ''}</span></span></li>`).join('')}</ol>
+    ${st.n < stages.length - 1 ? `<button type="button" class="tax-pill-button is-primary" id="tax-stage-next">${['I filed it', 'The RD is reviewing it', 'My refund is paid'][st.n]}</button>` : ''}`;
+  box.querySelector('#tax-stage-next')?.addEventListener('click', () => {
+    st.n += 1;
+    const [y, m, dd] = bangkokYmd().split('-').map(Number);
+    st.at[st.n] = `${dd} ${TAX_MONTHS[m - 1]}`;
+    try { localStorage.setItem(stageKey(), JSON.stringify(st)); } catch { /* private mode */ }
+    renderTaxStages();
+  });
 }
 
 // Summary export: a 2-minute signed link opened in the phone's browser
@@ -855,6 +964,8 @@ async function saveTaxDeduction(event, remove = false) {
 // ---- Wiring ----
 x.years.addEventListener('click', (e) => {
   const b = e.target.closest('[data-year]');
+  x.years.hidden = true;
+  document.getElementById('tax-year-pill').setAttribute('aria-expanded', 'false');
   if (!b || Number(b.dataset.year) === taxState.year) return;
   taxState.data = null;
   taxState.showHidden = false;
@@ -892,6 +1003,7 @@ x.docs.addEventListener('change', (e) => {
   const ticks = loadDocTicks();
   ticks[box.dataset.doc] = box.checked;
   saveDocTicks(ticks);
+  if (taxState.data) renderFiling(taxState.data);
 });
 x.addChild.addEventListener('click', () => x.children.insertAdjacentHTML('beforeend', childRow()));
 x.children.addEventListener('click', (e) => { const b = e.target.closest('.tax-child-remove'); if (b) b.closest('.tax-child').remove(); });
@@ -908,15 +1020,35 @@ x.dedCancel.addEventListener('click', () => { x.dedModal.hidden = true; });
 x.dedRemove.addEventListener('click', () => saveTaxDeduction(null, true));
 
 // ---- v5 Tax wiring (spec 4.6) ----
-document.getElementById('tax-ded-browse').addEventListener('click', () => {
-  x.deductions.classList.toggle('show-all');
-  if (taxState.data) renderTax();
-});
 document.getElementById('tax-plan-more').addEventListener('click', () => {
   x.plan.classList.toggle('show-all');
   if (taxState.data && taxState.data.plan) renderPlan(taxState.data.plan);
 });
-document.getElementById('tax-help').addEventListener('click', () => document.getElementById('tax-sec-breakdown').scrollIntoView({ block: 'start' }));
+// Board TaxC: year pill opens the year list; Plan / Income / Deductions / File tabs; steps fold.
+const taxYearPill = document.getElementById('tax-year-pill');
+taxYearPill.addEventListener('click', () => {
+  x.years.hidden = !x.years.hidden;
+  taxYearPill.setAttribute('aria-expanded', String(!x.years.hidden));
+});
+document.addEventListener('click', (e) => {
+  if (!x.years.hidden && !e.target.closest('#tax-years, #tax-year-pill')) { x.years.hidden = true; taxYearPill.setAttribute('aria-expanded', 'false'); }
+});
+for (const b of document.querySelectorAll('[data-tax-view]')) b.addEventListener('click', () => setTaxView(b.dataset.taxView));
+document.getElementById('tax-bd-toggle').addEventListener('click', (e) => {
+  const body = document.getElementById('tax-bd-body');
+  body.hidden = !body.hidden;
+  e.currentTarget.setAttribute('aria-expanded', String(!body.hidden));
+  document.getElementById('tax-bd-label').textContent = body.hidden ? 'Show the steps' : 'Hide the steps';
+});
+document.getElementById('tax-docs-sheet').addEventListener('change', (e) => {
+  const box = e.target.closest('[data-doc]');
+  if (!box) return;
+  const ticks = loadDocTicks();
+  ticks[box.dataset.doc] = box.checked;
+  saveDocTicks(ticks);
+  if (taxState.data) renderFiling(taxState.data);
+  if (typeof updateSummaryDock === 'function' && currentTab === 'tax') updateSummaryDock();
+});
 document.getElementById('tax-scan-tab').addEventListener('click', () => {
   openTaxIncomeModal();
   x.scanInput.click(); // same tick as the tap, or phones block the picker

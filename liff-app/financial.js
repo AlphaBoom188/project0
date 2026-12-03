@@ -25,6 +25,112 @@ TAB_LOADERS.transactions = async (...args) => {
   return out;
 };
 
+// ---- History: header search, type chips, balance hero, day cards (final boards, MoneyC) ----
+// The search button opens the tools panel (search, period, account and
+// category filters, Import or export); closing it clears the search text.
+function setTxnTools(on) {
+  const panel = document.getElementById('txn-tools');
+  const btn = document.getElementById('txn-search-toggle');
+  if (!panel || !btn) return;
+  panel.hidden = !on;
+  btn.setAttribute('aria-pressed', String(on));
+  if (on) { setTimeout(() => el.txnSearch.focus({ preventScroll: true }), 30); return; }
+  if (el.txnSearch.value) { el.txnSearch.value = ''; loadTransactionsTab().catch(() => {}); }
+}
+document.getElementById('txn-search-toggle')?.addEventListener('click', () => setTxnTools(document.getElementById('txn-tools').hidden));
+document.getElementById('budget-search-toggle')?.addEventListener('click', () => { switchTab('transactions'); setTxnTools(true); });
+document.getElementById('txn-type-chips')?.addEventListener('click', (e) => {
+  const chip = e.target.closest('[data-type-chip]');
+  if (chip) { el.txnFilterType.value = chip.dataset.typeChip; loadTransactionsTab().catch((error) => showError(error.message)); return; }
+  if (e.target.closest('#txn-cat-chip')) { document.getElementById('txn-filter-category').value = ''; loadTransactionsTab().catch((error) => showError(error.message)); }
+});
+
+function renderHistoryChips() {
+  const type = el.txnFilterType.value;
+  for (const b of document.querySelectorAll('#txn-type-chips [data-type-chip]')) b.setAttribute('aria-pressed', String(b.dataset.typeChip === type));
+  const sel = document.getElementById('txn-filter-category');
+  const chip = document.getElementById('txn-cat-chip');
+  chip.hidden = !sel.value || type === 'investments';
+  if (sel.value) document.getElementById('txn-cat-chip-label').textContent = (sel.selectedOptions[0]?.textContent || 'Category').replace(/ \(income\)$/, '');
+}
+
+// Money in and out for the shown entries. With one account picked, a transfer
+// into it counts as in and one out of it as out; across accounts transfers net out.
+function histFlow(t) {
+  const n = parseFloat(t.amount) || 0;
+  if (t.type === 'income') return n;
+  if (t.type === 'expense') return -n;
+  if (txnAccountIds.length === 1) {
+    if (t.to_account_id === txnAccountIds[0]) return n;
+    if (t.from_account_id === txnAccountIds[0]) return -n;
+  }
+  return 0;
+}
+
+const HIST_WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const HIST_MO = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function histDayLabel(d) {
+  const now = new Date();
+  const base = `${HIST_WD[d.getDay()]} ${d.getDate()} ${HIST_MO[d.getMonth()]}${d.getFullYear() !== now.getFullYear() ? ` ${d.getFullYear()}` : ''}`;
+  return d.toDateString() === now.toDateString() ? `Today · ${base}` : base;
+}
+
+// One inset card per day: "Today · Sun 29 Nov" and the day's net above it,
+// rows with an initial tile.
+function renderHistoryList(txns) {
+  const list = el.txnFullList;
+  list.innerHTML = '';
+  el.txnEmptyState.hidden = txns.length > 0;
+  list.hidden = txns.length === 0;
+  const days = new Map();
+  for (const t of txns) {
+    const d = new Date(t.transaction_date);
+    const k = d.toDateString();
+    if (!days.has(k)) days.set(k, { d, items: [] });
+    days.get(k).items.push(t);
+  }
+  for (const { d, items } of days.values()) {
+    const net = items.reduce((a, t) => a + histFlow(t), 0);
+    const head = document.createElement('li');
+    head.className = 'transaction-day-header';
+    head.innerHTML = `<span>${escapeHtml(histDayLabel(d))}</span><span class="transaction-day-total">${formatBaht(net, { sign: true })}</span>`;
+    list.appendChild(head);
+    items.forEach((t, i) => {
+      const row = buildTransactionRow(t, true);
+      const tile = row.querySelector('.cat-tile');
+      const name = (t.description || (t.type === 'transfer' ? 'Transfer' : t.categories?.name) || '?').trim();
+      if (tile) tile.outerHTML = `<span class="cat-tile hist-ini" aria-hidden="true">${escapeHtml(Array.from(name)[0].toUpperCase())}</span>`;
+      if (i === 0) row.classList.add('is-first');
+      if (i === items.length - 1) row.classList.add('is-last');
+      list.appendChild(row);
+    });
+  }
+  renderHistoryChips();
+  renderHistoryHero(txns).catch(() => {});
+}
+
+// "All accounts · balance", the balance, "In ฿x · out ฿y this cycle".
+let histHeroSeq = 0;
+async function renderHistoryHero(txns) {
+  const seq = ++histHeroSeq;
+  const inSum = txns.reduce((a, t) => a + Math.max(0, histFlow(t)), 0);
+  const outSum = txns.reduce((a, t) => a + Math.max(0, -histFlow(t)), 0);
+  const when = txnRange.mode === 'cycle' ? (txnRange.offset === 0 ? 'this cycle' : el.txnPeriodLabel.textContent) : { '3months': 'last 3 months', all: 'all time', custom: 'custom dates' }[txnRange.mode];
+  const { accounts } = await cachedGet(`/accounts/${lineUserId}`).catch(() => ({ accounts: [] }));
+  if (seq !== histHeroSeq) return;
+  const cap = document.getElementById('hist-cap');
+  const big = document.getElementById('hist-big');
+  const sub = document.getElementById('hist-sub');
+  sub.textContent = `In ${formatBaht(inSum)} · out ${formatBaht(outSum)} ${when}`;
+  if (!accounts.length) { cap.textContent = 'Spent'; big.textContent = formatBaht(outSum); sub.textContent = `In ${formatBaht(inSum)} ${when}`; return; }
+  const picked = txnAccountIds.length ? accounts.filter((a) => txnAccountIds.includes(a.id)) : accounts.filter((a) => a.account_type !== 'credit_card');
+  const bal = picked.reduce((a, x) => a + (parseFloat(x.balance) || 0), 0);
+  const card = picked.length === 1 && picked[0].account_type === 'credit_card';
+  cap.textContent = txnAccountIds.length === 0 ? 'All accounts · balance' : picked.length === 1 ? `${picked[0].account_name} · ${card ? 'owed' : 'balance'}` : `${picked.length} accounts · balance`;
+  big.textContent = formatBaht(card ? Math.abs(bal) : bal);
+  if (amountsHidden && typeof maskAmountsIn === 'function') maskAmountsIn(document.getElementById('hist-hero'));
+}
+
 // ---- Entry page (tap any row) ----
 // Editable amount, title, category chips, account chips; Split with a LINE
 // group, Repeat every month, Add again, Delete; "Save changes" full width at
@@ -36,27 +142,30 @@ function buildEntryPage() {
   if (ep.built) return;
   ep.built = true;
   const wrap = document.createElement('div');
-  wrap.innerHTML = `<div id="entry-page" class="modal modal-full entry-page" hidden>
+  wrap.innerHTML = `<div id="entry-page" class="modal fin-page entry-page" role="dialog" aria-modal="true" aria-labelledby="entry-page-title" hidden>
     <div class="modal-content">
-      <h2 class="sheet-title" id="entry-page-title">Entry</h2>
-      <label class="entry-amount"><span class="sr-only">Amount</span><span class="entry-baht" aria-hidden="true">฿</span><input type="number" inputmode="decimal" step="0.01" min="0" id="entry-page-amount" /></label>
-      <label class="field">Title<input type="text" id="entry-page-desc" maxlength="200" autocomplete="off" /></label>
-      <label class="field">Date<input type="date" id="entry-page-date" /></label>
-      <h3 class="sheet-section">Category</h3>
-      <div class="chip-row" id="entry-page-cats"></div>
-      <h3 class="sheet-section" id="entry-page-acct-title">Account</h3>
-      <div class="chip-row" id="entry-page-accts"></div>
-      <div class="card card-flush sheet-card entry-actions">
-        <button type="button" class="row" id="entry-page-split"><span class="cat-tile" aria-hidden="true">${lucide('users', 18)}</span><span class="row-main"><span class="row-title">Split with a LINE group</span><span class="row-meta">Start a bill with this amount</span></span></button>
-        <button type="button" class="row" id="entry-page-repeat"><span class="cat-tile" aria-hidden="true">${lucide('repeat', 18)}</span><span class="row-main"><span class="row-title">Repeat every month</span><span class="row-meta">Logs itself on this day each month</span></span></button>
-        <button type="button" class="row" id="entry-page-again"><span class="cat-tile" aria-hidden="true">${lucide('rotate-ccw', 18)}</span><span class="row-main"><span class="row-title">Add again</span><span class="row-meta">Same entry, dated today</span></span></button>
-        <button type="button" class="row is-danger" id="entry-page-delete"><span class="cat-tile" aria-hidden="true">${lucide('trash', 18)}</span><span class="row-main"><span class="row-title">Delete</span><span class="row-meta">You can undo it</span></span></button>
+      <div class="fin-page-bar"><button type="button" class="icon-button sheet-close fin-back" id="entry-page-close" aria-label="Back"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><h2 class="fin-page-title" id="entry-page-title">Entry</h2><span class="fin-back-space" aria-hidden="true"></span></div>
+      <div class="fin-page-body">
+        <label class="entry-amount"><span class="sr-only">Amount</span><span class="entry-sign" id="entry-page-sign" aria-hidden="true"></span><span class="entry-baht" aria-hidden="true">฿</span><input type="number" inputmode="decimal" step="0.01" min="0" id="entry-page-amount" /></label>
+        <p class="entry-when" id="entry-page-when"></p>
+        <h3 class="sheet-section">Details</h3>
+        <div class="entry-details">
+          <label class="entry-field"><span>Title</span><input type="text" id="entry-page-desc" maxlength="200" autocomplete="off" placeholder="Add a title" /></label>
+          <label class="entry-field"><span>Date</span><input type="date" id="entry-page-date" /></label>
+        </div>
+        <h3 class="sheet-section">Category</h3>
+        <div class="chip-row entry-chips" id="entry-page-cats"></div>
+        <h3 class="sheet-section" id="entry-page-acct-title">Account</h3>
+        <div class="chip-row entry-chips" id="entry-page-accts"></div>
+        <div class="card card-flush sheet-card entry-actions">
+          <button type="button" class="row" id="entry-page-split"><span class="entry-act-icon" aria-hidden="true">${lucide('users', 20)}</span><span class="row-main"><span class="row-title">Split with a LINE group</span><span class="row-meta">Each person gets a PromptPay link</span></span></button>
+          <button type="button" class="row" id="entry-page-repeat"><span class="entry-act-icon" aria-hidden="true">${lucide('repeat', 20)}</span><span class="row-main"><span class="row-title">Repeat every month</span><span class="row-meta">Logs itself on this day each month</span></span></button>
+          <button type="button" class="row" id="entry-page-again"><span class="entry-act-icon" aria-hidden="true">${lucide('rotate-ccw', 20)}</span><span class="row-main"><span class="row-title">Add again</span><span class="row-meta">Same entry, dated today</span></span></button>
+          <button type="button" class="row is-danger" id="entry-page-delete"><span class="entry-act-icon" aria-hidden="true">${lucide('trash', 20)}</span><span class="row-main"><span class="row-title">Delete entry</span><span class="row-meta">You can undo it</span></span></button>
+        </div>
+        <p class="modal-error" id="entry-page-error" hidden></p>
       </div>
-      <p class="modal-error" id="entry-page-error" hidden></p>
-      <div class="entry-foot">
-        <button type="button" class="btn btn-lg" id="entry-page-save" disabled>Save changes</button>
-        <button type="button" class="btn btn-ghost btn-block" id="entry-page-close">Back</button>
-      </div>
+      <div class="fin-page-foot"><button type="button" class="btn btn-lg btn-block" id="entry-page-save" disabled>No changes yet</button></div>
     </div>
   </div>`;
   document.body.appendChild(wrap.firstElementChild);
@@ -95,7 +204,9 @@ function entryPageChanges() {
 }
 function entryPageDirty() {
   const amount = Number(document.getElementById('entry-page-amount').value);
-  document.getElementById('entry-page-save').disabled = !(amount > 0) || Object.keys(entryPageChanges()).length === 0;
+  const save = document.getElementById('entry-page-save');
+  save.disabled = !(amount > 0) || Object.keys(entryPageChanges()).length === 0;
+  save.textContent = save.disabled ? 'No changes yet' : 'Save changes';
 }
 
 async function openEntryPage(t) {
@@ -110,6 +221,12 @@ async function openEntryPage(t) {
   document.getElementById('entry-page-repeat').hidden = t.type !== 'expense';
   document.getElementById('entry-page-split').hidden = t.type !== 'expense';
   document.getElementById('entry-page-save').disabled = true;
+  document.getElementById('entry-page-save').textContent = 'No changes yet';
+  document.getElementById('entry-page-sign').textContent = t.type === 'income' ? '+' : '\u2212';
+  document.getElementById('entry-page-sign').classList.toggle('is-income', t.type === 'income');
+  const when = new Date(t.transaction_date);
+  const how = t.thumbnail_url ? 'Receipt scan' : t.slip_hash && String(t.slip_hash).startsWith('stmt:') ? 'Bank statement' : t.slip_hash && String(t.slip_hash).startsWith('csv:') ? 'CSV import' : '';
+  document.getElementById('entry-page-when').textContent = [histDayLabel(when).replace(/^Today · /, ''), when.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }), how].filter(Boolean).join(' · ');
   document.getElementById('entry-page').hidden = false;
   const [cats, accts] = await Promise.all([
     cachedGet(`/categories/${lineUserId}?type=${t.type}`).catch(() => ({ categories: [] })),

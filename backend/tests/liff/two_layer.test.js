@@ -65,13 +65,13 @@ const amounts = async () => ((await db.from('transactions').select('amount').eq(
 
   // --- 5. Budget sheet from Home, See entries filters History ---
   await page.waitForSelector('#home-watch-list [data-budget-sheet]', { timeout: 15000 });
-  const watchName = await page.textContent('#home-watch-list [data-budget-sheet] .row-title');
+  const watchName = await page.textContent('#home-watch-list [data-budget-sheet] .watch-name');
   const catId = await page.getAttribute('#home-watch-list [data-budget-sheet]', 'data-budget-sheet');
   await page.click('#home-watch-list [data-budget-sheet]');
   await page.waitForSelector('#action-sheet:not([hidden])');
   const summary = await page.textContent('#action-sheet-summary');
-  assert((await page.textContent('#action-sheet-title')) === watchName && /of ฿[\d,]+ (monthly|weekly|daily|yearly|today)/.test(summary), `budget sheet: name and "฿X of ฿Y period" (got ${JSON.stringify(summary.trim().slice(0, 80))})`);
-  assert(JSON.stringify(await options()) === JSON.stringify(['Edit budget', 'See entries', 'Alert me at 80%']), `budget sheet: Edit budget, See entries, Alert me at 80% (got ${JSON.stringify(await options())})`);
+  assert((await page.textContent('#action-sheet-title')) === watchName && /(Monthly|Weekly|Daily|Yearly) budget · /.test(summary) && /฿[\d,]+ of ฿[\d,]+/.test(summary) && summary.includes('To stay on track') && summary.includes('Entries this cycle'), `budget sheet: name, "Monthly budget · dates", "฿X of ฿Y", Left / To stay on track / Entries (got ${JSON.stringify(summary.trim().slice(0, 80))})`);
+  assert(JSON.stringify(await options()) === JSON.stringify(['Edit limit', 'See entries', 'Alert me at 80%']), `budget sheet: Edit limit, See entries, Alert me at 80% (got ${JSON.stringify(await options())})`);
   assert(/Off: alerts only when the budget is used up/.test(await page.textContent('#action-sheet-list')) && !(await page.$('#action-sheet-list .row.is-checked')), 'Alert me at 80% starts off');
   await page.screenshot({ path: `${OUTPUT}/two_layer_budget_sheet.png` });
   await page.click('#action-sheet-list .row >> nth=1');
@@ -80,6 +80,7 @@ const amounts = async () => ((await db.from('transactions').select('amount').eq(
   const filtered = await page.evaluate(() => document.getElementById('txn-filter-category').value);
   const cats = await page.$$eval('#tab-transactions .transaction-category', (n) => [...new Set(n.map((x) => x.textContent))]);
   assert(filtered === catId && cats.length <= 1, `See entries opens History filtered to that category (got ${filtered}, ${JSON.stringify(cats)})`);
+  await page.evaluate(() => setTxnTools(true)); // History tools sit behind the search button (final boards)
   await page.selectOption('#txn-filter-category', '');
   await page.waitForTimeout(2000);
 
@@ -132,8 +133,10 @@ const amounts = async () => ((await db.from('transactions').select('amount').eq(
   // --- + on Tasks: its own choices (Reminder first), never the money menu ---
   await page.evaluate(() => switchTab('tasks'));
   await page.click('#fab-add');
-  assert(await visible('#action-sheet') && (await options())[0] === 'Reminder' && await page.isHidden('#add-menu-modal'), '+ on Tasks offers Reminder, To-do, Bill to pay, Note');
-  await page.click('#action-sheet-list .row:first-child');
+  const dial = await page.$$eval('#tasks-fab-menu .tv-fab-item', (n) => n.map((x) => x.textContent.trim()));
+  assert(await visible('#tasks-fab-menu') && dial.join() === 'Note,Bill to pay,To-do,Reminder' && await page.isHidden('#add-menu-modal'), `+ on Tasks opens its speed dial: Note, Bill to pay, To-do, Reminder (got ${dial})`);
+  await page.click('#tasks-fab-menu [data-tv-add="reminder"]');
+  assert(await visible('#tasks-qa'), 'Reminder opens quick add');
 
   assert(errors.length === 0, `no page JS errors (got ${JSON.stringify(errors)})`);
   await browser.close();
