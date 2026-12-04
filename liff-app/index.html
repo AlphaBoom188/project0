@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#ECEBE5" />
   <title>Muek</title>
-  <link rel="stylesheet" href="style.css?v=20261204a" />
-  <link rel="stylesheet" href="paykit.css?v=20261204a" />
+  <link rel="stylesheet" href="style.css?v=20261204b" />
+  <link rel="stylesheet" href="paykit.css?v=20261204b" />
   <link rel="preload" href="fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="fonts/inter-tight-latin.woff2" as="font" type="font/woff2" crossorigin />
   <script>
@@ -612,17 +612,19 @@
           <p class="danger-text" data-sp="all">Shown in full to the people a bill is sent to, so they can pay you. Group chats only see the last 4 digits.</p>
           <p class="acct-label">PromptPay</p>
           <div class="acct-fields">
-            <label class="acct-field"><span>PromptPay</span><input type="text" id="setting-promptpay" inputmode="numeric" maxlength="20" autocomplete="off" placeholder="Phone or ID number" aria-describedby="pay-pp-note" /></label>
+            <label class="acct-field" id="pay-pp-field"><span>PromptPay</span><input type="text" id="setting-promptpay" inputmode="numeric" maxlength="20" autocomplete="off" placeholder="Phone or ID number" aria-describedby="pay-pp-note" /></label>
           </div>
           <p class="pk-field-note" id="pay-pp-note">A mobile number (081-234-5678) or a 13-digit ID number</p>
           <p class="acct-label">Bank account (backup)</p>
-          <div class="pk-banks" id="pay-bank-tiles" role="group" aria-label="Bank"></div>
           <input type="hidden" id="setting-bank-name" />
           <div class="acct-fields">
-            <label class="acct-field"><span>Account no.</span><input type="text" id="setting-bank-no" inputmode="numeric" maxlength="20" autocomplete="off" aria-describedby="pay-bank-note" /></label>
-            <label class="acct-field"><span>Name</span><input type="text" id="setting-bank-holder" maxlength="128" autocomplete="off" /></label>
+            <button type="button" class="acct-field pk-bank-row" id="pay-bank-row" aria-haspopup="dialog"><span>Bank</span><span class="pk-bank-row-value" id="pay-bank-row-value"></span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
+            <label class="acct-field" id="pay-bank-no-field"><span>Account no.</span><input type="text" id="setting-bank-no" inputmode="numeric" maxlength="20" autocomplete="off" aria-describedby="pay-bank-note" /></label>
           </div>
           <p class="pk-field-note" id="pay-bank-note" hidden></p>
+          <div class="acct-fields">
+            <label class="acct-field"><span>Name</span><input type="text" id="setting-bank-holder" maxlength="128" autocomplete="off" /></label>
+          </div>
           <div id="pay-preview-wrap" hidden>
             <p class="acct-label">What payers see</p>
             <div id="pay-preview-kit"></div>
@@ -1484,6 +1486,15 @@
     </div>
   </div>
 
+  <!-- Payment details: pick your bank (16 Thai banks, PayKit tiles). -->
+  <div id="bank-picker-modal" class="modal" hidden>
+    <div class="modal-content">
+      <h2 class="sheet-title">Your bank</h2>
+      <div class="pk-banks" id="pay-bank-tiles" role="group" aria-label="Bank"></div>
+      <button type="button" id="bank-picker-none" class="secondary-button recurring-add-button">No bank account</button>
+    </div>
+  </div>
+
   <div id="subs-page" class="modal fin-page" role="dialog" aria-modal="true" aria-labelledby="subs-page-title" hidden>
     <div class="modal-content">
       <div class="fin-page-bar"><button type="button" class="icon-button sheet-close fin-back" id="subs-page-back" aria-label="Back"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><h2 class="fin-page-title" id="subs-page-title">Subscriptions and bills</h2><span class="fin-back-space" aria-hidden="true"></span></div>
@@ -2119,22 +2130,22 @@
   <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
   <script src="/liff-config.js"></script>
   <!-- Chart.js for the Net Worth performance chart; app.js renders everything else without it if this is blocked. -->
-  <script src="paykit.js?v=20261204a"></script>
-  <script src="app.js?v=20261204a"></script>
-  <script src="tasks.js?v=20261204a"></script>
-  <script src="tax.js?v=20261204a"></script>
-  <script src="insights.js?v=20261204a"></script>
-  <script src="money.js?v=20261204a"></script>
-  <script src="wealth.js?v=20261204a"></script>
-  <script src="slips.js?v=20261204a"></script>
-  <script src="actions.js?v=20261204a"></script>
-  <script src="home.js?v=20261204a"></script>
-  <script src="allocate.js?v=20261204a"></script>
-  <script src="tasksviews.js?v=20261204a"></script>
-  <script src="financial.js?v=20261204a"></script>
-  <script src="groupbill.js?v=20261204a"></script>
-  <script src="people.js?v=20261204a"></script>
-  <script src="ops.js?v=20261204a"></script>
-  <script src="states.js?v=20261204a"></script>
+  <script src="paykit.js?v=20261204b"></script>
+  <script src="app.js?v=20261204b"></script>
+  <script src="tasks.js?v=20261204b"></script>
+  <script src="tax.js?v=20261204b"></script>
+  <script src="insights.js?v=20261204b"></script>
+  <script src="money.js?v=20261204b"></script>
+  <script src="wealth.js?v=20261204b"></script>
+  <script src="slips.js?v=20261204b"></script>
+  <script src="actions.js?v=20261204b"></script>
+  <script src="home.js?v=20261204b"></script>
+  <script src="allocate.js?v=20261204b"></script>
+  <script src="tasksviews.js?v=20261204b"></script>
+  <script src="financial.js?v=20261204b"></script>
+  <script src="groupbill.js?v=20261204b"></script>
+  <script src="people.js?v=20261204b"></script>
+  <script src="ops.js?v=20261204b"></script>
+  <script src="states.js?v=20261204b"></script>
 </body>
 </html>

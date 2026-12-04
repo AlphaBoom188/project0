@@ -5958,7 +5958,7 @@ input[type="checkbox"]:not([role="switch"]) { accent-color: var(--brand); }
 .acct-field + .acct-field { border-top: 1px solid var(--border); }
 .acct-field > span { flex: 0 0 110px; }
 .acct-field input, .acct-field select { flex: 1; min-width: 0; min-height: 44px; border: 0; padding: 0; background: transparent; color: var(--foreground); font: inherit; font-size: 16px; }
-.acct-field input#setting-promptpay, .acct-field input#setting-bank-no { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0.04em; }
+.acct-field input#setting-promptpay, .acct-field input#setting-bank-no { font-family: var(--font-sans); font-variant-numeric: tabular-nums; } /* Inter digits, not monospace (owner 2026-12-04) */
 .acct-field input:focus-visible, .acct-field select:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .acct-field-select { margin: var(--space-2) var(--space-4) 0; background: var(--card); border-radius: var(--radius-xl); }
 .pay-bank-chips { flex-wrap: wrap; overflow: visible; padding: 0 var(--space-4); }

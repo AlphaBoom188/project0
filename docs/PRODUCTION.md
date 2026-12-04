@@ -89,6 +89,17 @@ gpt-4.1-nano is retired (404). The chosen models keep gpt-4o-mini as their fallb
 - The user picks a bot persona when they start (the first chat with Muek or the app's first run), and can change it later in Account › Settings.
 - To decide when we build it: the persona list and each one's voice (all still follow `services/voice.js` rules: no ครับ/ค่ะ, no emoji), where the choice is stored (a `users` column), and how it reaches the bot replies, cards and the optional AI small-talk reply (`PERSONA_AI`).
 
+**Backlog, high priority (owner 2026-12-04): move prod off the laptop.** The Mac sleeping (lid closed on battery) is the biggest uptime risk now that testers use the app: prod goes offline and the 03:00 backup is skipped. Options (prices are rough list prices from memory, to confirm before choosing; pick a Singapore region, next to the users and close to the Supabase project):
+
+| Option | Rough cost | Effort | Notes |
+|---|---|---|---|
+| Render (Starter web service) | about $7/month | Low: deploy from GitHub, HTTPS and domain included | Always on (not the free tier, which sleeps). Cron runs in-process as now. |
+| Railway (Hobby) | about $5/month plus usage | Low: GitHub deploy, HTTPS included | Usage billing; set a spending limit. |
+| Fly.io (shared-cpu, 512 MB) | about $5-10/month | Medium: Dockerfile and `fly.toml` | Volumes for local backups; fine-grained regions. |
+| Small VPS (DigitalOcean, Vultr, Linode or Hetzner in Singapore) | about $5-7/month | Highest: OS updates, TLS (Caddy), process manager, firewall | Cheapest for always-on; we own the patching. |
+
+Work the move needs whichever we pick: replace macOS `afconvert` (m4a to WAV for Typhoon) with `ffmpeg`; replace the LaunchAgents (backend, tunnel, keep-awake, logrotate) with the platform's process and logs; keep `DISABLE_CRON` off on exactly one instance; move `BACKUP_DIR` to a persistent volume or object storage (and keep the owner's local copy); swap the ngrok domain for the platform's HTTPS domain and update the LINE webhook, the LIFF endpoint and `PUBLIC_BASE_URL`; secrets in the platform's env; update the privacy pages (where the server runs and who hosts it). Suggested first step: Render or Railway in Singapore, since both are the least work and cost about the same as a VPS.
+
 **Backlog (owner, 2026-12-03; not scheduled):**
 - **Subscriptions via Opn Payments (Omise):** monthly by card with the Schedule API (renewal days 1-28), annual by card or one-off PromptPay. Retries for failed cards and a "Manage plan" page built by us. Blocked on registering a company and choosing pricing. PromptPay QR for bills stays as it is (generated locally, no gateway).
 - **Bank details with logos:** a bank picker with logos in Payment details; on pay pages "[logo] KBank ••2222 · Copy" next to the QR. "Save QR" needs a fallback for LINE's iPhone browser (long-press to save, or share the QR to yourself). Use the banks' official logo files.

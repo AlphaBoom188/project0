@@ -64,7 +64,7 @@
   function checkAccount(bank, s) {
     const d = digitsOf(s);
     if (!d) return null;
-    if (bank) return d.length === bank.digits ? null : `${bank.short} account numbers have ${bank.digits} digits (this has ${d.length})`;
+    if (bank) return d.length === bank.digits ? null : `${bank.short} numbers have ${bank.digits} digits`;
     return d.length >= 10 && d.length <= 15 ? null : 'Account numbers have 10 to 15 digits';
   }
 

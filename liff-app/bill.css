@@ -17,6 +17,7 @@
   --foreground: #303236;
   --muted-foreground: #5C5F64;
   --border: #ECEBE5;
+  --muted: #ECEBE5;
   --brand: #E65416;
   --brand-text: #A33A0D;
   --income: #1F7A4A;
@@ -42,6 +43,7 @@
     --foreground: #F5F5F5;
     --muted-foreground: #C9C7BB;
     --border: rgba(245, 245, 245, 0.12);
+    --muted: #52555A;
     --brand-text: #F2A98A;
     --income: #7CC59B;
     --income-subtle: rgba(31, 122, 74, 0.3);
@@ -57,6 +59,7 @@
   --foreground: #F5F5F5;
   --muted-foreground: #C9C7BB;
   --border: rgba(245, 245, 245, 0.12);
+  --muted: #52555A;
   --brand-text: #F2A98A;
   --income: #7CC59B;
   --income-subtle: rgba(31, 122, 74, 0.3);

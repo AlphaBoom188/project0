@@ -69,15 +69,15 @@ let seed;
   assert(cee.userPosts[0] && cee.userPosts[0].via === 'group_bill', 'opening from a group bill marks the login as a group-bill visit (no ledger copies)');
   await page.waitForSelector('#group-bill-modal:not([hidden])', { timeout: 15000 }).catch(() => {});
   await page.waitForFunction(() => document.getElementById('gbill-title').textContent === 'ข้าว', null, { timeout: 10000 }).catch(() => {});
-  assert((await page.textContent('#gbill-amount')) === '฿600.00' && (await page.textContent('#gbill-meta')).startsWith('Ann paid ·') && (await page.textContent('#gbill-progress')) === '1 of 2 paid · ฿200.00 to go', 'bill sheet: title, amount, who paid, progress');
-  assert(!(await page.isHidden('#gbill-pay')) && (await page.textContent('#gbill-pay-title')) === 'Pay ฿200.00 to Ann', 'pay section for what I owe');
+  assert((await page.textContent('#gbill-amount')) === '฿600' && (await page.textContent('#gbill-meta')).startsWith('Ann paid ·') && (await page.textContent('#gbill-progress')) === '1 of 2 paid · ฿200 to go', 'bill sheet: title, amount, who paid, progress');
+  assert(!(await page.isHidden('#gbill-pay')) && (await page.textContent('#gbill-pay-title')) === 'Pay ฿200 to Ann', 'pay section for what I owe');
   await page.waitForSelector('#gbill-paykit .pk-qr[src]', { timeout: 5000 }).catch(() => {});
   const qr = await page.getAttribute('#gbill-paykit .pk-qr', 'data-payload').catch(() => null);
   assert(qr && qr.startsWith('000201010212') && qr.includes('5406200.00'), 'PromptPay QR for exactly ฿200.00');
   const payRows = (await page.textContent('#gbill-paykit .pk-rows')).replace(/\s+/g, ' ');
   assert(/081-234-5678/.test(payRows) && /123-4-56789-0|1234567890/.test(payRows) && /Ann Example/.test(payRows), `PromptPay number and bank details (got ${payRows})`);
   const shares = await parts(page, '#gbill-shares li');
-  assert(JSON.stringify(shares) === JSON.stringify(['Ann | ฿200.00 | Paid the bill', 'Bo | ฿200.00 | Paid · 1st', 'Cee (you) | ฿200.00 | Unpaid']), `who paid (got ${JSON.stringify(shares)})`);
+  assert(JSON.stringify(shares) === JSON.stringify(['Ann | ฿200 | Paid the bill', 'Bo | ฿200 | Paid · 1st', 'Cee (you) | ฿200 | Unpaid']), `who paid (got ${JSON.stringify(shares)})`);
   await page.screenshot({ path: `${OUTPUT}/group_bill_pay_light.png`, fullPage: true });
 
   await Promise.all([
@@ -87,7 +87,7 @@ let seed;
   await page.waitForFunction(() => document.getElementById('gbill-slip-status').dataset.state === 'done', null, { timeout: 15000 }).catch(() => {});
   assert((await page.textContent('#gbill-slip-status')).startsWith('Slip sent.'), `slip sent status (got "${await page.textContent('#gbill-slip-status')}")`);
   const afterSlip = await parts(page, '#gbill-shares li');
-  assert(afterSlip[2] === 'Cee (you) | ฿200.00 | Slip sent' && (await page.textContent('#gbill-slip-label')) === 'Replace slip', 'my row says "Slip sent"; the button offers to replace it');
+  assert(afterSlip[2] === 'Cee (you) | ฿200 | Slip sent' && (await page.textContent('#gbill-slip-label')) === 'Replace slip', 'my row says "Slip sent"; the button offers to replace it');
   assert((await page.$('#gbill-shares a.link-button')) !== null, 'I can view my own slip');
   await page.evaluate(() => setTheme('dark'));
   await page.screenshot({ path: `${OUTPUT}/group_bill_pay_dark.png`, fullPage: true });
@@ -111,7 +111,7 @@ let seed;
   await page.waitForFunction(() => document.getElementById('gbill-progress').textContent === 'Fully paid', null, { timeout: 15000 }).catch(() => {});
   assert((await page.textContent('#gbill-progress')) === 'Fully paid' && (await page.isHidden('#gbill-cancel')), 'confirmed: fully paid, no cancel button');
   await page.waitForFunction(() => /Paid · 2nd/.test((document.querySelectorAll('#gbill-shares li')[2] || {}).textContent || ''), null, { timeout: 10000 }).catch(() => {}); // the list re-renders after Confirm
-  assert((await parts(page, '#gbill-shares li'))[2] === 'Cee | ฿200.00 | Paid · 2nd', `Cee paid 2nd (got ${JSON.stringify(await parts(page, '#gbill-shares li'))})`);
+  assert((await parts(page, '#gbill-shares li'))[2] === 'Cee | ฿200 | Paid · 2nd', `Cee paid 2nd (got ${JSON.stringify(await parts(page, '#gbill-shares li'))})`);
   await page.click('#close-group-bill');
   assert(await page.isHidden('#group-bill-modal'), 'Close hides the bill sheet');
 

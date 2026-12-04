@@ -83,12 +83,19 @@ const LINE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWeb
     await ap.waitForSelector('#app:not([hidden])', { timeout: 15000 });
     await openTab(ap, 'settings');
     await ap.evaluate(() => openSettingsPage('paydetails'));
-    await ap.waitForSelector('#pay-bank-tiles [data-bank="KBANK"]');
+    await ap.waitForSelector('#pay-bank-tiles [data-bank="KBANK"]', { state: 'attached' });
     assert((await ap.$$('#pay-bank-tiles [data-bank]')).length >= 16 && await ap.getAttribute('[data-bank="KBANK"]', 'aria-pressed') === 'true', 'a tile for every bank; the saved one is selected');
     assert(await ap.inputValue('#setting-bank-no') === '123-4-56789-0' && await ap.inputValue('#setting-promptpay') === '081-234-5678', 'saved numbers show formatted');
     await ap.waitForSelector('#pay-preview-kit .pk-qr[src^="data:image/png"]', { timeout: 15000 });
     assert((await ap.$$('#pay-preview-kit .pk-row')).length === 2, 'the preview shows what payers see: QR card, PromptPay and bank rows');
-    await ap.click('[data-bank="GSB"]');
+    // The chosen bank is one row; tapping it opens the 16-bank sheet.
+    assert(/KBank/.test(await ap.textContent('#pay-bank-row')) && await ap.isHidden('#bank-picker-modal'), 'the chosen bank shows as one row');
+    await ap.click('#pay-bank-row');
+    await ap.waitForSelector('#bank-picker-modal:not([hidden]) [data-bank="GSB"]');
+    await ap.click('#bank-picker-modal [data-bank="GSB"]');
+    assert(await ap.isHidden('#bank-picker-modal') && /GSB/.test(await ap.textContent('#pay-bank-row')), 'picking a bank closes the sheet and updates the row');
+    const err = await ap.evaluate(() => ({ cls: document.getElementById('pay-bank-no-field').classList.contains('is-invalid'), note: document.getElementById('pay-bank-note').textContent, bad: document.getElementById('pay-bank-note').classList.contains('is-bad'), color: getComputedStyle(document.getElementById('pay-bank-note')).color }));
+    assert(err.cls && err.bad && err.note === 'GSB numbers have 12 digits', `the account field turns red with the reason under it (got ${JSON.stringify(err)})`);
     assert(/12 digits/.test(await ap.textContent('#pay-bank-note')) && await ap.isDisabled('#save-payment-details'), 'switching to GSB: the 10-digit number is flagged and Save is off');
     await ap.fill('#setting-bank-no', '');
     await ap.type('#setting-bank-no', '123456789012');
@@ -96,6 +103,9 @@ const LINE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWeb
     await ap.fill('#setting-promptpay', '');
     await ap.type('#setting-promptpay', '1101700230709');
     assert(/check out/.test(await ap.textContent('#pay-pp-note')) && await ap.isDisabled('#save-payment-details'), 'a bad ID checksum is flagged as typed');
+    await ap.fill('#setting-promptpay', '');
+    await ap.type('#setting-promptpay', '1101700230708');
+    assert(/A phone number is safer to share/.test(await ap.textContent('#pay-pp-note')), 'a valid ID number gets "A phone number is safer to share"');
     await ap.fill('#setting-promptpay', '');
     await ap.type('#setting-promptpay', '0899999999');
     assert(await ap.inputValue('#setting-promptpay') === '089-999-9999' && /Mobile number/.test(await ap.textContent('#pay-pp-note')), 'a phone number formats and is recognised');

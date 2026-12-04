@@ -1691,17 +1691,18 @@ function renderGroupBill(d, seq) {
   const b = d.bill;
   el.gbillTitle.textContent = b.description || 'Shared bill';
   el.gbillMeta.textContent = `${b.is_owner ? 'You' : b.owner_name} paid · ${billDate(b.created_at)}${b.group_name ? ` · ${b.group_name}` : ''}`;
-  el.gbillAmount.textContent = formatMoney(b.amount, 'THB');
+  const whole = (n) => formatBaht(Math.round(Number(n) || 0)); // whole baht on the bill sheet (owner 2026-12-04)
+  el.gbillAmount.textContent = whole(b.amount);
   const owing = b.shares.filter((s) => s.status !== 'owner' && s.status !== 'none');
   const paid = owing.filter((s) => s.status === 'paid').length;
   el.gbillProgress.textContent = b.status === 'cancelled' ? 'Collection cancelled'
-    : b.status === 'paid' ? 'Fully paid' : `${paid} of ${owing.length} paid · ${formatMoney(b.unpaid_total, 'THB')} to go`;
+    : b.status === 'paid' ? 'Fully paid' : `${paid} of ${owing.length} paid · ${whole(b.unpaid_total)} to go`;
 
   // Pay section: only for a member who still owes on an open bill.
   const p = d.pay_to;
   el.gbillPay.hidden = !p;
   if (p) {
-    el.gbillPayTitle.textContent = `Pay ${formatMoney(b.my_share, 'THB')} to ${p.name}`;
+    el.gbillPayTitle.textContent = `Pay ${whole(b.my_share)} to ${p.name}`;
     // The payer's own view (a member who still owes): full PromptPay number and bank details.
     PayKit.mount(el.gbillPaykit, {
       payload: p.promptpay_payload, amount: b.my_share, payee: p.name, promptpayId: p.promptpay_id,
@@ -1731,7 +1732,7 @@ function renderGroupBill(d, seq) {
     return `<li class="category-row gbill-share">
       <div class="category-row-top">
         <span class="category-name">${escapeHtml(s.name)}${s.is_me ? ' (you)' : ''}</span>
-        <span>${formatMoney(s.share, 'THB')}</span>
+        <span>${whole(s.share)}</span>
       </div>
       <div class="category-bar-label-row gbill-share-meta">
         <span class="bill-status-pill ${pill.cls}">${escapeHtml(pill.text + rank)}</span>
@@ -5740,16 +5741,25 @@ function payDetailsProblems() {
 }
 function renderPayExtras() {
   const bank = PayKit.findBank(el.settingBankName.value);
+  // One row for the chosen bank; the 16 tiles live in a sheet.
+  document.getElementById('pay-bank-row-value').innerHTML = bank
+    ? `<span class="pk-tile" style="--pk-c:${bank.color};--pk-ink:${bank.ink}" aria-hidden="true">${escapeHtml(bank.initials)}</span><span>${escapeHtml(bank.short)}</span>`
+    : `<span class="pk-bank-row-empty">${escapeHtml(el.settingBankName.value || 'Choose your bank')}</span>`;
   document.getElementById('pay-bank-tiles').innerHTML = PayKit.BANKS.map((b) => `<button type="button" class="pk-bank" data-bank="${b.code}" aria-pressed="${bank && bank.code === b.code}"><span class="pk-tile" style="--pk-c:${b.color};--pk-ink:${b.ink}" aria-hidden="true">${escapeHtml(b.initials)}</span><span>${escapeHtml(b.short)}</span></button>`).join('');
   const { pp, bank: bankErr } = payDetailsProblems();
   const ppNote = document.getElementById('pay-pp-note');
   const kind = PayKit.promptPayKind(el.settingPromptpay.value);
-  ppNote.textContent = pp || (kind === 'phone' ? 'Mobile number' : kind === 'id' ? 'ID number' : kind === 'ewallet' ? 'e-Wallet ID' : 'A mobile number (081-234-5678) or a 13-digit ID number');
+  ppNote.textContent = pp || (kind === 'phone' ? 'Mobile number' : kind === 'id' ? 'ID number. A phone number is safer to share' : kind === 'ewallet' ? 'e-Wallet ID' : 'A mobile number (081-234-5678) or a 13-digit ID number');
   ppNote.classList.toggle('is-bad', Boolean(pp));
+  document.getElementById('pay-pp-field').classList.toggle('is-invalid', Boolean(pp));
+  el.settingPromptpay.setAttribute('aria-invalid', String(Boolean(pp)));
+  // The account number's own line: what's wrong, right under the field (red), else the expected length.
   const bankNote = document.getElementById('pay-bank-note');
   bankNote.hidden = !bankErr && !bank;
-  bankNote.textContent = bankErr || (bank ? `${bank.digits} digits` : '');
+  bankNote.textContent = bankErr || (bank ? `${bank.short} numbers have ${bank.digits} digits` : '');
   bankNote.classList.toggle('is-bad', Boolean(bankErr));
+  document.getElementById('pay-bank-no-field').classList.toggle('is-invalid', Boolean(bankErr));
+  el.settingBankNo.setAttribute('aria-invalid', String(Boolean(bankErr)));
   el.settingBankNo.maxLength = bank ? bank.digits + bank.groups.length + 2 : 20;
   const ppDigits = PayKit.digitsOf(el.settingPromptpay.value);
   const acct = PayKit.digitsOf(el.settingBankNo.value);
@@ -5765,6 +5775,12 @@ function renderPayExtras() {
   }
   el.savePaymentDetails.disabled = Boolean(pp || bankErr);
 }
+document.getElementById('pay-bank-row').addEventListener('click', () => { document.getElementById('bank-picker-modal').hidden = false; });
+document.getElementById('bank-picker-none').addEventListener('click', () => {
+  el.settingBankName.value = '';
+  document.getElementById('bank-picker-modal').hidden = true;
+  markPayDirty();
+});
 document.getElementById('pay-bank-tiles').addEventListener('click', (event) => {
   const b = event.target.closest('[data-bank]');
   if (!b) return;
@@ -5772,6 +5788,7 @@ document.getElementById('pay-bank-tiles').addEventListener('click', (event) => {
   const cur = PayKit.findBank(el.settingBankName.value);
   el.settingBankName.value = cur && cur.code === pick.code ? '' : pick.label;
   el.settingBankNo.value = PayKit.formatAccount(PayKit.findBank(el.settingBankName.value), el.settingBankNo.value);
+  document.getElementById('bank-picker-modal').hidden = true;
   markPayDirty();
 });
 // Format as typed, keeping the caret at the end (numbers only).

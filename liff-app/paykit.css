@@ -19,8 +19,8 @@
 .pk-tile-pp { background: #0E3A73; color: #FFFFFF; } /* PromptPay navy, text label only (no traced logo) */
 .pk-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .pk-row-title { font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pk-row-sub { font-size: 15px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
-.pk-copy { flex: none; min-width: var(--tap-min, 44px); min-height: var(--tap-min, 44px); padding: 0 14px; border: 0; border-radius: 999px; background: var(--primary); color: var(--primary-foreground); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.pk-row-sub { font-family: var(--font-sans); font-size: 15px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; letter-spacing: 0; }
+.pk-copy { flex: none; min-width: var(--tap-min, 44px); min-height: var(--tap-min, 44px); padding: 0 14px; border: 0; border-radius: 999px; background: var(--muted, #ECEBE5); color: var(--foreground); /* light like Save QR: only the page's main action is dark */ font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
 /* Payment details: bank picker tiles. */
 .pk-banks { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 0 0 12px; }
 .pay-details .pk-banks { margin: 0 20px 12px; }
@@ -33,3 +33,12 @@
 /* Inside a card (group-bill pay sheet): buttons and rows on Beige so they read against the card. */
 .gbill-pay .pk-btn, .gbill-pay .pk-rows { background: var(--muted); }
 .gbill-pay .pk-row + .pk-row { border-top-color: var(--card); }
+.gbill-pay .pk-copy { background: var(--card); } /* on the Beige rows */
+/* Payment details: the chosen bank as one row (opens the bank sheet); errors in red under the field. */
+.pk-bank-row { width: 100%; border: 0; background: var(--card); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.acct-field > .pk-bank-row-value { flex: 1; display: inline-flex; align-items: center; gap: 10px; min-width: 0; font-weight: 600; }
+.pk-bank-row-value .pk-tile { width: 32px; height: 32px; border-radius: 10px; font-size: 11px; }
+.pk-bank-row-empty { font-weight: 400; color: var(--muted-foreground); }
+.acct-field.is-invalid { box-shadow: inset 0 0 0 2px var(--destructive); }
+.acct-field.is-invalid input:focus-visible { outline: none; } /* the red field border is the focus cue */
+#bank-picker-modal .pk-banks { margin: 0 0 16px; }
