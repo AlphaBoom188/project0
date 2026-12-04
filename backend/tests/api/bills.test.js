@@ -160,6 +160,7 @@ async function main() {
   const publicRes = await api(`/bills/public/${itemizedBillId}`);
   assert(publicRes.status === 200 && publicRes.body.bill.title === 'Lunch', `public bill view works without line_user_id (got ${publicRes.status})`);
   assert(publicRes.body.bill.creator_display_name === 'Bills Test', `public view includes creator display_name (got ${publicRes.body.bill.creator_display_name})`);
+  assert(!/0812345678|promptpay|bank_/i.test(JSON.stringify(publicRes.body)), 'the public list carries no PromptPay number or bank details');
   const frankParticipant = publicRes.body.bill.participants.find((p) => p.display_name === 'Frank');
 
   // --- Public self-serve mark-paid ---
@@ -187,7 +188,8 @@ async function main() {
     `?p= returns only that participant's share (got ${mine.status} ${JSON.stringify(mb.participant)})`);
   assert(mb.participants === undefined && !JSON.stringify(mine.body).includes('Frank'), 'no other participants or their names with ?p=');
   assert(mb.title === 'Lunch' && Number(mb.total_amount) === 69 && mb.creator_display_name === 'Bills Test', 'title, total and creator name included');
-  assert(mb.promptpay_last4 === '5678' && !JSON.stringify(mine.body).includes('0812345678') && mb.promptpay_id === undefined, `only the last 4 PromptPay digits (got ${mb.promptpay_last4})`);
+  // The payer's own link carries the full PromptPay number and bank details (owner 2026-12-04); the list never does.
+  assert(mb.promptpay_last4 === '5678' && mb.pay_to && mb.pay_to.promptpay_id === '0812345678' && mb.promptpay_id === undefined, `the payer's link has the full PromptPay number under pay_to (got ${JSON.stringify(mb.pay_to)})`);
   assert(typeof mb.qr_payload === 'string' && mb.qr_payload.startsWith('000201010212') && mb.qr_payload.includes('5404' + '3.00'), `server-built QR payload for exactly ฿3.00 (got ${mb.qr_payload})`);
   assert((await api(`/bills/public/${itemizedBillId}?p=bad`)).status === 400, 'malformed ?p= is a 400');
   assert((await api(`/bills/public/${itemizedBillId}?p=00000000-0000-0000-0000-000000000000`)).status === 404, 'a participant from no bill is a 404');

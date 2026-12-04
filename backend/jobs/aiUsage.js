@@ -11,14 +11,34 @@ const { runOnce, alert } = require('../services/opsAgent');
 //     (LINE_MONTHLY_QUOTA, default 300 for the free plan);
 //   - deletes ai_usage rows older than 30 days (privacy page retention).
 // Before migration 030 the table is missing and the job does nothing.
-// gpt-4o-mini list prices per 1M tokens (input / output), for estimates only.
-const PRICE = { 'gpt-4o-mini': [0.15, 0.6], 'gpt-4o-mini-transcribe': [1.25, 5] };
-const cost = (r) => { const [i, o] = PRICE[r.model] || PRICE['gpt-4o-mini']; return (r.prompt_tokens * i + r.completion_tokens * o) / 1e6; };
+// List prices per 1M tokens (input / output), for estimates only. Keyed by
+// provider:model (OpenAI also by bare model). Typhoon's hosted API is a free
+// beta. Transcription is billed per audio minute. Unknown models are priced
+// as gpt-4o-mini and flagged on the dashboard.
+const PRICE = {
+  'openai:gpt-4o-mini': [0.15, 0.6], 'openai:gpt-4.1-nano': [0.1, 0.4], 'openai:gpt-4.1-mini': [0.4, 1.6],
+  'openai:gpt-5-nano': [0.05, 0.4], 'openai:gpt-5-mini': [0.25, 2], 'openai:gpt-5.4-nano': [0.2, 1.25], 'openai:gpt-5.4-mini': [0.75, 4.5],
+  'typhoon:typhoon-v2.5-30b-a3b-instruct': [0, 0], 'typhoon:typhoon-asr-realtime': [0, 0],
+};
+const PER_AUDIO_MINUTE = { 'openai:gpt-4o-mini-transcribe': 0.003, 'openai:gpt-4o-transcribe': 0.006, 'typhoon:typhoon-asr-realtime': 0 };
+// "typhoon:model" in model (before migration 037) or a provider column.
+function modelKey(r) {
+  const m = String(r.model || '');
+  if (m.includes(':')) return m;
+  return `${r.provider || 'openai'}:${m}`;
+}
+const priced = (r) => modelKey(r) in PRICE || modelKey(r) in PER_AUDIO_MINUTE;
+function cost(r) {
+  const key = modelKey(r);
+  if (key in PER_AUDIO_MINUTE) return ((r.audio_seconds || 0) / 60) * PER_AUDIO_MINUTE[key];
+  const [i, o] = PRICE[key] || PRICE['openai:gpt-4o-mini'];
+  return ((r.prompt_tokens || 0) * i + (r.completion_tokens || 0) * o) / 1e6;
+}
 
 async function rows(fromISO, toISO) {
   const out = [];
   for (let page = 0; page < 50; page += 1) {
-    const { data, error } = await supabase.from('ai_usage').select('feature, model, prompt_tokens, completion_tokens, created_at')
+    const { data, error } = await supabase.from('ai_usage').select('*')
       .gte('created_at', fromISO).lt('created_at', toISO).order('id').range(page * 1000, page * 1000 + 999);
     if (error) throw error;
     out.push(...data);
@@ -77,4 +97,4 @@ function startAiUsageJob() {
   console.log('[ai-usage] scheduled for 06:00 Asia/Bangkok');
 }
 
-module.exports = { startAiUsageJob, runAiUsage, cost };
+module.exports = { modelKey, priced, startAiUsageJob, runAiUsage, cost };

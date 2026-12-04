@@ -46,18 +46,19 @@ async function openPage(browser, query, { blockQr = false } = {}) {
     // --- Ann's Pay page ---
     const { page, errors, context } = await openPage(browser, `?id=${bill.id}&p=${ann.id}`);
     await page.waitForSelector('#pay-view:not([hidden])', { timeout: 15000 });
-    await page.waitForSelector('#pay-qr svg', { timeout: 5000 }).catch(() => {});
+    await page.waitForSelector('#pay-kit .pk-qr[src]', { timeout: 5000 }).catch(() => {});
     assert((await page.textContent('#pay-title')) === 'Pay Nok' && (await page.textContent('#pay-bill')) === 'Lunch', 'title "Pay <creator>" and the bill title');
     assert((await page.textContent('#pay-amount')) === '฿250', `big amount is Ann's share (got ${await page.textContent('#pay-amount')})`);
-    assert((await page.textContent('#pay-meta')) === 'PromptPay ••5678', `PromptPay last 4 only (got ${await page.textContent('#pay-meta')})`);
+    // The payer's own link shows the full number (owner 2026-12-04); the list never does.
+    assert(/081-234-5678/.test(await page.textContent('#pay-kit .pk-rows')), 'the full PromptPay number on the payer\'s own link');
     assert(await page.isHidden('#pay-status') && (await page.textContent('#pay-done')) === "I've paid", 'unpaid: no Paid pill, main button says I\'ve paid');
     assert(await page.isHidden('#list-view') && await page.isHidden('#pay-no-pp'), 'list view and the no-PromptPay note stay hidden');
-    const qr = await page.getAttribute('#pay-qr svg', 'data-qr').catch(() => null);
+    const qr = await page.getAttribute('#pay-kit .pk-qr', 'data-payload').catch(() => null);
     assert(qr && qr.startsWith('000201010212') && qr.includes('5406250.00'), 'PromptPay QR for exactly ฿250.00');
-    assert((await page.textContent('#pay-qr-card')).includes('Scan in any Thai bank app') && (await page.getAttribute('#pay-qr-card img.pp-logo', 'alt')) === 'PromptPay', 'white QR card with the PromptPay logo and the scan hint');
+    assert((await page.textContent('#pay-kit .pk-card')).includes('Scan in any Thai bank app') && /^PromptPay QR for ฿250 to Nok$/.test(await page.getAttribute('#pay-kit .pk-qr', 'alt')), 'QR image card: "PromptPay", the amount and payee in text, the scan hint');
     const body = await page.textContent('body');
-    assert(!body.includes('Ben') && !body.includes('350') && !body.includes('600') && !body.includes('0812345678'), 'no other payer, their amount, the total or the full number on the page');
-    const qrBg = await page.$eval('#pay-qr-card', (n) => getComputedStyle(n).backgroundColor);
+    assert(!body.includes('Ben') && !body.includes('350') && !body.includes('600'), 'no other payer, their amount or the total on the page');
+    const qrBg = await page.$eval('#pay-kit .pk-card', (n) => getComputedStyle(n).backgroundColor);
     assert(qrBg === 'rgb(255, 255, 255)', `QR card is white (got ${qrBg})`);
     const btn = await page.$eval('#pay-done', (n) => ({ bg: getComputedStyle(n).backgroundColor, w: n.getBoundingClientRect().width, h: n.getBoundingClientRect().height, bottom: n.getBoundingClientRect().bottom }));
     assert(btn.bg === 'rgb(48, 50, 54)' && btn.w >= 340 && btn.h >= 44 && btn.bottom > 760, `full-width dark main button at the bottom (got ${JSON.stringify(btn)})`);
@@ -65,9 +66,10 @@ async function openPage(browser, query, { blockQr = false } = {}) {
     assert(small.length === 0, `tap targets at least 44px (small: ${JSON.stringify(small)})`);
     await page.screenshot({ path: `${OUTPUT}/pay_page.png`, fullPage: true });
 
-    const [download] = await Promise.all([page.waitForEvent('download', { timeout: 5000 }).catch(() => null), page.click('#pay-save')]);
-    assert(download && download.suggestedFilename() === 'promptpay-qr.png', 'Save QR to photos downloads a PNG');
-    await page.click('#pay-copy');
+    await page.evaluate(() => { navigator.canShare = () => false; }); // the share-sheet path is liff/pay_kit
+    const [download] = await Promise.all([page.waitForEvent('download', { timeout: 5000 }).catch(() => null), page.click('#pay-kit [data-pk="save"]')]);
+    assert(download && /^promptpay-.*\.png$/.test(download.suggestedFilename()), 'Save QR downloads a PNG (no share sheet in headless Chrome)');
+    await page.click('#pay-kit [data-pk="copy-pp"]');
     await page.waitForSelector('#pay-toast:not([hidden])', { timeout: 3000 }).catch(() => {});
     const clip = await page.evaluate(() => navigator.clipboard.readText()).catch(() => '');
     assert(clip === '0812345678', `Copy number copies the PromptPay number (got ${clip})`);
@@ -97,8 +99,8 @@ async function openPage(browser, query, { blockQr = false } = {}) {
 
     // --- QR library blocked: the number still works ---
     const blocked = await openPage(browser, `?id=${bill.id}&p=${ann.id}`, { blockQr: true });
-    await blocked.page.waitForFunction(() => document.querySelector('#pay-qr p'), null, { timeout: 15000 }).catch(() => {});
-    assert((await blocked.page.textContent('#pay-qr')).startsWith('QR unavailable') && !(await blocked.page.isHidden('#pay-copy')), 'QR blocked: "QR unavailable", Copy number stays');
+    await blocked.page.waitForFunction(() => /QR unavailable/.test((document.querySelector('#pay-kit .pk-card') || {}).textContent || ''), null, { timeout: 15000 }).catch(() => {});
+    assert(/QR unavailable/.test(await blocked.page.textContent('#pay-kit .pk-card')) && await blocked.page.isVisible('#pay-kit [data-pk="copy-pp"]'), 'QR blocked: "QR unavailable", Copy number stays');
     await blocked.context.close();
 
     // --- A bad link ---

@@ -1,4 +1,3 @@
-const OpenAI = require('openai');
 const { toFile } = require('openai');
 const { execFile } = require('child_process');
 const fs = require('fs/promises');
@@ -23,13 +22,8 @@ const crypto = require('crypto');
 //
 // Returns { text, provider }. Throws only if every configured provider fails.
 
-const TYPHOON_BASE_URL = 'https://api.opentyphoon.ai/v1';
-const TYPHOON_MODEL = 'typhoon-asr-realtime';
-const OPENAI_MODEL = 'gpt-4o-mini-transcribe';
+// Models and order: services/aiRoutes.js (voice). Typhoon's client: services/aiProviders.js.
 
-let typhoon = null;
-const typhoonClient = () =>
-  (typhoon ||= new OpenAI({ apiKey: process.env.TYPHOON_API_KEY, baseURL: TYPHOON_BASE_URL, timeout: 20000, maxRetries: 0 }));
 
 // MIME type -> the file extension the transcription APIs expect.
 const EXTENSIONS = {
@@ -38,13 +32,6 @@ const EXTENSIONS = {
 };
 const baseType = (mimeType) => String(mimeType || '').split(';')[0].trim().toLowerCase();
 const isSupportedAudioType = (mimeType) => baseType(mimeType) in EXTENSIONS;
-
-async function transcribeWith(client, model, buffer, mimeType, extra = {}) {
-  const type = baseType(mimeType);
-  const file = await toFile(buffer, `voice.${EXTENSIONS[type] || 'm4a'}`, { type: type || 'audio/mp4' });
-  const result = await client.audio.transcriptions.create({ file, model, ...extra });
-  return (result.text || '').trim();
-}
 
 // What Typhoon takes as is, and what afconvert can decode (AAC in mp4/m4a).
 const TYPHOON_TYPES = new Set(['audio/wav', 'audio/x-wav', 'audio/mpeg', 'audio/ogg', 'audio/flac', 'audio/opus']);
@@ -78,23 +65,20 @@ async function typhoonInput(buffer, mimeType) {
   return wav ? { buffer: wav, mimeType: 'audio/wav' } : null;
 }
 
+// The route is aiRoutes `voice` (Typhoon first, then OpenAI); aiCall walks it.
 async function transcribeVoice(buffer, { mimeType = 'audio/mp4', lineUserId = null, seconds = 0 } = {}) {
-  if (require('./aiCall').aiOff()) throw new (require('./aiCall').AiOffError)('off');
-  const input = process.env.TYPHOON_API_KEY ? await typhoonInput(buffer, mimeType) : null;
-  if (input) {
-    try {
-      const text = await transcribeWith(typhoonClient(), TYPHOON_MODEL, input.buffer, input.mimeType);
-      if (text) return { text, provider: 'typhoon' };
-      console.warn('[voice] Typhoon returned an empty transcript; falling back to OpenAI');
-    } catch (error) {
-      console.warn(`[voice] Typhoon failed (${error.status || ''} ${error.message}); falling back to OpenAI`);
-    }
-  }
+  const aiCall = require('./aiCall');
+  if (aiCall.aiOff()) throw new aiCall.AiOffError('off');
   const type = baseType(mimeType);
-  const file = await toFile(buffer, `voice.${EXTENSIONS[type] || 'm4a'}`, { type: type || 'audio/mp4' });
-  const result = await require('./aiCall').transcribe({ feature: 'voice', lineUserId, file, model: OPENAI_MODEL, extra: { language: 'th' }, timeout: 20000, seconds });
-  const text = (result.text || '').trim();
-  return { text, provider: 'openai' };
+  const input = async (provider) => {
+    if (provider === 'typhoon') {
+      const t = await typhoonInput(buffer, mimeType);
+      return t ? { file: await toFile(t.buffer, `voice.${EXTENSIONS[baseType(t.mimeType)] || 'wav'}`, { type: baseType(t.mimeType) }) } : null;
+    }
+    return { file: await toFile(buffer, `voice.${EXTENSIONS[type] || 'm4a'}`, { type: type || 'audio/mp4' }) };
+  };
+  const r = await aiCall.transcribe({ feature: 'voice', lineUserId, input, seconds, extra: { openai: { language: 'th' } } });
+  return { text: r.text, provider: r.provider };
 }
 
 module.exports = { transcribeVoice, isSupportedAudioType, toWav, typhoonInput };

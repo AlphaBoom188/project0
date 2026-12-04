@@ -315,6 +315,14 @@ async function tick({ now = new Date(), notify = defaultNotify, sourcePrefix = n
     await supabase.from('job_runs').delete().lt('started_at', daysAgo(JOB_RUNS_KEEP_DAYS)).then(() => {}, () => {});
     await supabase.from('error_events').delete().lt('last_seen', daysAgo(ERRORS_KEEP_DAYS)).then(() => {}, () => {});
     await supabase.from('ops_alerts').delete().lt('sent_at', daysAgo(ALERTS_KEEP_DAYS)).then(() => {}, () => {});
+    // Disk, scratch files and the missed-backup catch-up (services/housekeeping.js).
+    const hk = require('./housekeeping');
+    try {
+      outcome.disk = await hk.checkDisk({ now, alert: (a, o) => alert(a, { ...o, notify }) });
+      if (outcome.disk.alerted) outcome.alerts += 1;
+    } catch (error) { origError('[ops] disk check failed:', error.message); }
+    try { hk.cleanScratch(); } catch (error) { origError('[ops] scratch cleanup failed:', error.message); }
+    try { outcome.backup = await hk.catchUpBackup({ now, run: () => require('../jobs/nightlyBackup').backupNow() }); } catch (error) { origError('[ops] backup catch-up failed:', error.message); }
   }
   return outcome;
 }

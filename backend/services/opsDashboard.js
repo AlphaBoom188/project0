@@ -6,7 +6,8 @@
 // missing, so one missing migration doesn't blank the page.
 const supabase = require('../config/supabase');
 const { getBangkokYmd } = require('./bangkokDay');
-const { cost } = require('../jobs/aiUsage');
+const { cost, modelKey, priced } = require('../jobs/aiUsage');
+const { taskFor } = require('./aiRoutes');
 
 const DAY = 86400000;
 const safe = async (fn) => { try { return await fn(); } catch (error) { return { error: error.message }; } };
@@ -29,6 +30,7 @@ function summarizeUsage(rows, { now = new Date(), days = 7, quota = 300 } = {}) 
   for (let i = days - 1; i >= 0; i -= 1) dayKeys.push(getBangkokYmd(new Date(now.getTime() - i * DAY)));
   const byDay = Object.fromEntries(dayKeys.map((d) => [d, { day: d, calls: 0, tokens: 0, usd: 0, pushes: 0 }]));
   const byFeature = {};
+  const byTaskModel = {};
   const month = today.slice(0, 7);
   let pushesMonth = 0;
   for (const r of rows) {
@@ -46,6 +48,10 @@ function summarizeUsage(rows, { now = new Date(), days = 7, quota = 300 } = {}) 
     const key = String(r.feature || 'other').replace(/:(low|high)$/, '');
     const f = (byFeature[key] ||= { feature: key, calls: 0, tokens: 0, usd: 0, failed: 0 });
     f.calls += 1; f.tokens += tokens; f.usd += usd; if (r.ok === false) f.failed += 1;
+    // Cost per task per model (model routing): failed attempts count too, they cost tokens.
+    const tm = `${taskFor(r.feature) || key}|${modelKey(r)}`;
+    const t = (byTaskModel[tm] ||= { task: taskFor(r.feature) || key, model: modelKey(r), calls: 0, failed: 0, tokens: 0, usd: 0, ms: 0, estimated: !priced(r) });
+    t.calls += 1; t.tokens += tokens; t.usd += usd; t.ms += r.ms || 0; if (r.ok === false) t.failed += 1;
   }
   const round = (x) => Math.round(x * 10000) / 10000;
   const list = dayKeys.map((d) => ({ ...byDay[d], usd: round(byDay[d].usd) }));
@@ -56,6 +62,8 @@ function summarizeUsage(rows, { now = new Date(), days = 7, quota = 300 } = {}) 
   return {
     days: list,
     features: Object.values(byFeature).map((f) => ({ ...f, usd: round(f.usd) })).sort((a, b) => b.usd - a.usd),
+    models: Object.values(byTaskModel).map((t) => ({ task: t.task, model: t.model, calls: t.calls, failed: t.failed, tokens: t.tokens, usd: round(t.usd), usd_per_call: round(t.usd / t.calls), avg_ms: Math.round(t.ms / t.calls), estimated: t.estimated }))
+      .sort((a, b) => a.task.localeCompare(b.task) || b.calls - a.calls),
     weekUsd: round(list.reduce((s, d) => s + d.usd, 0)),
     todayUsd: list[list.length - 1].usd,
     pushes: { month: pushesMonth, projected: Math.round((pushesMonth / elapsed) * daysInMonth), quota },
@@ -101,7 +109,7 @@ async function loadDashboard({ now = new Date() } = {}) {
       return summarizeJobs(data, now);
     }),
     safe(async () => {
-      const rows = await allRows(() => supabase.from('ai_usage').select('feature, model, prompt_tokens, completion_tokens, ok, created_at').gte('created_at', usageFrom).order('id'));
+      const rows = await allRows(() => supabase.from('ai_usage').select('*').gte('created_at', usageFrom).order('id'));
       return summarizeUsage(rows, { now, quota });
     }),
     safe(async () => {

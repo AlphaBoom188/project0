@@ -35,8 +35,7 @@ Goal: a product that serves hundreds, then thousands, of users reliably. This fi
 1. Run migration `017_ops_watchdog.sql`, then `NOTIFY pgrst, 'reload schema';`.
 2. Stop the hand-started backend and ngrok, then run `deploy/macos/install.sh <your-static-domain>`.
 3. Set up a free external uptime monitor (e.g. UptimeRobot) on `https://<domain>/health` with email alerts. The ops agent can't alert you if the whole Mac or tunnel is down.
-4. Run migration `036_notify_off_card_details.sql` (per-type notification switches, card limit and due day), then `NOTIFY pgrst, 'reload schema';`. Until then the switches say they need a database update and card edits save without the limit and due day.
-5. Optional: add `ANTHROPIC_API_KEY` to `backend/.env` and run `npm install @anthropic-ai/sdk` in `backend/` for AI diagnoses in alerts.
+4. Optional: add `ANTHROPIC_API_KEY` to `backend/.env` and run `npm install @anthropic-ai/sdk` in `backend/` for AI diagnoses in alerts.
 
 ## Planned
 
@@ -66,11 +65,29 @@ Goal: a product that serves hundreds, then thousands, of users reliably. This fi
 - Data export for users (PDPA access right): done 2026-12-03 (Settings › Privacy & data › Download my data).
 - Before launch: the official PromptPay artwork and the Thai QR Payment brand guidelines (clear space, minimum size) to replace the third-party `liff-app/img/promptpay-logo.svg`.
 
-**Next round (owner, 2026-12-03): model routing**
-- A model per task in config (receipts/slips, categories, summaries, Thai replies, voice), switchable without code changes, with a fallback model when one fails or times out.
-- Cost and quality per model in `ai_usage` and the ops dashboard; the test cases decide when a cheaper model is good enough.
-- Candidates: Typhoon 2.1 for Thai text, gpt-4.1-nano for categories. gpt-4o-mini stays the default and for receipts until a test proves otherwise.
-- No DeepSeek hosted API (data goes to China). A new provider must keep data in a region allowed under PDPA; update both privacy pages when one is added.
+**Model routing (built 2026-12-04; defaults approved by the owner)**
+- `services/aiCall.js` stays the only entry point. `services/aiRoutes.js` maps each task to an ordered list of `provider:model`; `services/aiProviders.js` holds the providers (OpenAI, Typhoon; add one there). A timeout, 5xx/429, network error or a reply that isn't the JSON asked for moves to the next entry; code validation (validAmount, validDate, cleanText) is unchanged.
+- Overrides without a deploy: `AI_ROUTE_<TASK>=provider:model[,fallback]` (tasks: VISION, TEXT_PARSE, CATEGORIZE, STATEMENT_CATEGORIES, FORWARD, VOICE, REMINDER_PARSE, PERSONA); `AI_PROVIDER_<NAME>=off` turns one provider off (`AI=off` still turns off all).
+- Every attempt is an `ai_usage` row with its provider and model (migration 037, applied 2026-12-04); the ops dashboard shows cost per task per model.
+- Provider rule: no DeepSeek or Qwen hosted APIs (data stored in China); their open models only when hosted outside China with no data retention. **Typhoon chat (typhoon-v2.5-30b-a3b-instruct) is built on Qwen3 30B-A3B and its free hosted API collects usage data, so it stays off user text** (owner agreed 2026-12-04). Typhoon ASR stays first for voice.
+
+Evaluation (`node scripts/ai-route-eval.js --runs 2`, synthetic fixtures, 2026-12-04; cost per 1,000 calls at list price):
+
+| Task | gpt-4o-mini (before) | Chosen default | Others measured |
+|---|---|---|---|
+| Text entry parse (5 phrasings the local parser can't read) | 10/10, $0.032 | **gpt-5-nano** 10/10, $0.021 | gpt-5.4-nano 10/10 $0.060; gpt-4.1-mini 10/10 $0.092; Typhoon 10/10 (not eligible) |
+| Categorize (8 descriptions) | 16/16, $0.015 | **gpt-4o-mini** (unchanged) | gpt-5-nano 14/16; gpt-5.4-nano 13/16; gpt-4.1-mini 16/16 $0.042 |
+| Statement categories (2 batches of 4) | 4/4, $0.068 | **gpt-5-nano** 4/4, $0.029 | gpt-5.4-nano 4/4 $0.096; gpt-4.1-mini 4/4 $0.181 |
+| Reminder parse (5 phrasings the local parser can't read) | 10/10, $0.100 | **gpt-4o-mini** (unchanged) | gpt-5-nano 4/10; gpt-5.4-nano 10/10 $0.156; gpt-4.1-mini 10/10 $0.267 |
+| Forwarded chats (2 chats) | 4/4, $0.093 | **gpt-5-nano** 4/4, $0.058 | gpt-5.4-nano 4/4 $0.171; gpt-4.1-mini 4/4 $0.230; Typhoon timed out |
+| Vision: slip, 50 ทวิ, not-a-slip | 6/6, $2.23 | **gpt-4.1-mini** 6/6, $0.65 | gpt-5-nano 2/6; gpt-5.4-nano 4/6 |
+| Voice (Thai m4a, 3 runs) | — | **Typhoon ASR** 3/3, free beta | gpt-4o-mini-transcribe 3/3, $0.10 (fallback) |
+
+gpt-4.1-nano is retired (404). The chosen models keep gpt-4o-mini as their fallback. Rerun the script before changing a default, and when OpenAI or Typhoon change models.
+
+**Next after this round (owner decision 2026-12-04, not built yet): bot persona**
+- The user picks a bot persona when they start (the first chat with Muek or the app's first run), and can change it later in Account › Settings.
+- To decide when we build it: the persona list and each one's voice (all still follow `services/voice.js` rules: no ครับ/ค่ะ, no emoji), where the choice is stored (a `users` column), and how it reaches the bot replies, cards and the optional AI small-talk reply (`PERSONA_AI`).
 
 **Backlog (owner, 2026-12-03; not scheduled):**
 - **Subscriptions via Opn Payments (Omise):** monthly by card with the Schedule API (renewal days 1-28), annual by card or one-off PromptPay. Retries for failed cards and a "Manage plan" page built by us. Blocked on registering a company and choosing pricing. PromptPay QR for bills stays as it is (generated locally, no gateway).

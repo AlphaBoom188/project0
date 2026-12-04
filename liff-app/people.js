@@ -84,12 +84,33 @@ const refreshPeople = () => {
   renderHomeGroups().catch(() => {});
 };
 
+// "Show my QR": your PromptPay QR for exactly what they owe, to save and send
+// in the chat (PayKit). Without payment details it points to Payment details.
+function iouPayAction(i) {
+  const pp = currentUser && currentUser.promptpay_id;
+  const bankNo = currentUser && currentUser.bank_account_no;
+  if (!pp && !bankNo) return { icon: 'qr-code', title: 'Show my QR', hint: 'Add PromptPay in Payment details first', run: () => openSettingsPage('paydetails') };
+  return { icon: 'qr-code', title: 'Show my QR', hint: `${formatBaht(i.amount)} to your PromptPay${pp ? '' : ' (bank details only)'}`, run: () => openIouPay(i) };
+}
+function openIouPay(i) {
+  const pp = currentUser.promptpay_id;
+  document.getElementById('iou-pay-title').textContent = `${i.person_name} pays you ${formatBaht(i.amount)}`;
+  PayKit.mount(document.getElementById('iou-paykit'), {
+    payload: pp ? PayKit.payload(pp, i.amount) : null, amount: i.amount, payee: currentUser.display_name || '', promptpayId: pp,
+    bank: currentUser.bank_account_no ? { name: currentUser.bank_name, accountName: currentUser.bank_account_name, number: currentUser.bank_account_no } : null,
+    full: true, toast: (title) => showToast({ title }),
+  });
+  document.getElementById('iou-pay-modal').hidden = false;
+}
+document.getElementById('iou-pay-close').addEventListener('click', () => { document.getElementById('iou-pay-modal').hidden = true; });
+
 function openIouSheet(i) {
   const owesMe = i.direction === 'they_owe_me';
   openActionSheet({
     title: iouLabel(i),
     summaryHtml: `<p class="summary-amount">${formatBaht(i.amount)}</p><p class="summary-sub">${escapeHtml([i.note, i.due_date ? `Pay back by ${iouShortDate(i.due_date)}` : ''].filter(Boolean).join(' · ') || (owesMe ? 'Money owed to you' : 'Money you owe'))}</p>`,
     actions: [
+      owesMe ? iouPayAction(i) : null,
       { icon: 'image', title: 'Settled with a slip', hint: owesMe ? 'Attach the transfer slip they sent' : 'Attach your transfer slip', sync: true, run: () => { people.slipFor = i; people.slipInput.value = ''; people.slipInput.click(); } },
       { icon: 'check', title: 'Mark settled', hint: 'Paid another way', run: () => settleIou(i) },
       i.reminder_id ? null : { icon: 'bell', title: 'Remind me', hint: i.due_date ? `09:00 on ${iouShortDate(i.due_date)}` : 'Tomorrow at 09:00', run: () => remindIou(i) },

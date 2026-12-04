@@ -186,18 +186,24 @@ const userController = {
       const body = req.body || {};
       const clean = (v) => (v === null || v === undefined ? '' : String(v).trim());
       const update = {};
+      // Same checks as the app (liff-app/paykit.js): ID-number checksum, account length per bank.
+      const PayKit = require('../../liff-app/paykit.js');
       if ('promptpay_id' in body) {
         const raw = clean(body.promptpay_id);
         const id = raw ? normalizePromptPayId(raw) : null;
         if (raw && !id) return res.status(400).json({ error: 'PromptPay ID must be a 10-digit mobile number, a 13-digit ID number or a 15-digit e-wallet ID' });
+        if (id && id.length === 13 && !PayKit.validThaiId(id)) return res.status(400).json({ error: "That ID number doesn't check out. Check the digits." });
         update.promptpay_id = id;
       }
+      if ('bank_name' in body) update.bank_name = clean(body.bank_name).slice(0, 64) || null;
       if ('bank_account_no' in body) {
         const digits = clean(body.bank_account_no).replace(/[\s-]/g, '');
         if (digits && !/^\d{10,15}$/.test(digits)) return res.status(400).json({ error: 'Bank account number must be 10 to 15 digits' });
+        const bank = PayKit.findBank('bank_name' in body ? body.bank_name : null);
+        const wrong = digits && bank ? PayKit.checkAccount(bank, digits) : null;
+        if (wrong) return res.status(400).json({ error: `${wrong}.` });
         update.bank_account_no = digits || null;
       }
-      if ('bank_name' in body) update.bank_name = clean(body.bank_name).slice(0, 64) || null;
       if ('bank_account_name' in body) update.bank_account_name = clean(body.bank_account_name).slice(0, 128) || null;
       if (!Object.keys(update).length) return res.status(400).json({ error: 'Send at least one of promptpay_id, bank_name, bank_account_no, bank_account_name' });
       const { data, error } = await supabase.from('users').update(update).eq('line_user_id', line_user_id)

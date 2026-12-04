@@ -171,12 +171,17 @@ async function seedUser() {
     { asset_type: 'mutual_fund', symbol: 'QAGLOBAL', name: 'QA Global Index Fund', currency: 'USD', quantity: 50, average_cost: 20, current_price: 23.4, previous_close: 23.25, trade_date: `${year - 1}-09-15` },
     // Real tickers so Invest's dividends and "Coming up" have dates (from Yahoo,
     // cached 12 h; the app shows nothing there if Yahoo can't be reached).
-    { asset_type: 'stock', symbol: 'PTT.BK', name: 'PTT', currency: 'THB', quantity: 1000, average_cost: 32, current_price: 33.25, previous_close: 33, trade_date: `${year - 2}-05-10` },
-    { asset_type: 'etf', symbol: 'SCHD', name: 'Schwab US Dividend Equity ETF', currency: 'USD', quantity: 40, average_cost: 25.5, current_price: 27.4, previous_close: 27.2, trade_date: `${year - 2}-02-20` },
+    // Near Yahoo's early-Dec 2026 closes (SCHD after its 3-for-1 split), so the
+    // seeded price lines up with the price history the chart draws.
+    { asset_type: 'stock', symbol: 'PTT.BK', name: 'PTT', currency: 'THB', quantity: 1000, average_cost: 34, current_price: 38.3, previous_close: 38.1, trade_date: `${year - 2}-05-10` },
+    { asset_type: 'etf', symbol: 'SCHD', name: 'Schwab US Dividend Equity ETF', currency: 'USD', quantity: 40, average_cost: 27.5, current_price: 35.6, previous_close: 35.33, trade_date: `${year - 2}-02-20` },
   ];
   for (const h of holdings) {
     const { trade_date: tradeDate, ...row } = h;
-    const { data: hold, error } = await db.from('asset_holdings').insert({ ...row, line_user_id: USER, priced_at: new Date().toISOString() }).select('id').single();
+    // Live-priced types are stamped 2 days old, so opening Invest refreshes them
+    // from Yahoo (the hero and the chart's last point then use today's price).
+    const live = ['stock', 'etf', 'crypto'].includes(row.asset_type);
+    const { data: hold, error } = await db.from('asset_holdings').insert({ ...row, line_user_id: USER, priced_at: new Date(Date.now() - (live ? 2 * 86400000 : 0)).toISOString() }).select('id').single();
     if (error) throw new Error(`holding ${h.symbol}: ${error.message}`);
     const { error: lotError } = await db.from('asset_lots').insert({ line_user_id: USER, holding_id: hold.id, side: 'buy', quantity: h.quantity, price: h.average_cost, fee: 0, trade_date: tradeDate });
     if (lotError) throw new Error(`lot ${h.symbol}: ${lotError.message}`);
@@ -231,9 +236,24 @@ async function seedUser() {
     if (sErr) throw new Error(`shares ${description}: ${sErr.message}`);
     bump('group bills');
   };
+  // Payment details (made-up numbers): yours for People and the Payment details
+  // page, Cee's so the taxi bill you owe shows the full pay sheet.
+  await api('PUT', `/users/${USER}/payment-details`, { promptpay_id: '081-234-5678', bank_name: 'Kasikorn Bank (KBank)', bank_account_no: '123-4-56789-0', bank_account_name: 'QA User' });
+  await db.from('users').update({ promptpay_id: '0899999999', bank_name: 'Siam Commercial Bank (SCB)', bank_account_no: '9876543210', bank_account_name: 'Cee Example' }).eq('line_user_id', members && Object.keys(members)[2]);
   await bill(trip, USER, 2400, 'Boat tour', [[USER, 600], [ann, 600], [bo, 600], [cee, 600, 'paid']], 600);
   await bill(trip, cee, 900, 'Taxi to the pier', [[cee, 300], [USER, 300], [ann, 300, 'paid']], 300);
   await bill(office, ann, 450, 'Lunch', [[ann, 150], [USER, 150, 'slip'], [cee, 150, 'paid']], 120);
+
+  // People: Ann owes you for concert tickets (migration 035; skipped before it).
+  await api('POST', `/ious/${USER}`, { person_name: 'Ann', direction: 'they_owe_me', amount: 1250, note: 'Concert tickets' }).then(() => bump('ious'), () => {});
+  // A shared bill with Pay links (bill.html?id=&p=).
+  const shared = await api('POST', `/bills/${USER}`, { title: 'Dinner at Somtam', total_amount: 960, split_type: 'equal', participants: [{ display_name: 'QA User' }, { display_name: 'Ann' }, { display_name: 'Bo' }] }).catch(() => null);
+  if (shared && shared.bill) {
+    bump('shared bills');
+    const listed = (await api('GET', `/bills/${USER}`)).bills.find((x) => x.id === shared.bill.id) || {};
+    const ann = (listed.shared_bill_participants || []).find((x) => x.display_name === 'Ann');
+    if (ann) console.log(`  Pay page: http://localhost:3100/liff/bill.html?id=${shared.bill.id}&p=${ann.id}`);
+  }
 
   return counts;
 }

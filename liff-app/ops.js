@@ -62,6 +62,11 @@ function renderOps(d) {
       opsBars(u.days, 'usd', usd),
       ...u.features.slice(0, 8).map((f) => opsRow(f.feature, usd(f.usd), `${f.calls} calls · ${f.tokens.toLocaleString('en-US')} tokens${f.failed ? ` · ${f.failed} failed` : ''}`)),
     ].join('')));
+    if (u.models && u.models.length) {
+      // Model routing: cost per task per model (30 days of ai_usage at most; this month and the last 7 days here).
+      parts.push(opsCard('Cost per task and model', u.models.map((m) => opsRow(`${m.task} · ${m.model}`, usd(m.usd),
+        `${m.calls} calls · ${usd(m.usd_per_call)} each · ${(m.avg_ms / 1000).toFixed(1)} s${m.failed ? ` · ${m.failed} failed` : ''}${m.estimated ? ' · price unknown, estimated' : ''}`, m.failed > m.calls / 4 ? 'is-warn' : '')).join('')));
+    }
     parts.push(opsCard('LINE pushes', [
       opsRow('This month', String(u.pushes.month), `About ${u.pushes.projected} by month end`),
       opsRow('Quota', String(u.pushes.quota), `${pct}% projected`, pct >= 80 ? 'is-warn' : ''),

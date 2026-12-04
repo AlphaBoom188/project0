@@ -195,13 +195,7 @@ const el = {
   gbillProgress: document.getElementById('gbill-progress'),
   gbillPay: document.getElementById('gbill-pay'),
   gbillPayTitle: document.getElementById('gbill-pay-title'),
-  gbillQrBlock: document.getElementById('gbill-qr-block'),
-  gbillQr: document.getElementById('gbill-qr'),
-  gbillPromptpay: document.getElementById('gbill-promptpay'),
-  gbillBankBlock: document.getElementById('gbill-bank-block'),
-  gbillBankName: document.getElementById('gbill-bank-name'),
-  gbillBankNo: document.getElementById('gbill-bank-no'),
-  gbillBankHolder: document.getElementById('gbill-bank-holder'),
+  gbillPaykit: document.getElementById('gbill-paykit'),
   gbillNoDetails: document.getElementById('gbill-no-details'),
   gbillSlipLabel: document.getElementById('gbill-slip-label'),
   gbillSlipInput: document.getElementById('gbill-slip-input'),
@@ -837,6 +831,7 @@ const LUCIDE_PATHS = {
   'arrow-down-left': '<path d="M17 7 7 17"/><path d="M17 17H7V7"/>',
   'arrow-up-right': '<path d="M7 7h10v10"/><path d="M7 17 17 7"/>',
   equal: '<line x1="5" x2="19" y1="9" y2="9"/><line x1="5" x2="19" y1="15" y2="15"/>',
+  'qr-code': '<rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/><path d="M21 21v.01"/><path d="M12 7v3a2 2 0 0 1-2 2H7"/><path d="M3 12h.01"/><path d="M12 3h.01"/><path d="M12 16v.01"/><path d="M16 12h1"/><path d="M21 12v.01"/><path d="M12 21v-1"/>',
   'scan-line': '<path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/>',
   sliders: '<line x1="4" x2="4" y1="21" y2="14"/><line x1="4" x2="4" y1="10" y2="3"/><line x1="12" x2="12" y1="21" y2="12"/><line x1="12" x2="12" y1="8" y2="3"/><line x1="20" x2="20" y1="21" y2="16"/><line x1="20" x2="20" y1="12" y2="3"/><line x1="2" x2="6" y1="14" y2="14"/><line x1="10" x2="14" y1="8" y2="8"/><line x1="18" x2="22" y1="16" y2="16"/>',
   tag: '<path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r=".5" fill="currentColor"/>',
@@ -1658,37 +1653,7 @@ async function openGroupDetail(groupId) {
   }
 }
 
-// PromptPay QR: qrcode-generator (cdnjs) loaded on first use. Without it the
-// number and bank details still work ("QR unavailable").
-const QR_URL = 'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js';
-let qrPromise = null;
-function loadQrLib() {
-  if (window.qrcode) return Promise.resolve(window.qrcode);
-  qrPromise ||= new Promise((resolve, reject) => {
-    const script = document.createElement('script');
-    script.src = QR_URL;
-    script.onload = () => (window.qrcode ? resolve(window.qrcode) : reject(new Error('QR library missing')));
-    script.onerror = () => { qrPromise = null; reject(new Error('QR unavailable')); };
-    document.head.appendChild(script);
-  });
-  return qrPromise;
-}
-
-async function renderPromptPayQr(payload, seq) {
-  el.gbillQr.innerHTML = '';
-  el.gbillQr.dataset.payload = payload;
-  try {
-    const qrcode = await loadQrLib();
-    if (seq !== groupBillSeq) return;
-    const qr = qrcode(0, 'M');
-    qr.addData(payload);
-    qr.make();
-    el.gbillQr.innerHTML = qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
-  } catch {
-    if (seq !== groupBillSeq) return;
-    el.gbillQr.innerHTML = '<p class="group-hint">QR unavailable. Use the PromptPay number below.</p>';
-  }
-}
+// PromptPay QR, Save QR and Copy: paykit.js (PayKit.mount), loaded before app.js.
 
 const SHARE_PILL = {
   owner: { text: 'Paid the bill', cls: 'settled' },
@@ -1737,17 +1702,12 @@ function renderGroupBill(d, seq) {
   el.gbillPay.hidden = !p;
   if (p) {
     el.gbillPayTitle.textContent = `Pay ${formatMoney(b.my_share, 'THB')} to ${p.name}`;
-    el.gbillQrBlock.hidden = !p.promptpay_payload;
-    if (p.promptpay_payload) {
-      el.gbillPromptpay.textContent = p.promptpay_id;
-      renderPromptPayQr(p.promptpay_payload, seq);
-    }
-    el.gbillBankBlock.hidden = !p.bank_account_no;
-    if (p.bank_account_no) {
-      el.gbillBankName.textContent = p.bank_name || 'Bank account';
-      el.gbillBankNo.textContent = p.bank_account_no;
-      el.gbillBankHolder.textContent = p.bank_account_name || '';
-    }
+    // The payer's own view (a member who still owes): full PromptPay number and bank details.
+    PayKit.mount(el.gbillPaykit, {
+      payload: p.promptpay_payload, amount: b.my_share, payee: p.name, promptpayId: p.promptpay_id,
+      bank: p.bank_account_no ? { name: p.bank_name, accountName: p.bank_account_name, number: p.bank_account_no } : null,
+      full: true, toast: (title) => showToast({ title }),
+    });
     el.gbillNoDetails.hidden = !!(p.promptpay_payload || p.bank_account_no);
     el.gbillNoDetails.textContent = `${p.name} hasn't added PromptPay or bank details yet. Ask them how to pay, then send your slip here.`;
     const mine = b.shares.find((s) => s.is_me);
@@ -1841,27 +1801,12 @@ async function handleGroupBillCancel() {
   }
 }
 
-async function handleGroupBillCopy(event) {
-  const button = event.target.closest('button[data-copy]');
-  if (!button || !currentGroupBill || !currentGroupBill.pay_to) return;
-  const p = currentGroupBill.pay_to;
-  const text = (button.dataset.copy === 'promptpay' ? p.promptpay_id : p.bank_account_no || '').replace(/-/g, '');
-  try {
-    await navigator.clipboard.writeText(text);
-    button.textContent = 'Copied';
-  } catch {
-    button.textContent = text;
-  }
-  setTimeout(() => { button.textContent = 'Copy'; }, 2000);
-}
-
 // Settings: how I get paid back (PUT /users/:u/payment-details).
 function renderPaymentDetails() {
-  el.settingPromptpay.value = currentUser.promptpay_id || '';
+  el.settingPromptpay.value = currentUser.promptpay_id ? PayKit.formatPromptPay(currentUser.promptpay_id) : '';
   el.settingBankName.value = currentUser.bank_name || '';
-  el.settingBankNo.value = currentUser.bank_account_no || '';
+  el.settingBankNo.value = currentUser.bank_account_no ? PayKit.formatAccount(PayKit.findBank(currentUser.bank_name), currentUser.bank_account_no) : '';
   el.settingBankHolder.value = currentUser.bank_account_name || '';
-  payBankOtherOpen = false;
   el.savePaymentDetails.classList.remove('is-ready');
   renderPayExtras();
 }
@@ -5782,47 +5727,58 @@ document.getElementById('cycle-grid').addEventListener('click', (event) => {
   renderCycleGrid();
 });
 
-// Payment details page: PromptPay type, bank chips over the full select, and
-// what friends see (last 4 digits only, as on group bills).
-const PAY_BANK_CHIPS = [['Kasikorn Bank (KBank)', 'KBank'], ['Siam Commercial Bank (SCB)', 'SCB'], ['Bangkok Bank (BBL)', 'Bangkok Bank'], ['Krungthai Bank (KTB)', 'Krungthai'], ['Krungsri (BAY)', 'Krungsri']];
-let payPpType = 'phone';
-function renderPayExtras() {
-  const pp = el.settingPromptpay.value.replace(/\D/g, '');
-  if (pp.length === 13) payPpType = 'nid';
-  for (const b of document.querySelectorAll('[data-pp-type]')) b.classList.toggle('active', b.dataset.ppType === payPpType);
-  el.settingPromptpay.placeholder = payPpType === 'nid' ? '1-2345-67890-12-3' : '081-234-5678';
-  const bank = el.settingBankName.value;
-  const chipOn = PAY_BANK_CHIPS.some(([v]) => v === bank);
-  const other = !!bank && !chipOn;
-  document.getElementById('pay-bank-chips').innerHTML = [...PAY_BANK_CHIPS, ['__other', 'Other bank']].map(([v, label]) => {
-    const on = v === '__other' ? (other || payBankOtherOpen) : v === bank;
-    return `<button type="button" class="chip${on ? ' active' : ''}" aria-pressed="${on}" data-bank="${escapeHtml(v)}">${escapeHtml(label)}</button>`;
-  }).join('');
-  document.getElementById('pay-bank-other').hidden = !(other || payBankOtherOpen);
-  const name = el.settingBankHolder.value.trim();
-  const acct = el.settingBankNo.value.replace(/\D/g, '');
-  const bankShort = (PAY_BANK_CHIPS.find(([v]) => v === bank) || [])[1] || bank.replace(/\s*\(.*\)$/, '');
-  const main = pp ? `PromptPay${name ? ` to ${name}` : ''} · •••${pp.slice(-4)}` : bank && acct ? `${bankShort} •••${acct.slice(-4)}${name ? ` · ${name}` : ''}` : '';
-  document.getElementById('pay-preview-main').textContent = main;
-  document.getElementById('pay-preview-sub').textContent = pp && bank && acct ? `or ${bankShort} •••${acct.slice(-4)}` : '';
-  document.getElementById('pay-preview-wrap').hidden = !main;
+// Payment details page (PayKit): one PromptPay field (phone or ID number,
+// formatted as typed, ID checksum checked), a tile for every Thai bank, the
+// account number formatted and length-checked for that bank, and a preview of
+// exactly what a payer sees (the QR card for a sample ฿100 and the rows).
+function payDetailsProblems() {
+  const bank = PayKit.findBank(el.settingBankName.value);
+  return {
+    pp: PayKit.checkPromptPay(el.settingPromptpay.value),
+    bank: PayKit.checkAccount(bank, el.settingBankNo.value) || (PayKit.digitsOf(el.settingBankNo.value) && !el.settingBankName.value ? 'Pick your bank' : null),
+  };
 }
-let payBankOtherOpen = false;
-document.getElementById('pay-bank-chips').addEventListener('click', (event) => {
+function renderPayExtras() {
+  const bank = PayKit.findBank(el.settingBankName.value);
+  document.getElementById('pay-bank-tiles').innerHTML = PayKit.BANKS.map((b) => `<button type="button" class="pk-bank" data-bank="${b.code}" aria-pressed="${bank && bank.code === b.code}"><span class="pk-tile" style="--pk-c:${b.color};--pk-ink:${b.ink}" aria-hidden="true">${escapeHtml(b.initials)}</span><span>${escapeHtml(b.short)}</span></button>`).join('');
+  const { pp, bank: bankErr } = payDetailsProblems();
+  const ppNote = document.getElementById('pay-pp-note');
+  const kind = PayKit.promptPayKind(el.settingPromptpay.value);
+  ppNote.textContent = pp || (kind === 'phone' ? 'Mobile number' : kind === 'id' ? 'ID number' : kind === 'ewallet' ? 'e-Wallet ID' : 'A mobile number (081-234-5678) or a 13-digit ID number');
+  ppNote.classList.toggle('is-bad', Boolean(pp));
+  const bankNote = document.getElementById('pay-bank-note');
+  bankNote.hidden = !bankErr && !bank;
+  bankNote.textContent = bankErr || (bank ? `${bank.digits} digits` : '');
+  bankNote.classList.toggle('is-bad', Boolean(bankErr));
+  el.settingBankNo.maxLength = bank ? bank.digits + bank.groups.length + 2 : 20;
+  const ppDigits = PayKit.digitsOf(el.settingPromptpay.value);
+  const acct = PayKit.digitsOf(el.settingBankNo.value);
+  const show = (ppDigits && !pp) || (acct && !bankErr);
+  document.getElementById('pay-preview-wrap').hidden = !show;
+  if (show) {
+    PayKit.mount(document.getElementById('pay-preview-kit'), {
+      payload: ppDigits && !pp ? PayKit.payload(ppDigits, 100) : null, amount: 100,
+      payee: el.settingBankHolder.value.trim() || (currentUser && currentUser.display_name) || '', promptpayId: pp ? '' : ppDigits,
+      bank: acct && !bankErr ? { name: el.settingBankName.value, accountName: el.settingBankHolder.value.trim(), number: acct } : null,
+      full: true, toast: (title) => showToast({ title }),
+    });
+  }
+  el.savePaymentDetails.disabled = Boolean(pp || bankErr);
+}
+document.getElementById('pay-bank-tiles').addEventListener('click', (event) => {
   const b = event.target.closest('[data-bank]');
   if (!b) return;
-  if (b.dataset.bank === '__other') {
-    payBankOtherOpen = true;
-    if (PAY_BANK_CHIPS.some(([v]) => v === el.settingBankName.value)) el.settingBankName.value = 'Other';
-  } else {
-    payBankOtherOpen = false;
-    el.settingBankName.value = el.settingBankName.value === b.dataset.bank ? '' : b.dataset.bank;
-  }
+  const pick = PayKit.BANKS.find((x) => x.code === b.dataset.bank);
+  const cur = PayKit.findBank(el.settingBankName.value);
+  el.settingBankName.value = cur && cur.code === pick.code ? '' : pick.label;
+  el.settingBankNo.value = PayKit.formatAccount(PayKit.findBank(el.settingBankName.value), el.settingBankNo.value);
   markPayDirty();
 });
-for (const b of document.querySelectorAll('[data-pp-type]')) b.addEventListener('click', () => { payPpType = b.dataset.ppType; renderPayExtras(); el.settingPromptpay.focus(); });
+// Format as typed, keeping the caret at the end (numbers only).
+el.settingPromptpay.addEventListener('input', () => { el.settingPromptpay.value = PayKit.formatPromptPay(el.settingPromptpay.value); });
+el.settingBankNo.addEventListener('input', () => { el.settingBankNo.value = PayKit.formatAccount(PayKit.findBank(el.settingBankName.value), el.settingBankNo.value); });
 const markPayDirty = () => { el.savePaymentDetails.classList.add('is-ready'); renderPayExtras(); };
-for (const id of ['setting-promptpay', 'setting-bank-no', 'setting-bank-holder', 'setting-bank-name']) document.getElementById(id).addEventListener('input', markPayDirty);
+for (const id of ['setting-promptpay', 'setting-bank-no', 'setting-bank-holder']) document.getElementById(id).addEventListener('input', markPayDirty);
 
 // More panel. Export/Import go through History's controls until the
 // export/import sheet lands (spec 6.2).
@@ -6047,7 +6003,6 @@ el.closeGroupBill.addEventListener('click', () => { el.groupBillModal.hidden = t
 el.gbillShares.addEventListener('click', handleGroupBillShareAction);
 el.gbillSlipInput.addEventListener('change', handleGroupBillSlip);
 el.gbillCancel.addEventListener('click', handleGroupBillCancel);
-el.gbillPay.addEventListener('click', handleGroupBillCopy);
 el.savePaymentDetails.addEventListener('click', handleSavePaymentDetails);
 el.goalSetupButton.addEventListener('click', openGoalModal);
 el.goalEditButton.addEventListener('click', openGoalModal);

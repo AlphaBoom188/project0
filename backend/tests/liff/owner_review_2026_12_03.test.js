@@ -134,6 +134,10 @@ const api = (method, p, body) => fetch(`${BASE}/api${p}`, { method, headers: { '
     const on = await page.evaluate(() => { const box = document.querySelector('[data-notify="budget"]'); const probe = document.createElement('span'); probe.style.color = 'var(--brand)'; document.body.appendChild(probe); const brand = getComputedStyle(probe).color; probe.remove(); return [box.checked, getComputedStyle(box).backgroundColor, brand]; });
     assert(on[0] && on[1] === on[2], `a switch that is on uses Ember (got ${on[1]} vs ${on[2]})`);
 
+    // The Notifications page (Account › Notifications) is titled for itself (owner 2026-12-04).
+    await page.evaluate(() => openSettingsPage('notif'));
+    assert(await page.textContent('#settings-title') === 'Notifications' && await page.textContent('#settings-sub') === 'LINE messages from Muek', 'the Notifications page is titled Notifications');
+
     // Notifications: one switch per type, board order.
     await openTab(page, 'settings');
     const types = await page.$$eval('[data-notify]', (a) => a.map((x) => x.dataset.notify));

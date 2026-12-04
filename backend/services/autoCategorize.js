@@ -73,4 +73,4 @@ async function autoCategorize(lineUserId, description) {
   return matchCategoryByName(categories, 'Others');
 }
 
-module.exports = { autoCategorize, keywordMatch };
+module.exports = { autoCategorize, keywordMatch, llmMatch }; // llmMatch: scripts/ai-route-eval.js

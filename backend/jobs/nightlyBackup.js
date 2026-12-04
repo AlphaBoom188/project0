@@ -6,12 +6,10 @@ const { runBackup } = require('../services/backup');
 // 03:00 Bangkok: back up the database and storage to this machine
 // (services/backup.js). BACKUP=off disables it. A failure is logged as a
 // critical job error, so the ops agent alerts the owner.
-function startNightlyBackupJob() {
-  if (process.env.BACKUP === 'off') {
-    console.log('[backup] off (BACKUP=off)');
-    return;
-  }
-  cron.schedule('0 3 * * *', () => runOnce('nightlyBackup', getBangkokYmd(), async () => {
+// One run for today's Bangkok slot (runOnce: at most once a day). Also used by
+// the watchdog's catch-up when the Mac slept through 03:00 (housekeeping.js).
+function backupNow() {
+  return runOnce('nightlyBackup', getBangkokYmd(), async () => {
     try {
       const r = await runBackup();
       const rows = Object.values(r.tables).reduce((s, n) => s + n, 0);
@@ -21,8 +19,16 @@ function startNightlyBackupJob() {
       console.error(`job: nightly backup failed: ${error.message}`);
       throw error;
     }
-  }), { timezone: 'Asia/Bangkok' });
+  });
+}
+
+function startNightlyBackupJob() {
+  if (process.env.BACKUP === 'off') {
+    console.log('[backup] off (BACKUP=off)');
+    return;
+  }
+  cron.schedule('0 3 * * *', () => backupNow(), { timezone: 'Asia/Bangkok' });
   console.log('[backup] nightly backup scheduled for 03:00 Asia/Bangkok');
 }
 
-module.exports = { startNightlyBackupJob };
+module.exports = { startNightlyBackupJob, backupNow };

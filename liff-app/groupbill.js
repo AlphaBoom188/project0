@@ -85,7 +85,7 @@ function gbBuild() {
   document.getElementById('gb-minus').addEventListener('click', () => { gb.people = Math.max(2, gb.people - 1); gbRender(); });
   document.getElementById('gb-plus').addEventListener('click', () => { gb.people = Math.min(50, gb.people + 1); gbRender(); });
   document.getElementById('gb-cancel').addEventListener('click', () => { document.getElementById('newbill-modal').hidden = true; });
-  document.getElementById('gb-payment-edit').addEventListener('click', () => { document.getElementById('newbill-modal').hidden = true; openTabAt('settings', '#settings-groups'); });
+  document.getElementById('gb-payment-edit').addEventListener('click', () => { document.getElementById('newbill-modal').hidden = true; openSettingsPage('paydetails'); });
   document.getElementById('gb-next').addEventListener('click', gbNext);
   document.getElementById('gb-group-cancel').addEventListener('click', () => { document.getElementById('whichgroup-modal').hidden = true; });
   document.getElementById('gb-group-search').addEventListener('input', gbRenderGroups);
@@ -131,7 +131,10 @@ function gbRender() {
   const friends = notMe ? gb.people : gb.people - 1;
   document.getElementById('gb-each').textContent = gbTotal() > 0 ? `${formatBaht(gbShare())} each · ${friends} friend${friends === 1 ? '' : 's'} pay` : `${gb.people} people`;
   const pp = currentUser && currentUser.promptpay_id ? String(currentUser.promptpay_id).replace(/\D/g, '') : '';
-  document.getElementById('gb-paid-to').textContent = pp ? `PromptPay ••${pp.slice(-4)}` : 'No PromptPay yet: add it so friends can scan to pay';
+  const bk = currentUser && currentUser.bank_account_no ? PayKit.findBank(currentUser.bank_name) : null;
+  const bankBit = currentUser && currentUser.bank_account_no ? `${bk ? bk.short : 'Bank'} ••${String(currentUser.bank_account_no).slice(-4)}` : '';
+  document.getElementById('gb-paid-to').textContent = [pp ? `PromptPay ••${pp.slice(-4)}` : '', bankBit].filter(Boolean).join(' · ') || 'No PromptPay yet: add it so friends can scan to pay';
+  document.getElementById('gb-payment-edit').textContent = pp || bankBit ? 'Change' : 'Add';
   document.getElementById('gb-next').textContent = chat ? 'Choose who to send to' : 'Choose a group';
   document.getElementById('gb-next').disabled = !(gbTotal() > 0) || !gbTitle();
 }

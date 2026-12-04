@@ -22,6 +22,9 @@ require.cache[clientPath] = {
   id: clientPath, filename: clientPath, loaded: true,
   exports: {
     async replyText(_, text) { sent.push({ kind: 'text', text }); },
+    async replyMessages(_, messages) { sent.push({ kind: 'reply', messages }); },
+    async pushMessages(_, messages) { sent.push({ kind: 'push', messages }); },
+    async getProfile() { return null; },
     async replyConfirmationCard(_, options) { sent.push({ kind: 'confirm', options }); },
     async getImageBuffer() { return AUDIO; },
     async pushText() {},
@@ -73,11 +76,13 @@ const cleanup = async () => {
   const controller = require(`${BACKEND}/controllers/lineWebhookController.js`);
   await controller.webhook({ body: { events: [{ type: 'message', source: { type: 'user', userId: U }, replyToken: 'r', timestamp: Date.now(), mode: 'active',
     message: { id: 'm1', type: 'audio', duration: 2700, contentProvider: { type: 'line' } } }] } }, { status() { return this; }, end() {}, json() {} });
+  // Bot v2: saved at once, answered with the Saved card (reply token).
   const card = sent[sent.length - 1];
-  const rows = card && card.kind === 'confirm' ? card.options.rows : [];
-  assert(card && card.kind === 'confirm', `the voice message produces a confirmation card (got ${JSON.stringify(card)})`);
-  assert(rows[0] && rows[0].label === 'Heard' && mentions120(rows[0].value), `Heard row shows the transcript (got ${rows[0] && rows[0].value})`);
-  assert(rows.some((x) => x.label === 'Amount' && x.value === '120'), `the parser reads amount 120 from the transcript (got ${JSON.stringify(rows)})`);
+  const json = JSON.stringify((card && card.messages) || []);
+  assert(card && card.kind === 'reply', `the voice message is answered with a reply (got ${card && card.kind})`);
+  assert(mentions120(json) || /กาแฟ/.test(json), 'the reply shows what was heard');
+  const { data: saved } = await db.from('transactions').select('amount').eq('line_user_id', U);
+  assert((saved || []).some((t) => Number(t.amount) === 120), `the parser reads 120 from the transcript and saves it (got ${JSON.stringify(saved)})`);
 
   // --- LIFF mic endpoint, same fixture (iOS MediaRecorder also produces audio/mp4) ---
   // The REST API needs a LINE token except for local test_ users (services/lineAuth.js).

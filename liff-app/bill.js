@@ -3,15 +3,13 @@
 // creator's PromptPay QR. The API returns only the last 4 digits of the
 // PromptPay id plus the QR payload, never anyone else's amount.
 const API_BASE = '/api';
-// qrcode-generator (cdnjs), as in the app; without it the page still works.
-const QR_URL = 'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js';
+// The QR card, Save QR and Copy come from paykit.js (shared with the app).
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const billId = params.get('id');
 const participantId = params.get('p');
 let current = null;
-let qr = null;
 
 function formatBaht(amount) {
   const n = Number(amount) || 0;
@@ -47,97 +45,6 @@ function plainError(error) {
   return "Couldn't load the bill. Check your connection and try again.";
 }
 
-let qrPromise = null;
-function loadQrLib() {
-  if (window.qrcode) return Promise.resolve(window.qrcode);
-  qrPromise ||= new Promise((resolve, reject) => {
-    const script = document.createElement('script');
-    script.src = QR_URL;
-    script.onload = () => (window.qrcode ? resolve(window.qrcode) : reject(new Error('QR library missing')));
-    script.onerror = () => { qrPromise = null; reject(new Error('QR unavailable')); };
-    document.head.appendChild(script);
-  });
-  return qrPromise;
-}
-
-async function renderQr(payload) {
-  const box = $('pay-qr');
-  box.dataset.payload = payload;
-  try {
-    const qrcode = await loadQrLib();
-    qr = qrcode(0, 'M');
-    qr.addData(payload);
-    qr.make();
-    box.innerHTML = qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
-  } catch {
-    qr = null;
-    box.innerHTML = '<p>QR unavailable. Copy the number and pay in your bank app.</p>';
-    $('pay-save').hidden = true;
-  }
-}
-
-// The PromptPay target inside the payload (EMVCo tag 29: 01 phone as 0066...,
-// 02 national id, 03 e-wallet), for "Copy number".
-function promptPayNumber(payload) {
-  let i = 0;
-  while (i + 4 <= payload.length) {
-    const tag = payload.slice(i, i + 2);
-    const len = Number(payload.slice(i + 2, i + 4));
-    const value = payload.slice(i + 4, i + 4 + len);
-    if (tag === '29') {
-      let j = 0;
-      while (j + 4 <= value.length) {
-        const sub = value.slice(j, j + 2);
-        const subLen = Number(value.slice(j + 2, j + 4));
-        const v = value.slice(j + 4, j + 4 + subLen);
-        if (sub === '01') return `0${v.slice(4)}`;
-        if (sub === '02' || sub === '03') return v;
-        j += 4 + subLen;
-      }
-    }
-    i += 4 + len;
-  }
-  return null;
-}
-
-function saveQrPng() {
-  if (!qr) return;
-  const count = qr.getModuleCount();
-  const cell = 12;
-  const margin = 4 * cell;
-  const size = count * cell + margin * 2;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#FFFFFF';
-  ctx.fillRect(0, 0, size, size);
-  ctx.fillStyle = '#000000';
-  for (let r = 0; r < count; r += 1) {
-    for (let c = 0; c < count; c += 1) {
-      if (qr.isDark(r, c)) ctx.fillRect(margin + c * cell, margin + r * cell, cell, cell);
-    }
-  }
-  const a = document.createElement('a');
-  a.href = canvas.toDataURL('image/png');
-  a.download = 'promptpay-qr.png';
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  toast('QR saved');
-}
-
-async function copyNumber() {
-  const number = current && current.qr_payload ? promptPayNumber(current.qr_payload) : null;
-  if (!number) return;
-  try {
-    await navigator.clipboard.writeText(number);
-    toast('Number copied');
-  } catch {
-    toast("Couldn't copy. Scan the QR instead.");
-  }
-}
-
 function renderPaidState(isPaid) {
   $('pay-status').hidden = !isPaid;
   $('pay-done').disabled = isPaid;
@@ -154,16 +61,23 @@ function renderPay(bill) {
   $('pay-amount').textContent = formatBaht(bill.participant.amount_owed);
   const meta = [];
   if (bill.due_date) meta.push(`By ${bill.due_date}`);
-  if (bill.promptpay_last4) meta.push(`PromptPay ••${bill.promptpay_last4}`);
   $('pay-meta').textContent = meta.join(' · ');
   $('pay-meta').hidden = meta.length === 0;
 
+  const p = bill.pay_to || {};
+  const hasBank = !!p.bank_account_no;
   const hasPp = !!bill.qr_payload;
-  $('pay-qr-card').hidden = !hasPp;
-  $('pay-tools').hidden = !hasPp;
-  $('pay-no-pp').hidden = hasPp;
-  if (hasPp) renderQr(bill.qr_payload);
-  else $('pay-no-pp').textContent = `${creator} hasn't added a PromptPay number yet. Pay the way you usually do, then tap I've paid.`;
+  $('pay-kit').hidden = !(hasPp || hasBank);
+  $('pay-no-pp').hidden = hasPp || hasBank;
+  if (hasPp || hasBank) {
+    PayKit.mount($('pay-kit'), {
+      payload: bill.qr_payload, amount: bill.participant.amount_owed, payee: creator, promptpayId: p.promptpay_id,
+      bank: hasBank ? { name: p.bank_name, accountName: p.bank_account_name, number: p.bank_account_no } : null,
+      full: true, toast,
+    });
+  } else {
+    $('pay-no-pp').textContent = `${creator} hasn't added PromptPay or bank details yet. Pay the way you usually do, then tap I've paid.`;
+  }
 
   renderPaidState(bill.participant.is_paid);
   $('pay-footer').hidden = false;
@@ -216,8 +130,6 @@ async function setPaid(isPaid) {
   }
 }
 
-$('pay-save').addEventListener('click', saveQrPng);
-$('pay-copy').addEventListener('click', copyNumber);
 $('pay-done').addEventListener('click', () => setPaid(true));
 $('pay-undo').addEventListener('click', () => setPaid(false));
 

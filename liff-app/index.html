@@ -5,7 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#ECEBE5" />
   <title>Muek</title>
-  <link rel="stylesheet" href="style.css?v=20261203e" />
+  <link rel="stylesheet" href="style.css?v=20261204a" />
+  <link rel="stylesheet" href="paykit.css?v=20261204a" />
   <link rel="preload" href="fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="fonts/inter-tight-latin.woff2" as="font" type="font/woff2" crossorigin />
   <script>
@@ -16,6 +17,7 @@
       try {
         var saved = localStorage.getItem('theme');
         if (saved === 'light' || saved === 'dark') root.setAttribute('data-theme', saved);
+        localStorage.removeItem('palette'); // one palette (Fusion): the old Clay/Ember choice is gone
       } catch (e) { /* private mode: defaults */ }
     })();
   </script>
@@ -607,42 +609,24 @@
         </div>
         <h3 data-sp="all" class="settings-subtitle">Get paid for group bills</h3>
         <div class="settings-card sp-plain pay-details" data-sp="all paydetails">
-          <p class="danger-text" data-sp="all">Shown on bills you collect in LINE groups, only to the members who owe you.</p>
+          <p class="danger-text" data-sp="all">Shown in full to the people a bill is sent to, so they can pay you. Group chats only see the last 4 digits.</p>
           <p class="acct-label">PromptPay</p>
-          <div class="seg pay-pp-type" role="group" aria-label="PromptPay type">
-            <button type="button" class="theme-toggle-button" data-pp-type="phone">Phone</button>
-            <button type="button" class="theme-toggle-button" data-pp-type="nid">National ID</button>
-          </div>
           <div class="acct-fields">
-            <label class="acct-field"><span>PromptPay</span><input type="text" id="setting-promptpay" inputmode="numeric" maxlength="17" autocomplete="off" placeholder="081-234-5678" /></label>
+            <label class="acct-field"><span>PromptPay</span><input type="text" id="setting-promptpay" inputmode="numeric" maxlength="20" autocomplete="off" placeholder="Phone or ID number" aria-describedby="pay-pp-note" /></label>
           </div>
+          <p class="pk-field-note" id="pay-pp-note">A mobile number (081-234-5678) or a 13-digit ID number</p>
           <p class="acct-label">Bank account (backup)</p>
-          <div class="chip-row pay-bank-chips" id="pay-bank-chips"></div>
-          <label class="acct-field acct-field-select" id="pay-bank-other" hidden><span>Bank</span><select id="setting-bank-name" aria-label="Bank">
-              <option value="">None</option>
-              <option>Kasikorn Bank (KBank)</option>
-              <option>Siam Commercial Bank (SCB)</option>
-              <option>Bangkok Bank (BBL)</option>
-              <option>Krungthai Bank (KTB)</option>
-              <option>Krungsri (BAY)</option>
-              <option>TMBThanachart (ttb)</option>
-              <option>Government Savings Bank (GSB)</option>
-              <option>BAAC</option>
-              <option>CIMB Thai</option>
-              <option>UOB</option>
-              <option>Kiatnakin Phatra (KKP)</option>
-              <option>LH Bank</option>
-              <option>Other</option>
-            </select></label>
+          <div class="pk-banks" id="pay-bank-tiles" role="group" aria-label="Bank"></div>
+          <input type="hidden" id="setting-bank-name" />
           <div class="acct-fields">
-            <label class="acct-field"><span>Account no.</span><input type="text" id="setting-bank-no" inputmode="numeric" maxlength="20" autocomplete="off" /></label>
+            <label class="acct-field"><span>Account no.</span><input type="text" id="setting-bank-no" inputmode="numeric" maxlength="20" autocomplete="off" aria-describedby="pay-bank-note" /></label>
             <label class="acct-field"><span>Name</span><input type="text" id="setting-bank-holder" maxlength="128" autocomplete="off" /></label>
           </div>
+          <p class="pk-field-note" id="pay-bank-note" hidden></p>
           <div id="pay-preview-wrap" hidden>
-            <p class="acct-label">Friends see</p>
-            <div class="pay-preview"><p class="pay-preview-main" id="pay-preview-main"></p><p class="pay-preview-sub" id="pay-preview-sub"></p></div>
+            <p class="acct-label">What payers see</p>
+            <div id="pay-preview-kit"></div>
           </div>
-          <p class="acct-note">Only the last 4 digits show in group chats.</p>
           <p id="payment-details-status" class="scan-status" hidden></p>
           <div class="sp-primary"><button id="save-payment-details" class="secondary-button sp-primary-btn">Save</button></div>
         </div>
@@ -1488,6 +1472,18 @@
     </div>
   </div>
 
+  <!-- People: ask someone who owes you to pay (PayKit QR card for the amount, your PromptPay and bank). -->
+  <div id="iou-pay-modal" class="modal" hidden>
+    <div class="modal-content">
+      <h2 class="sheet-title" id="iou-pay-title">Get paid</h2>
+      <p class="group-hint" id="iou-pay-sub">Save the QR and send it in your chat, or let them scan your screen.</p>
+      <div id="iou-paykit"></div>
+      <div class="modal-actions">
+        <button type="button" id="iou-pay-close" class="secondary-button">Close</button>
+      </div>
+    </div>
+  </div>
+
   <div id="subs-page" class="modal fin-page" role="dialog" aria-modal="true" aria-labelledby="subs-page-title" hidden>
     <div class="modal-content">
       <div class="fin-page-bar"><button type="button" class="icon-button sheet-close fin-back" id="subs-page-back" aria-label="Back"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><h2 class="fin-page-title" id="subs-page-title">Subscriptions and bills</h2><span class="fin-back-space" aria-hidden="true"></span></div>
@@ -1812,23 +1808,8 @@
 
       <section id="gbill-pay" class="gbill-pay" hidden>
         <h3 class="group-subtitle" id="gbill-pay-title"></h3>
-        <div id="gbill-qr-block" class="gbill-qr-block" hidden>
-          <!-- TODO before launch: official PromptPay artwork (see bill.html). -->
-          <img class="pp-logo" src="img/promptpay-logo.svg" width="384" height="129" alt="PromptPay" />
-          <div id="gbill-qr" class="gbill-qr" role="img" aria-label="PromptPay QR code"></div>
-          <div class="gbill-copy-row">
-            <span>PromptPay <strong id="gbill-promptpay"></strong></span>
-            <button type="button" class="link-button" data-copy="promptpay">Copy</button>
-          </div>
-        </div>
-        <div id="gbill-bank-block" class="gbill-bank" hidden>
-          <span id="gbill-bank-name" class="transaction-date"></span>
-          <div class="gbill-copy-row">
-            <strong id="gbill-bank-no"></strong>
-            <button type="button" class="link-button" data-copy="bank">Copy</button>
-          </div>
-          <span id="gbill-bank-holder" class="transaction-date"></span>
-        </div>
+        <!-- PayKit (paykit.js): QR image card, Save QR, Copy amount, PromptPay and bank rows with Copy. -->
+        <div id="gbill-paykit"></div>
         <p id="gbill-no-details" class="group-hint" hidden></p>
         <label class="primary-button receipt-scan-label gbill-slip-button">
           <span id="gbill-slip-label">Upload payment slip</span>
@@ -2138,21 +2119,22 @@
   <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
   <script src="/liff-config.js"></script>
   <!-- Chart.js for the Net Worth performance chart; app.js renders everything else without it if this is blocked. -->
-  <script src="app.js?v=20261203e"></script>
-  <script src="tasks.js?v=20261203e"></script>
-  <script src="tax.js?v=20261203e"></script>
-  <script src="insights.js?v=20261203e"></script>
-  <script src="money.js?v=20261203e"></script>
-  <script src="wealth.js?v=20261203e"></script>
-  <script src="slips.js?v=20261203e"></script>
-  <script src="actions.js?v=20261203e"></script>
-  <script src="home.js?v=20261203e"></script>
-  <script src="allocate.js?v=20261203e"></script>
-  <script src="tasksviews.js?v=20261203e"></script>
-  <script src="financial.js?v=20261203e"></script>
-  <script src="groupbill.js?v=20261203e"></script>
-  <script src="people.js?v=20261203e"></script>
-  <script src="ops.js?v=20261203e"></script>
-  <script src="states.js?v=20261203e"></script>
+  <script src="paykit.js?v=20261204a"></script>
+  <script src="app.js?v=20261204a"></script>
+  <script src="tasks.js?v=20261204a"></script>
+  <script src="tax.js?v=20261204a"></script>
+  <script src="insights.js?v=20261204a"></script>
+  <script src="money.js?v=20261204a"></script>
+  <script src="wealth.js?v=20261204a"></script>
+  <script src="slips.js?v=20261204a"></script>
+  <script src="actions.js?v=20261204a"></script>
+  <script src="home.js?v=20261204a"></script>
+  <script src="allocate.js?v=20261204a"></script>
+  <script src="tasksviews.js?v=20261204a"></script>
+  <script src="financial.js?v=20261204a"></script>
+  <script src="groupbill.js?v=20261204a"></script>
+  <script src="people.js?v=20261204a"></script>
+  <script src="ops.js?v=20261204a"></script>
+  <script src="states.js?v=20261204a"></script>
 </body>
 </html>

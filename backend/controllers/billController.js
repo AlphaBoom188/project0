@@ -19,7 +19,7 @@ function formatTotal(amount) {
 async function loadPublicBill(billId) {
   const { data, error } = await supabase
     .from('shared_bills')
-    .select('id, title, total_amount, status, created_at, users ( display_name, promptpay_id ), shared_bill_participants ( id, display_name, amount_owed, is_paid )')
+    .select('id, title, total_amount, status, created_at, users ( display_name, promptpay_id, bank_name, bank_account_no, bank_account_name ), shared_bill_participants ( id, display_name, amount_owed, is_paid )')
     .eq('id', billId)
     .maybeSingle();
   if (error || !data) return null;
@@ -268,6 +268,16 @@ const billController = {
           ...base,
           promptpay_last4: ppId ? ppId.slice(-4) : null,
           qr_payload: ppId ? promptPayPayload(ppId, p.amount_owed) : null,
+          // The payer's own link only (owner 2026-12-04): the full PromptPay
+          // number and bank details, so they can copy them into a bank app.
+          // The list view (no ?p=) never carries any of this.
+          pay_to: {
+            name: base.creator_display_name,
+            promptpay_id: ppId,
+            bank_name: (bill.users && bill.users.bank_name) || null,
+            bank_account_no: (bill.users && bill.users.bank_account_no) || null,
+            bank_account_name: (bill.users && bill.users.bank_account_name) || null,
+          },
           participant: { id: p.id, display_name: p.display_name, amount_owed: p.amount_owed, is_paid: p.is_paid },
         },
       });

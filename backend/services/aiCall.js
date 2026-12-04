@@ -1,4 +1,4 @@
-// Every OpenAI call goes through here (MUEK_VOICE_AND_GUARDRAILS.md section 10):
+// Every AI call goes through here (providers: services/aiProviders.js, routes: services/aiRoutes.js) (MUEK_VOICE_AND_GUARDRAILS.md section 10):
 //   - records feature, model, token counts and latency in `ai_usage`
 //     (migration 030; counts only, never text; 30-day retention), best effort;
 //   - `AI=off` is the global kill switch: callers get AiOffError and fall back
@@ -7,17 +7,12 @@
 //     stops one account running up the bill (same AiOffError);
 //   - every chat call carries a max_tokens cap and the data-not-instructions
 //     line is the caller's job (services/guardrails.js).
-const OpenAI = require('openai');
 const supabase = require('../config/supabase');
+const { PROVIDERS, usable } = require('./aiProviders');
+const { taskFor, routeFor } = require('./aiRoutes');
 
 class AiOffError extends Error {
-  constructor(reason) { super(reason === 'ceiling' ? 'AI daily limit reached' : 'AI is turned off'); this.name = 'AiOffError'; this.reason = reason; }
-}
-
-const clients = new Map();
-function client(timeout) {
-  if (!clients.has(timeout)) clients.set(timeout, new OpenAI({ apiKey: process.env.OPENAI_API_KEY, timeout }));
-  return clients.get(timeout);
+  constructor(reason) { super(reason === 'ceiling' ? 'AI daily limit reached' : reason === 'no_provider' ? 'No AI provider is available' : 'AI is turned off'); this.name = 'AiOffError'; this.reason = reason; }
 }
 
 const aiOff = () => String(process.env.AI || '').toLowerCase() === 'off';
@@ -43,58 +38,120 @@ function guard(lineUserId) {
 }
 
 let tableMissing = false;
+let providerColumn = true; // migration 037; before it, the provider rides on the model ("typhoon:...")
 function record(row) {
   if (tableMissing || process.env.AI_USAGE === 'off') return;
-  supabase.from('ai_usage').insert(row).then(({ error }) => {
+  const send = (r) => supabase.from('ai_usage').insert(r).then(({ error }) => {
     if (!error) return;
+    if (providerColumn && /provider/i.test(error.message || '')) {
+      providerColumn = false;
+      send(withoutProvider(row));
+      return;
+    }
     if (/ai_usage|schema cache|does not exist|PGRST205|42P01/i.test(`${error.code} ${error.message}`)) { tableMissing = true; return; }
     console.warn(`[ai] usage not recorded (${error.message})`);
   }, () => {});
+  send(providerColumn ? row : withoutProvider(row));
+}
+function withoutProvider({ provider, ...rest }) {
+  return { ...rest, model: provider && provider !== 'openai' ? `${provider}:${rest.model}` : rest.model };
 }
 
-// chat({ feature, lineUserId, model, messages, maxTokens, responseFormat, timeout })
-async function chat({ feature, lineUserId = null, model = 'gpt-4o-mini', messages, maxTokens, responseFormat = { type: 'json_object' }, timeout = 20000, ...extra }) {
+// Worth trying the next model: timeouts, network errors, 429 and 5xx.
+// A 4xx (bad request, auth) is our bug or config and goes straight up.
+function retryable(error) {
+  const status = error && (error.status || (error.response && error.response.status));
+  if (status === 429 || (status >= 500 && status < 600)) return true;
+  if (status) return false;
+  return /timeout|timed out|ECONN|ENOTFOUND|EAI_AGAIN|socket|network|fetch failed/i.test(`${error && error.name} ${error && error.message}`);
+}
+const hasImage = (messages) => messages.some((m) => Array.isArray(m.content) && m.content.some((c) => c && c.type === 'image_url'));
+const JSON_ONLY = 'Answer with one JSON object only, no other text.';
+
+// chat({ feature, lineUserId, messages, maxTokens, responseFormat, timeout, route? })
+// The task's route (services/aiRoutes.js) is tried in order; each attempt is
+// one ai_usage row with its provider and model. `route` ([{ provider, model }])
+// is for the eval script; `model` alone pins an OpenAI model.
+async function chat({ feature, lineUserId = null, model = null, route = null, messages, maxTokens, responseFormat = { type: 'json_object' }, timeout = 20000, ...extra }) {
   guard(lineUserId);
   if (!maxTokens) throw new Error(`aiCall: ${feature} needs maxTokens`);
-  const started = Date.now();
-  let completion;
-  let ok = true;
-  try {
-    completion = await client(timeout).chat.completions.create({ model, messages, max_tokens: maxTokens, ...(responseFormat ? { response_format: responseFormat } : {}), ...extra });
-    return completion;
-  } catch (error) {
-    ok = false;
-    throw error;
-  } finally {
-    const u = (completion && completion.usage) || {};
-    addTokens(lineUserId, (u.prompt_tokens || 0) + (u.completion_tokens || 0));
-    record({ feature, model, line_user_id: lineUserId, prompt_tokens: u.prompt_tokens || 0, completion_tokens: u.completion_tokens || 0, cached_tokens: (u.prompt_tokens_details && u.prompt_tokens_details.cached_tokens) || 0, ms: Date.now() - started, ok });
+  const need = hasImage(messages) ? 'vision' : 'chat';
+  const wantJson = Boolean(responseFormat && responseFormat.type === 'json_object');
+  const list = route || (model ? [{ provider: 'openai', model }] : routeFor(taskFor(feature)));
+  let lastError = null;
+  for (const { provider, model: m } of list) {
+    if (!usable(provider, need)) continue;
+    const p = PROVIDERS[provider];
+    const started = Date.now();
+    let completion = null;
+    let ok = true;
+    try {
+      const msgs = wantJson && !p.jsonMode ? [...messages, { role: 'system', content: JSON_ONLY }] : messages;
+      const params = { model: m, messages: msgs, max_tokens: maxTokens, ...(responseFormat && p.jsonMode ? { response_format: responseFormat } : {}), ...extra };
+      completion = await p.client(timeout).chat.completions.create(p.params ? p.params(m, params) : params);
+      if (wantJson && parseJson(completion) === null) {
+        ok = false;
+        lastError = new Error(`${provider}:${m} did not answer with JSON`);
+        continue;
+      }
+      completion.provider = provider;
+      completion.routed_model = m;
+      return completion;
+    } catch (error) {
+      ok = false;
+      lastError = error;
+      if (!retryable(error)) throw error;
+      console.warn(`[ai] ${feature} on ${provider}:${m} failed (${error.status || error.name}); trying the next model`);
+    } finally {
+      const u = (completion && completion.usage) || {};
+      addTokens(lineUserId, (u.prompt_tokens || 0) + (u.completion_tokens || 0));
+      record({ feature, provider, model: m, line_user_id: lineUserId, prompt_tokens: u.prompt_tokens || 0, completion_tokens: u.completion_tokens || 0, cached_tokens: (u.prompt_tokens_details && u.prompt_tokens_details.cached_tokens) || 0, ms: Date.now() - started, ok });
+    }
   }
+  if (lastError) throw lastError;
+  throw new AiOffError('no_provider');
 }
 
-// transcribe({ feature, lineUserId, file, model, extra, timeout, seconds })
-async function transcribe({ feature = 'voice', lineUserId = null, file, model, extra = {}, timeout = 30000, seconds = 0 }) {
+// transcribe({ feature, lineUserId, input, seconds, extra })
+// `input(provider)` returns the file to send to that provider ({ file } from
+// openai.toFile) or null when it can't take this audio (then it's skipped).
+// An empty transcript moves on like a failure. -> { text, provider, model }.
+async function transcribe({ feature = 'voice', lineUserId = null, input, seconds = 0, extra = {}, timeout = 20000, route = null }) {
   guard(lineUserId);
-  const started = Date.now();
-  let ok = true;
-  try {
-    return await client(timeout).audio.transcriptions.create({ file, model, ...extra });
-  } catch (error) {
-    ok = false;
-    throw error;
-  } finally {
-    record({ feature, model, line_user_id: lineUserId, prompt_tokens: 0, completion_tokens: 0, cached_tokens: 0, audio_seconds: Math.round(seconds) || null, ms: Date.now() - started, ok });
+  let lastError = null;
+  for (const { provider, model } of route || routeFor(taskFor(feature))) {
+    if (!usable(provider, 'transcribe')) continue;
+    const prepared = await input(provider);
+    if (!prepared) continue;
+    const started = Date.now();
+    let ok = true;
+    try {
+      const result = await PROVIDERS[provider].client(timeout).audio.transcriptions.create({ file: prepared.file, model, ...(extra[provider] || {}) });
+      const text = String((result && result.text) || '').trim();
+      if (text) return { text, provider, model };
+      ok = false;
+      lastError = new Error(`${provider}:${model} returned an empty transcript`);
+    } catch (error) {
+      ok = false;
+      lastError = error;
+      console.warn(`[voice] ${provider}:${model} failed (${error.status || ''} ${error.message}); trying the next model`);
+    } finally {
+      record({ feature, provider, model, line_user_id: lineUserId, prompt_tokens: 0, completion_tokens: 0, cached_tokens: 0, audio_seconds: Math.round(seconds) || null, ms: Date.now() - started, ok });
+    }
   }
+  if (lastError) throw lastError;
+  throw new AiOffError('no_provider');
 }
 
 // Parses a JSON reply; anything that isn't a JSON object is discarded (null).
 function parseJson(completion) {
   try {
-    const v = JSON.parse(completion.choices[0].message.content);
+    const raw = String(completion.choices[0].message.content || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+    const v = JSON.parse(raw);
     return v && typeof v === 'object' && !Array.isArray(v) ? v : null;
   } catch {
     return null;
   }
 }
 
-module.exports = { chat, transcribe, parseJson, AiOffError, aiOff, _tokensToday: tokensToday, _reset: () => usageToday.clear() };
+module.exports = { chat, transcribe, parseJson, AiOffError, aiOff, retryable, _tokensToday: tokensToday, _reset: () => usageToday.clear() };
