@@ -25,7 +25,7 @@ const OTHER = `test_rem_other_${crypto.randomBytes(4).toString('hex')}`;
 const inMin = (n) => new Date(Date.now() + n * 60000).toISOString();
 
 (async () => {
-  for (const id of [U, OTHER]) await db.from('users').insert({ line_user_id: id, display_name: 'Rem Test' });
+  for (const id of [U, OTHER]) await db.from('users').insert({ line_user_id: id, display_name: 'Rem Test', reply_language: 'th' }); // Thai card checks (new users default to English)
   try {
     // --- Create ---
     let r = await call('POST', `/reminders/${U}`, { title: 'Call the bank', remind_at: inMin(60), importance: 1, category: 'finance', details: 'Ask about the fee' });

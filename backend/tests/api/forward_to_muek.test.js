@@ -54,11 +54,12 @@ const tap = (data) => fire({ type: 'postback', source: { type: 'user', userId: U
 const card = () => last.find((m) => m.type === 'flex');
 const quick = (m) => ((m && m.quickReply && m.quickReply.items) || []).map((i) => i.action.label);
 const tokenOf = (m) => /token=([^&]+)/.exec(m.quickReply.items[0].action.data)[1];
-const flexText = (m) => JSON.stringify(m.contents);
+const flexText = (m) => JSON.stringify(m.contents).replace(/\u200B/g, '');
 
 (async () => {
   try {
     await upsertUser({ lineUserId: U, displayName: 'Boom Test' });
+    await db.from('users').update({ reply_language: 'auto' }).eq('line_user_id', U); // follow the language written (new users default to English)
     const hasIous = !(await db.from('ious').select('id').limit(1)).error;
 
     // --- Detection (pure) ---

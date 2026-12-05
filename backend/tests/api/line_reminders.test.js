@@ -80,6 +80,8 @@ async function cleanup() {
 (async () => {
   try {
     for (const u of [A, B, C]) await upsertUser({ lineUserId: u, displayName: NAMES[u], pictureUrl: null });
+    // New users answer in English by default (bot language, 2026-12-05); these users follow the language they write in.
+    await db.from('users').update({ reply_language: 'auto' }).in('line_user_id', [A, B, C]);
 
     // --- 1:1: set a reminder ---
     let out = await dm(A, 'พรุ่งนี้ 9 โมง เตือนประชุม');

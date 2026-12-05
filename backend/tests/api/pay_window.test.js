@@ -48,6 +48,7 @@ async function cleanup() {
   // ---- the job, against the DB ----
   await cleanup();
   await api('/users', { method: 'POST', body: JSON.stringify({ line_user_id: U, display_name: 'Pay Window Test' }) });
+  await api(`/users/${U}/preferences`, { method: 'PATCH', body: JSON.stringify({ bot_language: 'th' }) }); // Thai cards (new users default to English)
   const [cat] = (await api(`/categories/${U}?type=expense`)).body.categories;
   const mk = (body) => api(`/recurring/${U}`, { method: 'POST', body: JSON.stringify({ category_id: cat.id, amount: 15000, type: 'expense', frequency: 'monthly', start_date: '2030-01-01', ...body }) });
   const rent = (await mk({ description: 'Rent', pay_start_day: 1, pay_end_day: 5 })).body.recurring;
@@ -56,7 +57,7 @@ async function cleanup() {
 
   pushed.length = 0;
   await sendPayWindowReminders({ lineUserId: U, now: at('2026-11-01') });
-  assert(pushed.length === 1 && /1–5 พ\.ย\./.test(pushed[0].text) && /Rent/.test(pushed[0].text) && /฿15,000/.test(pushed[0].text) && pushed[0].messages[0].quickReply.items.map((i) => i.action.data || '').some((d) => d.startsWith('act=paid&id=')), `job sends the due card with Mark paid (got ${JSON.stringify(pushed.map((p) => p.text))})`);
+  assert(pushed.length === 1 && /1–5 พ\.ย\./.test(JSON.stringify(pushed[0].messages).replace(/\u200b/g, '')) && /ครบกำหนดวันนี้/.test(pushed[0].text) && /Rent/.test(pushed[0].text) && /฿15,000/.test(pushed[0].text) && pushed[0].messages[0].quickReply.items.map((i) => i.action.data || '').some((d) => d.startsWith('act=paid&id=')), `job sends the due card with Mark paid (got ${JSON.stringify(pushed.map((p) => p.text))})`);
   pushed.length = 0;
   await sendPayWindowReminders({ lineUserId: U, now: at('2026-11-06') });
   assert(pushed.length === 1 && /เลยกำหนด 1 วัน/.test(pushed[0].text) && /Rent/.test(pushed[0].text), `job sends the overdue card (got ${JSON.stringify(pushed.map((p) => p.text))})`);

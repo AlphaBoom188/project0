@@ -79,7 +79,7 @@ const userController = {
   async updatePreferences(req, res) {
     try {
       const { line_user_id } = req.params;
-      const { notifications_enabled, thumbnails_enabled, email, group_ledger_copies, morning_briefing, notify_off } = req.body;
+      const { notifications_enabled, thumbnails_enabled, email, group_ledger_copies, morning_briefing, notify_off, bot_language } = req.body;
 
       const updateData = {};
       if (notifications_enabled !== undefined) updateData.notifications_enabled = Boolean(notifications_enabled);
@@ -94,6 +94,17 @@ const userController = {
         }
         updateData.notify_off = [...new Set(notify_off)];
       }
+      if (bot_language !== undefined) {
+        if (!['en', 'th', 'auto'].includes(bot_language)) return res.status(400).json({ error: "bot_language must be 'en', 'th' or 'auto'" });
+        const r = await require('../services/userLanguage').setSetting(line_user_id, bot_language);
+        if (r.error === 'migration_needed') return res.status(503).json({ error: 'The bot language setting needs a database update (migration 038).', code: 'migration_needed' });
+        if (r.error) throw new Error(r.error);
+        if (Object.keys(updateData).length === 0 && email === undefined) {
+          const { data: user, error } = await supabase.from('users').select('*').eq('line_user_id', line_user_id).single();
+          if (error) throw error;
+          return res.json({ success: true, user });
+        }
+      }
       if (email !== undefined) {
         if (email !== null && email !== '' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
           return res.status(400).json({ error: 'email is not a valid address' });
@@ -102,7 +113,7 @@ const userController = {
       }
 
       if (Object.keys(updateData).length === 0) {
-        return res.status(400).json({ error: 'At least one of notifications_enabled, thumbnails_enabled, group_ledger_copies, morning_briefing, notify_off, or email is required' });
+        return res.status(400).json({ error: 'At least one of notifications_enabled, thumbnails_enabled, group_ledger_copies, morning_briefing, notify_off, bot_language, or email is required' });
       }
 
       const { data: user, error } = await supabase
