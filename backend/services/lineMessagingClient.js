@@ -115,4 +115,4 @@ async function getProfile(userId) {
   }
 }
 
-module.exports = { getProfile, replyText, pushText, replyMessages, pushMessages, replyConfirmationCard, getImageBuffer, getGroupMemberName, getGroupMemberProfile, getGroupName };
+module.exports = { buildConfirmationFlex, getProfile, replyText, pushText, replyMessages, pushMessages, replyConfirmationCard, getImageBuffer, getGroupMemberName, getGroupMemberProfile, getGroupName };
