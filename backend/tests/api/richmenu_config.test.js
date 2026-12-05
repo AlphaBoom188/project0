@@ -9,8 +9,8 @@ const { MENU_POSTBACKS } = require(`${BACKEND}/controllers/lineMenuHandler.js`);
 let failures = 0;
 const assert = (c, l) => { console.log(`${c ? 'PASS' : 'FAIL'}: ${l}`); if (!c) failures += 1; };
 
-const menus = buildMenus('1234567890-abcdefgh', '202611280000');
-assert(menus.map((m) => m.alias).join() === 'money,tasks', 'two menus, aliases money and tasks');
+const menus = buildMenus('1234567890-abcdefgh', '202611280000', ['light']);
+assert(menus.map((m) => m.alias).join() === 'money-light,tasks-light', 'light theme: two menus, aliases money-light and tasks-light');
 for (const m of menus) {
   const { areas, size } = m.body;
   assert(size.width === WIDTH && size.height === HEIGHT && m.body.selected === true && m.body.chatBarText === 'Menu', `${m.key}: size, selected, chat bar text`);
@@ -23,7 +23,7 @@ for (const m of menus) {
     if (n === 0) gaps += 1; if (n > 1) overlaps += 1;
   }
   assert(gaps === 0 && overlaps === 0, `${m.key}: areas tile the image (gaps ${gaps}, overlaps ${overlaps})`);
-  assert(areas.slice(0, 2).every((a) => a.action.type === 'richmenuswitch') && areas[0].action.richMenuAliasId === 'tasks' && areas[1].action.richMenuAliasId === 'money' && areas[2].action.uri === 'https://liff.line.me/1234567890-abcdefgh' && areas.slice(0, 3).every((a) => a.bounds.height === 282), `${m.key}: strip = Tasks · Financial (aliases tasks / money) · Open Muek, 282 px tall`);
+  assert(areas.slice(0, 2).every((a) => a.action.type === 'richmenuswitch') && areas[0].action.richMenuAliasId === 'tasks-light' && areas[1].action.richMenuAliasId === 'money-light' && areas[2].action.uri === 'https://liff.line.me/1234567890-abcdefgh' && areas.slice(0, 3).every((a) => a.bounds.height === 282), `${m.key}: strip = Tasks · Financial (aliases tasks-light / money-light) · Open Muek, 282 px tall`);
   const uris = areas.filter((a) => a.action.type === 'uri').map((a) => a.action.uri);
   assert(uris.every((u) => u.startsWith('https://liff.line.me/1234567890-abcdefgh')), `${m.key}: every uri opens the LIFF app`);
   const posts = areas.filter((a) => a.action.type === 'postback');

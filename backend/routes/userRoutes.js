@@ -21,6 +21,23 @@ router.patch('/:line_user_id/preferences', userController.updatePreferences);
 // PUT /api/users/:line_user_id/emergency-fund - Set goal_amount and/or account_id
 router.put('/:line_user_id/emergency-fund', userController.updateEmergencyFund);
 
+// PUT /api/users/:line_user_id/theme - { theme: 'light'|'dark' }: link the matching LINE rich menu
+router.put('/:line_user_id/theme', rateLimit('rich-menu-theme', 30, 10 * 60 * 1000), async (req, res) => {
+  const { THEME_NAMES } = require('../config/richmenu');
+  const theme = req.body && req.body.theme;
+  if (!THEME_NAMES.includes(theme)) return res.status(400).json({ error: `theme must be one of ${THEME_NAMES.join(', ')}` });
+  try {
+    res.json({ success: true, ...(await require('../services/richMenuTheme').linkThemeMenu(req.params.line_user_id, theme)) });
+  } catch (e) {
+    if (e.lineStatus >= 400 && e.lineStatus < 500) {
+      console.warn('richmenu theme link skipped:', e.message);
+      return res.json({ success: true, linked: false, reason: e.message });
+    }
+    console.error('richmenu theme link failed:', e.message);
+    res.status(502).json({ error: "Couldn't switch the chat menu", code: 'line_unavailable' });
+  }
+});
+
 // PUT /api/users/:line_user_id/payment-details - PromptPay ID / bank account for group bills
 router.put('/:line_user_id/payment-details', userController.updatePaymentDetails);
 

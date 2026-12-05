@@ -1,17 +1,18 @@
 #!/usr/bin/env node
 // LINE rich menu (config/richmenu.js) through the Messaging API.
-//   node scripts/richmenu.js deploy   create both menus, upload images, point the
-//                                     aliases at them, set Money as default, then
-//                                     delete older expense-tracker-* menus
+//   node scripts/richmenu.js deploy   create the menus of every theme (money/tasks x light/dark),
+//                                     upload images, point the per-theme aliases (money-light, ...)
+//                                     at them, set light Financial as default, then delete
+//                                     older expense-tracker-* menus and stale aliases (old money/tasks)
 //   node scripts/richmenu.js status   list menus, aliases and the default
 //   node scripts/richmenu.js remove   unset the default, delete aliases and menus
 //   node scripts/richmenu.js urls     print every cell's link or postback (no network)
-// Idempotent: running deploy twice leaves exactly two menus and two aliases.
+// Idempotent: running deploy twice leaves exactly one menu and one alias per theme and tab.
 // Images can't be replaced on an existing menu, so deploy always creates new ones.
 // Never run from tests or at server start.
 require('dotenv').config({ path: require('path').join(__dirname, '..', '.env') });
 const fs = require('fs');
-const { buildMenus, DEFAULT_MENU, NAME_PREFIX } = require('../config/richmenu');
+const { buildMenus, DEFAULT_MENU, DEFAULT_THEME, LEGACY_ALIASES, aliasFor, NAME_PREFIX } = require('../config/richmenu');
 
 const TOKEN = process.env.LINE_MESSAGING_CHANNEL_ACCESS_TOKEN;
 const API = 'https://api.line.me/v2/bot';
@@ -50,18 +51,26 @@ async function deploy() {
   for (const m of menus) {
     const { richMenuId } = await call('POST', `${API}/richmenu`, { json: m.body });
     await call('POST', `${DATA_API}/richmenu/${richMenuId}/content`, { body: fs.readFileSync(m.image), contentType: 'image/png' });
-    created[m.key] = richMenuId;
+    created[m.alias] = richMenuId;
     console.log(`created ${m.body.name} (${richMenuId})`);
   }
   for (const m of menus) {
-    const id = created[m.key];
+    const id = created[m.alias];
     if (aliases.has(m.alias)) await call('POST', `${API}/richmenu/alias/${m.alias}`, { json: { richMenuId: id } });
     else await call('POST', `${API}/richmenu/alias`, { json: { richMenuAliasId: m.alias, richMenuId: id } });
     console.log(`alias ${m.alias} -> ${id}`);
   }
-  await call('POST', `${API}/user/all/richmenu/${created[DEFAULT_MENU]}`);
-  console.log(`default -> ${DEFAULT_MENU}`);
+  await call('POST', `${API}/user/all/richmenu/${created[aliasFor(DEFAULT_MENU, DEFAULT_THEME)]}`);
+  console.log(`default -> ${aliasFor(DEFAULT_MENU, DEFAULT_THEME)}`);
   const keep = new Set(Object.values(created));
+  const wanted = new Set(menus.map((m) => m.alias));
+  const oursOld = new Set(before.filter((m) => m.name.startsWith(NAME_PREFIX)).map((m) => m.richMenuId));
+  for (const a of await listAliases()) { // stale aliases (the pre-theme money/tasks) go before their menus
+    if (!wanted.has(a.richMenuAliasId) && (oursOld.has(a.richMenuId) || LEGACY_ALIASES.includes(a.richMenuAliasId))) {
+      await call('DELETE', `${API}/richmenu/alias/${a.richMenuAliasId}`);
+      console.log(`deleted stale alias ${a.richMenuAliasId}`);
+    }
+  }
   for (const old of before) {
     if (old.name.startsWith(NAME_PREFIX) && !keep.has(old.richMenuId)) {
       await call('DELETE', `${API}/richmenu/${old.richMenuId}`);
@@ -92,7 +101,7 @@ async function remove() {
 
 async function urls() {
   for (const m of buildMenus(process.env.LIFF_ID, 'preview')) {
-    for (const a of m.body.areas) console.log(`${m.key.padEnd(6)} ${a.action.label.padEnd(17)} ${a.action.uri || a.action.data || `alias ${a.action.richMenuAliasId}`}`);
+    for (const a of m.body.areas) console.log(`${m.alias.padEnd(12)} ${a.action.label.padEnd(17)} ${a.action.uri || a.action.data || `alias ${a.action.richMenuAliasId}`}`);
   }
 }
 

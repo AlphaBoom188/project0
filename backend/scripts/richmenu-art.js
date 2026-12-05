@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Draws the rich menu v2 artwork (board LineAssetsV2) from config/richmenu.js
-// into assets/richmenu/<key>.png: 2500x1686 PNG, under 1 MB. Same palette as
+// into assets/richmenu/<key>-<theme>.png, one set per theme (THEMES in the config): 2500x1686 PNG, under 1 MB. Same palette as
 // the app: white surface, beige #ECEBE5 icon tiles, Ember-text #A33A0D icons,
 // Text #303236 for the main action and the Open Muek block; titles 88 px
 // semibold (14 px on a phone), hints 60 px regular #5C5F64, tabs 80 px.
@@ -8,9 +8,8 @@
 // librsvg with the system sans, so check the PNGs after changing copy).
 const sharp = require('sharp');
 const path = require('path');
-const { buildMenus, WIDTH, HEIGHT, STRIP, TAB_W, OPEN_X, COLS, ROWS, TAB_LABEL } = require('../config/richmenu');
+const { buildMenus, THEMES, WIDTH, HEIGHT, STRIP, TAB_W, OPEN_X, COLS, ROWS, TAB_LABEL } = require('../config/richmenu');
 
-const C = { surface: '#FFFFFF', beige: '#ECEBE5', text: '#303236', muted: '#5C5F64', emberText: '#A33A0D', line: '#ECEBE5' };
 const ICON = {
   camera: '<path d="M4 8h3l2-3h6l2 3h3v12H4z"/><circle cx="12" cy="13" r="3.5"/>',
   chart: '<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
@@ -30,16 +29,17 @@ const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 const icon = (name, x, y, size, color) => `<g transform="translate(${x} ${y}) scale(${size / 24})" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICON[name]}</g>`;
 
 function svgFor(menu) {
+  const C = THEMES[menu.theme];
   const parts = [`<rect width="${WIDTH}" height="${HEIGHT}" fill="${C.surface}"/>`];
   // Tab strip: Tasks · Financial (active underlined in ink) · Open Muek block.
   for (const [key, x] of [['tasks', 0], ['money', TAB_W]]) {
     const active = key === menu.key;
     parts.push(`<text x="${x + TAB_W / 2}" y="${STRIP / 2 + 28}" font-family="${FONT}" font-size="80" font-weight="600" text-anchor="middle" fill="${active ? C.text : C.muted}">${TAB_LABEL[key]}</text>`);
-    if (active) parts.push(`<rect x="${x + 150}" y="${STRIP - 14}" width="${TAB_W - 300}" height="14" rx="7" fill="${C.text}"/>`);
+    if (active) parts.push(`<rect x="${x + 150}" y="${STRIP - 14}" width="${TAB_W - 300}" height="14" rx="7" fill="${C.underline}"/>`);
   }
-  parts.push(`<rect x="${OPEN_X}" y="0" width="${WIDTH - OPEN_X}" height="${STRIP}" fill="${C.text}"/>`);
-  parts.push(icon('open', OPEN_X + 240, STRIP / 2 - 48, 96, '#FFFFFF'));
-  parts.push(`<text x="${OPEN_X + 380}" y="${STRIP / 2 + 28}" font-family="${FONT}" font-size="80" font-weight="600" fill="#FFFFFF">Open Muek</text>`);
+  parts.push(`<rect x="${OPEN_X}" y="0" width="${WIDTH - OPEN_X}" height="${STRIP}" fill="${C.block}"/>`);
+  parts.push(icon('open', OPEN_X + 240, STRIP / 2 - 48, 96, C.blockText));
+  parts.push(`<text x="${OPEN_X + 380}" y="${STRIP / 2 + 28}" font-family="${FONT}" font-size="80" font-weight="600" fill="${C.blockText}">Open Muek</text>`);
   parts.push(`<rect x="0" y="${STRIP - 4}" width="${OPEN_X}" height="4" fill="${C.line}"/>`);
   // Grid hairlines.
   parts.push(`<rect x="${COLS[1][0] - 2}" y="${STRIP}" width="4" height="${HEIGHT - STRIP}" fill="${C.line}"/>`);
@@ -50,8 +50,8 @@ function svgFor(menu) {
     const [y] = ROWS[Math.floor(i / 3)];
     const tileX = x + 90;
     const tileY = y + 120;
-    parts.push(`<rect x="${tileX}" y="${tileY}" width="190" height="190" rx="48" fill="${cell.main ? C.text : C.beige}"/>`);
-    parts.push(icon(cell.icon, tileX + 47, tileY + 47, 96, cell.main ? '#FFFFFF' : C.emberText));
+    parts.push(`<rect x="${tileX}" y="${tileY}" width="190" height="190" rx="48" fill="${cell.main ? C.mainTile : C.beige}"/>`);
+    parts.push(icon(cell.icon, tileX + 47, tileY + 47, 96, cell.main ? C.mainIcon : C.emberText));
     parts.push(`<text x="${x + 90}" y="${y + 450}" font-family="${FONT}" font-size="88" font-weight="600" fill="${C.text}">${esc(cell.title)}</text>`);
     parts.push(`<text x="${x + 90}" y="${y + 545}" font-family="${FONT}" font-size="60" font-weight="400" fill="${C.muted}">${esc(cell.hint)}</text>`);
   });
