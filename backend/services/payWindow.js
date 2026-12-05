@@ -58,14 +58,9 @@ function remindersDueToday(rule, now = new Date()) {
 }
 
 // Mark Paid from the chat's bill-due card (same as PATCH /recurring/:u/:id/paid).
-async function markRulePaid(lineUserId, ruleId) {
-  const supabase = require('../config/supabase');
-  const { data: rule } = await supabase.from('recurring_transactions').select('*').eq('id', ruleId).eq('line_user_id', lineUserId).maybeSingle();
-  if (!rule || !hasPayWindow(rule)) return null;
-  const { period } = payStatus(rule);
-  const { data, error } = await supabase.from('recurring_transactions').update({ paid_period: period }).eq('id', ruleId).eq('line_user_id', lineUserId).select('id, description').single();
-  if (error) throw error;
-  return data;
+async function markRulePaid(lineUserId, ruleId, opts = {}) {
+  const res = await require('./bills').markBillPaid(lineUserId, ruleId, { channel: 'line_chat', ...opts });
+  return res ? res.rule : null;
 }
 
 module.exports = { hasPayWindow, periodFor, payStatus, remindersDueToday, markRulePaid };

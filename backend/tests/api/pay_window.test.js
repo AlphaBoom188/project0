@@ -11,9 +11,12 @@ require.cache[clientPath] = {
 };
 const { payStatus, remindersDueToday, periodFor } = require(`${BACKEND}/services/payWindow.js`);
 const { sendPayWindowReminders } = require(`${BACKEND}/jobs/payWindowReminders.js`);
+const { dispatchDueReminders } = require(`${BACKEND}/jobs/reminderDispatch.js`);
+const { getBangkokYmd } = require(`${BACKEND}/services/bangkokDay.js`);
 
 const db = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
 const U = 'test_pay_window';
+const U2 = 'test_pay_window_b';
 let failures = 0;
 const assert = (c, l) => { console.log(`${c ? 'PASS' : 'FAIL'}: ${l}`); if (!c) failures++; };
 const api = (p, o = {}) =>
@@ -23,7 +26,7 @@ const rule = (start, end, extra = {}) => ({ frequency: 'monthly', is_active: tru
 const kinds = (r) => r.map((x) => `${x.kind}:${x.period}`).join(',');
 
 async function cleanup() {
-  for (const t of ['recurring_transactions', 'transactions', 'categories', 'users']) await db.from(t).delete().eq('line_user_id', U);
+  for (const u of [U, U2]) for (const t of ['reminders', 'recurring_transactions', 'transactions', 'accounts', 'categories', 'users']) await db.from(t).delete().eq('line_user_id', u);
 }
 
 (async () => {
@@ -86,6 +89,88 @@ async function cleanup() {
   assert((await api(`/recurring/${U}/${rent.id}/paid`, { method: 'PATCH', body: JSON.stringify({ paid: 'yes' }) })).status === 400, 'non-boolean paid -> 400');
   assert((await api(`/recurring/${U}/00000000-0000-4000-8000-000000000000/paid`, { method: 'PATCH', body: JSON.stringify({ paid: true }) })).status === 404, 'unknown rule -> 404');
   assert((await api(`/recurring/test_someone_else/${rent.id}/paid`, { method: 'PATCH', body: JSON.stringify({ paid: true }) })).status === 404, "another user's rule -> 404");
+
+  // ---- bills (Round 2): a rule with a pay window + an alert reminder ----
+  const post = (path, body) => api(path, { method: 'POST', body: JSON.stringify(body) });
+  const today = getBangkokYmd();
+  const acct = (await post(`/accounts/${U}`, { account_name: 'Bill Bank', account_type: 'bank', balance: 1000 })).body.account;
+  const mkCat = (name) => post(`/categories/${U}`, { name, type: 'expense' });
+  await mkCat('Utilities');
+  const bill1 = await post(`/recurring/${U}`, { due_date: '2030-03-15', amount: 800, description: 'Electric', list_name: 'Home', from_account_id: acct.id, log_on_paid: true });
+  assert(bill1.status === 201, `bill create -> 201 (got ${bill1.status} ${JSON.stringify(bill1.body)})`);
+  const br = bill1.body.recurring, brem = bill1.body.bill_reminder;
+  assert(br.frequency === 'monthly' && br.track_only === true && br.pay_start_day === 15 && br.pay_end_day === 15 && br.log_on_paid === true && br.from_account_id === acct.id && br.next_run_date.startsWith('2030-03-15'), `bill rule: monthly, track-only, due day 15, log_on_paid, account (got ${JSON.stringify(br)})`);
+  assert(br.categories.name === 'Utilities', `category auto: Utilities (got ${br.categories?.name})`);
+  assert(brem && brem.kind === 'bill' && brem.recurring_id === br.id && brem.alert_minutes === -540 && brem.importance === 1 && brem.all_day === true && brem.repeat === 'monthly' && brem.list_name === 'Home' && brem.remind_at === '2030-03-14T17:00:00+00:00' || brem.remind_at === '2030-03-14T17:00:00.000Z', `linked bill reminder: default alert 09:00 on the day, Important, monthly, list (got ${JSON.stringify(brem)})`);
+  assert(new Date(brem.next_fire_at).toISOString() === '2030-03-15T02:00:00.000Z', `reminder fires 09:00 Bangkok on the due day (got ${brem.next_fire_at})`);
+  await mkCat('Bills');
+  const bill2 = await post(`/recurring/${U}`, { due_date: '2030-03-20', amount: 100, description: 'Water', alert: { minutes: 60, importance: 2 } });
+  assert(bill2.body.recurring.categories.name === 'Bills' && bill2.body.bill_reminder.alert_minutes === 60 && bill2.body.bill_reminder.importance === 2 && bill2.body.bill_reminder.list_name, `category Bills wins over Utilities; custom alert kept (got ${JSON.stringify(bill2.body.bill_reminder)})`);
+  const bill3 = await post(`/recurring/${U}`, { due_date: '2030-03-20', amount: 5, description: 'No alert', alert: null });
+  assert(bill3.status === 201 && !bill3.body.bill_reminder && (await db.from('reminders').select('id').eq('recurring_id', bill3.body.recurring.id)).data.length === 0, 'alert: null -> no linked reminder');
+  assert((await post(`/recurring/${U}`, { due_date: 'soon', amount: 5 })).status === 400, 'bad due_date -> 400');
+  await api('/users', { method: 'POST', body: JSON.stringify({ line_user_id: U2, display_name: 'Pay Window B' }) });
+  const acct2 = (await post(`/accounts/${U2}`, { account_name: 'Other', account_type: 'bank', balance: 5 })).body.account;
+  assert((await post(`/recurring/${U}`, { due_date: '2030-03-20', amount: 5, from_account_id: acct2.id })).status === 400, "from_account_id of another user -> 400");
+  const upd = await api(`/recurring/${U}/${bill2.body.recurring.id}`, { method: 'PUT', body: JSON.stringify({ due_date: '2030-04-02', from_account_id: acct2.id }) });
+  assert(upd.status === 400, "PUT with another user's account -> 400");
+  const upd2 = await api(`/recurring/${U}/${bill2.body.recurring.id}`, { method: 'PUT', body: JSON.stringify({ due_date: '2030-04-02', list_name: 'Water' }) });
+  assert(upd2.status === 200 && upd2.body.recurring.pay_start_day === 2 && upd2.body.bill_reminder.list_name === 'Water' && upd2.body.bill_reminder.remind_at.startsWith('2030-04-01T17:00'), `PUT due_date moves the rule and the reminder (got ${JSON.stringify(upd2.body.bill_reminder)})`);
+  const upd3 = await api(`/recurring/${U}/${bill2.body.recurring.id}`, { method: 'PUT', body: JSON.stringify({ alert: null }) });
+  assert(upd3.status === 200 && (await db.from('reminders').select('id').eq('recurring_id', bill2.body.recurring.id)).data.length === 0, 'PUT alert: null removes the reminder');
+
+  // Mark paid: due today so the period has started
+  const mkBill = async (body) => (await post(`/recurring/${U}`, { due_date: today, amount: 250, description: 'Phone', ...body })).body;
+  const noLog = await mkBill({ description: 'Phone', log_on_paid: false });
+  const p1 = await api(`/recurring/${U}/${noLog.recurring.id}/paid`, { method: 'PATCH', body: JSON.stringify({ paid: true }) });
+  assert(p1.status === 200 && p1.body.recurring.pay_status.paid === true && !p1.body.transaction_id, 'paid without log_on_paid: no expense');
+  const remAfter = (await db.from('reminders').select('*').eq('id', noLog.bill_reminder.id).single()).data;
+  assert(remAfter.status === 'open' && new Date(remAfter.remind_at) > new Date(), 'paid finishes the occurrence: the reminder moves to next month');
+  const txBefore = (await db.from('transactions').select('id').eq('line_user_id', U)).data.length;
+  const logged = await mkBill({ description: 'Gym', log_on_paid: true, from_account_id: acct.id });
+  const p2 = await api(`/recurring/${U}/${logged.recurring.id}/paid`, { method: 'PATCH', body: JSON.stringify({ paid: true }) });
+  const tx = p2.body.transaction_id && (await db.from('transactions').select('*').eq('id', p2.body.transaction_id).maybeSingle()).data;
+  assert(tx && Number(tx.amount) === 250 && tx.type === 'expense' && tx.from_account_id === acct.id && tx.description === 'Gym' && tx.category_id === logged.recurring.category_id, `paid with log_on_paid: expense created (got ${JSON.stringify(tx)})`);
+  const bal1 = Number((await db.from('accounts').select('balance').eq('id', acct.id).single()).data.balance);
+  assert(bal1 === 750, `account balance moved (got ${bal1})`);
+  const p2b = await api(`/recurring/${U}/${logged.recurring.id}/paid`, { method: 'PATCH', body: JSON.stringify({ paid: true }) });
+  assert(!p2b.body.transaction_id && (await db.from('transactions').select('id').eq('line_user_id', U)).data.length === txBefore + 1, 'marking paid twice does not log twice');
+  const u2 = await api(`/recurring/${U}/${logged.recurring.id}/paid`, { method: 'PATCH', body: JSON.stringify({ paid: false, transaction_id: p2.body.transaction_id }) });
+  const bal2 = Number((await db.from('accounts').select('balance').eq('id', acct.id).single()).data.balance);
+  assert(u2.body.recurring.paid_period === null && (await db.from('transactions').select('id').eq('id', p2.body.transaction_id)).data.length === 0 && bal2 === 1000, `Undo: period cleared, expense deleted, balance back (got ${bal2})`);
+
+  // the reminder's Done is Mark paid
+  const viaDone = await mkBill({ description: 'Net', log_on_paid: true, from_account_id: acct.id });
+  const d1 = await post(`/reminders/${U}/${viaDone.bill_reminder.id}/done`, {});
+  const ruleD = (await db.from('recurring_transactions').select('paid_period').eq('id', viaDone.recurring.id).single()).data;
+  assert(d1.status === 200 && d1.body.transaction_id && ruleD.paid_period, `reminder Done marks the rule paid and logs the expense (got ${d1.status} ${JSON.stringify(d1.body.transaction_id)})`);
+
+  // jobs
+  const due11 = await mkBill({ due_date: '2026-11-01', description: 'Electric Nov' });
+  pushed.length = 0;
+  await sendPayWindowReminders({ lineUserId: U, now: at('2026-11-01') });
+  assert(!pushed.some((p) => /Electric Nov/.test(p.text)), 'payWindowReminders skips the due push when a bill reminder is open');
+  await sendPayWindowReminders({ lineUserId: U, now: at('2026-11-02') });
+  assert(pushed.some((p) => /Electric Nov/.test(p.text) && /เลยกำหนด/.test(p.text)), 'the overdue push stays');
+  await db.from('reminders').update({ status: 'done' }).eq('id', due11.bill_reminder.id);
+  pushed.length = 0;
+  await sendPayWindowReminders({ lineUserId: U, now: at('2026-11-01') });
+  assert(pushed.some((p) => /Electric Nov/.test(p.text)), 'without an open bill reminder the due push is sent');
+
+  const fire = (id) => db.from('reminders').update({ next_fire_at: new Date(Date.now() - 60000).toISOString(), fire_count: 0 }).eq('id', id);
+  const d2 = await mkBill({ description: 'Cable', log_on_paid: false });
+  await fire(d2.bill_reminder.id);
+  pushed.length = 0;
+  await dispatchDueReminders({ ids: [d2.bill_reminder.id] });
+  const cardPush = pushed.find((p) => p.to === U);
+  assert(cardPush && /Cable/.test(cardPush.text) && cardPush.messages[0].quickReply.items.some((i) => (i.action.data || '').startsWith('act=paid&id=')), `first push of a bill is the bill card with Mark paid (got ${JSON.stringify(pushed.map((p) => p.text))})`);
+  const d3 = await mkBill({ description: 'Rent2', log_on_paid: false });
+  await api(`/recurring/${U}/${d3.recurring.id}/paid`, { method: 'PATCH', body: JSON.stringify({ paid: true }) });
+  await db.from('reminders').update({ remind_at: new Date(Date.now() - 3600000).toISOString(), next_fire_at: new Date(Date.now() - 60000).toISOString(), fire_count: 0 }).eq('id', d3.bill_reminder.id);
+  pushed.length = 0;
+  await dispatchDueReminders({ ids: [d3.bill_reminder.id] });
+  const after3 = (await db.from('reminders').select('next_fire_at, fire_count').eq('id', d3.bill_reminder.id).single()).data;
+  assert(pushed.length === 0 && after3.fire_count === 0 && (!after3.next_fire_at || new Date(after3.next_fire_at) > new Date()), 'dispatch: a bill already paid for the period is finished without a push');
 
   await cleanup();
   process.exit(failures ? 1 : 0);

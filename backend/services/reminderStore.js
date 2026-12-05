@@ -67,6 +67,8 @@ async function createReminder(lineUserId, body, { groupId = null, mentionIds = [
   const alertMinutes = value.alert_minutes === undefined ? null : value.alert_minutes;
   const sched = m.initialSchedule({ remindAt, repeat, kind, alertMinutes }, now);
   if (sched.error) return { error: sched.error };
+  // A repeating item whose start already passed moves to its next occurrence: the end moves with it.
+  if (endAt && remindAt && sched.remind_at && new Date(sched.remind_at) > new Date(remindAt)) endAt = new Date(new Date(endAt).getTime() + (new Date(sched.remind_at) - new Date(remindAt))).toISOString();
   const row = {
     line_user_id: lineUserId,
     group_id: groupId,

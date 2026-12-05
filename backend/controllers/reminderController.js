@@ -110,9 +110,18 @@ const reminderController = {
       const r = await loadOwn(req, res);
       if (!r) return;
       const minutes = req.body && req.body.minutes !== undefined ? Number(req.body.minutes) : undefined;
+      let transactionId = null;
+      if (action === 'done' && r.kind === 'bill' && r.recurring_id && r.line_user_id === req.params.line_user_id && r.status === 'open') {
+        // A bill's Done is Mark paid (logs the expense when the bill says so).
+        const paid = await require('../services/bills').markBillPaid(r.line_user_id, r.recurring_id, { channel: 'liff' });
+        if (paid) {
+          if (paid.already) await store.act(r, 'done');
+          return res.json({ success: true, reminder: await store.getReminder(r.id), transaction_id: paid.transaction_id });
+        }
+      }
       const { reminder, error } = await store.act(r, action, new Date(), minutes !== undefined ? { minutes } : {});
       if (error) return bad(res, error);
-      res.json({ success: true, reminder });
+      res.json({ success: true, reminder, transaction_id: transactionId });
     } catch (error) {
       console.error('Error in reminder action:', error);
       res.status(500).json({ error: error.message });

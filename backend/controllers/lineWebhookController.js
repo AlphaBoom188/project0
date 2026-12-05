@@ -437,8 +437,8 @@ async function handleCardAction(event, lineUserId, act, params, lang) {
       return reply(event, say('billdue.later', lang));
     case 'paid': {
       if (!isUuid(id)) return;
-      const { markRulePaid } = require('../services/payWindow');
-      const rule = await markRulePaid(lineUserId, id).catch(() => null);
+      const { markBillPaid } = require('../services/bills');
+      const rule = (await markBillPaid(lineUserId, id, { channel: 'line_chat' }).catch(() => null))?.rule;
       return reply(event, rule ? say('billdue.paid', lang, { title: rule.description || '' }) : say('undo.gone', lang));
     }
     case 'stoprule': {

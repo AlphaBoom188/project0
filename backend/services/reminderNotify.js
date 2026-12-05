@@ -63,8 +63,10 @@ function reminderCard(r, { lang = 'en', group = false } = {}) {
 
 // -> { to, messages }. Group reminders @mention the people they're for (or
 // whoever set them), in a tag message after the card.
-function buildPush(r, kind, { lang = 'en', now = new Date() } = {}) {
+function buildPush(r, kind, { lang = 'en', now = new Date(), rule = null } = {}) {
   if (!r.group_id) {
+    // A bill's first push is the bill-due card (Mark paid quick reply).
+    if (kind === 'first' && rule && m.kindOf(r) === 'bill') return { to: r.line_user_id, messages: [require('./chatCards').billDueCard({ lang, rule, kind: 'due' })] };
     if (kind === 'first') return { to: r.line_user_id, messages: [reminderCard(r, { lang })] };
     return { to: r.line_user_id, messages: [{ type: 'text', text: pushText(r, kind, { lang, now }), quickReply: quickReply(r, lang) }] };
   }
@@ -77,9 +79,9 @@ function buildPush(r, kind, { lang = 'en', now = new Date() } = {}) {
   return { to: r.group_id, messages: kind === 'first' ? [reminderCard(r, { lang, group: true }), tag] : [tag] };
 }
 
-async function push(r, kind, now = new Date()) {
+async function push(r, kind, now = new Date(), { rule = null } = {}) {
   const lang = r.group_id ? (require('./voice').langOf(r.title)) : await require('./userLanguage').get(r.line_user_id);
-  const { to, messages } = buildPush(r, kind, { lang, now });
+  const { to, messages } = buildPush(r, kind, { lang, now, rule });
   await pushMessages(to, messages);
 }
 
