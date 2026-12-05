@@ -60,6 +60,19 @@ const withCheck = (d12) => { let s = 0; for (let i = 0; i < 12; i += 1) s += Num
     const p = own.body.bill.pay_to;
     assert(own.status === 200 && p && p.promptpay_id === '0812345678' && p.bank_account_no === '1234567890' && p.bank_name === 'Kasikorn Bank (KBank)' && p.bank_account_name === 'Pay Kit', "the payer's own link has the full PromptPay number and bank details");
     assert(own.body.bill.qr_payload === promptPayPayload('0812345678', own.body.bill.participant.amount_owed) && Number(own.body.bill.participant.amount_owed) > 0, 'and the QR for exactly their share');
+
+    // Paid or settled: the link stops carrying the full numbers (owner 2026-12-05).
+    const fullNumbers = (body) => /0812345678|1234567890|Kasikorn/.test(JSON.stringify(body));
+    await call('PATCH', `/bills/public/${listed.id}/participants/${ann.id}`, { is_paid: true });
+    let paid = await call('GET', `/bills/public/${listed.id}?p=${ann.id}`);
+    assert(paid.status === 200 && paid.body.bill.participant.is_paid && paid.body.bill.pay_to === null && paid.body.bill.qr_payload === null && paid.body.bill.promptpay_last4 === '5678' && !fullNumbers(paid.body), 'a paid share: no full PromptPay or bank number, no QR, last 4 only');
+    await call('PATCH', `/bills/public/${listed.id}/participants/${ann.id}`, { is_paid: false });
+    paid = await call('GET', `/bills/public/${listed.id}?p=${ann.id}`);
+    assert(paid.body.bill.pay_to && paid.body.bill.pay_to.promptpay_id === '0812345678' && paid.body.bill.qr_payload, 'marked unpaid again: the details come back');
+    const db = require('@supabase/supabase-js').createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
+    await db.from('shared_bills').update({ status: 'settled' }).eq('id', listed.id);
+    const closed = await call('GET', `/bills/public/${listed.id}?p=${ann.id}`);
+    assert(closed.body.bill.status === 'settled' && closed.body.bill.pay_to === null && closed.body.bill.qr_payload === null && !fullNumbers(closed.body), 'a settled bill: no full numbers even for an unpaid share');
   } finally {
     await call('DELETE', `/users/${U}`, { confirm: 'DELETE' });
   }

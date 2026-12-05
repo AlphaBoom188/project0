@@ -75,6 +75,9 @@ function renderPay(bill) {
       bank: hasBank ? { name: p.bank_name, accountName: p.bank_account_name, number: p.bank_account_no } : null,
       full: true, toast,
     });
+  } else if (bill.participant.is_paid || bill.status === 'settled') {
+    // Paid or settled: the link no longer carries the numbers (last 4 only).
+    $('pay-no-pp').textContent = `Paid. ${creator}'s payment details are hidden now${bill.promptpay_last4 ? ` (PromptPay ••${bill.promptpay_last4})` : ''}.`;
   } else {
     $('pay-no-pp').textContent = `${creator} hasn't added PromptPay or bank details yet. Pay the way you usually do, then tap I've paid.`;
   }
@@ -122,6 +125,9 @@ async function setPaid(isPaid) {
       body: JSON.stringify({ is_paid: isPaid }),
     });
     current.participant.is_paid = res.participant.is_paid;
+    // Reload the share: paid hides the numbers, Undo brings them back.
+    const fresh = await apiRequest(`/bills/public/${encodeURIComponent(current.id)}?p=${encodeURIComponent(current.participant.id)}`).catch(() => null);
+    if (fresh && fresh.bill) renderPay(fresh.bill);
     renderPaidState(current.participant.is_paid);
     toast(isPaid ? `Marked paid. ${current.creator_display_name || 'The owner'} will see it.` : 'Marked not paid');
   } catch {

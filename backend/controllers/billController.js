@@ -262,16 +262,20 @@ const billController = {
       const p = bill.shared_bill_participants.find((x) => x.id === pid);
       if (!p) return res.status(404).json({ error: 'Participant not found on this bill' });
       const ppId = normalizePromptPayId(bill.users && bill.users.promptpay_id);
+      // Once this share is paid or the bill is settled, the link stops carrying
+      // the full numbers (and the QR, which contains the PromptPay number):
+      // only the last 4 digits remain (owner 2026-12-05).
+      const payable = !p.is_paid && bill.status !== 'settled';
       res.json({
         success: true,
         bill: {
           ...base,
           promptpay_last4: ppId ? ppId.slice(-4) : null,
-          qr_payload: ppId ? promptPayPayload(ppId, p.amount_owed) : null,
+          qr_payload: ppId && payable ? promptPayPayload(ppId, p.amount_owed) : null,
           // The payer's own link only (owner 2026-12-04): the full PromptPay
           // number and bank details, so they can copy them into a bank app.
           // The list view (no ?p=) never carries any of this.
-          pay_to: {
+          pay_to: !payable ? null : {
             name: base.creator_display_name,
             promptpay_id: ppId,
             bank_name: (bill.users && bill.users.bank_name) || null,
