@@ -25,7 +25,7 @@ Return ONLY a JSON object:
 "date" ("YYYY-MM-DD" or null: resolve words like today/พรุ่งนี้/มะรืน/วันจันทร์หน้า/next Friday from now. For a repeating reminder, the date of its FIRST occurrence: "every 5th"/"ทุกวันที่ 5" = the next 5th of a month, "every Monday" = the next Monday),
 "time" ("HH:MM" 24-hour or null: 9 โมง/9 โมงเช้า=09:00, เที่ยง=12:00, บ่าย 2=14:00, 4 โมงเย็น=16:00, 1 ทุ่ม=19:00, 3 ทุ่ม=21:00, ตี 5=05:00; "in 30 minutes"/"อีก 2 ชั่วโมง" = now plus that),
 "repeat" (one of none, daily, weekdays, weekly, monthly),
-"importance" (0 normal, 1 if they say important/สำคัญ, 2 if must not miss/ห้ามพลาด/ห้ามลืม),
+"importance" (0 normal, 1 if they say important/สำคัญ, 2 if urgent/must not miss/ห้ามพลาด/ห้ามลืม),
 "category" (one of work, finance, health, client, order, other, or null).
 No time and no date means a to-do without a time.`;
 }
@@ -121,7 +121,7 @@ function localReminder(text, now = new Date()) {
   // To-do prefix, importance, reminder words.
   const todo = Boolean(take(/^\s*(?:to-?do|ต้องทำ)\s*:?/i));
   let importance = 0;
-  if (take(/ห้ามพลาด|ห้ามลืม|\bmust\s+not\s+miss\b|\bdon'?t\s+miss\b/i)) importance = 2;
+  if (take(/ห้ามพลาด|ห้ามลืม|\burgent\b|\bmust\s+not\s+miss\b|\bdon'?t\s+miss\b/i)) importance = 2;
   else if (take(/สำคัญ(?:มาก)?|\b(?:very\s+)?important\b/i)) importance = 1;
   strip(/(?:ช่วย)?เตือน(?:ฉัน|ผม|หนู|เรา|ด้วย|หน่อย)*(?:ว่า|ให้)?/g);
   strip(/อย่าลืม/g);

@@ -54,7 +54,7 @@ const inMin = (n) => new Date(Date.now() + n * 60000).toISOString();
     const standupOcc = r.body.occurrences.filter((o) => o.reminder_id === standup.id);
     assert(standupOcc.length >= 5 && standupOcc.length <= 7, `weekday stand-up expands to 5-7 occurrences over ~9 days (got ${standupOcc.length})`);
     assert(r.body.occurrences.filter((o) => o.reminder_id === bank.id).length === 1 && !r.body.occurrences.some((o) => o.reminder_id === milk.id), 'one-off once; to-do none');
-    assert((await call('GET', `/reminders/${U}?from=x&to=y`)).status === 400 && (await call('GET', `/reminders/${U}?from=${from}&to=${new Date(Date.now() + 90 * 86400000).toISOString()}`)).status === 400, 'bad or too-wide window -> 400');
+    assert((await call('GET', `/reminders/${U}?from=x&to=y`)).status === 400 && (await call('GET', `/reminders/${U}?from=${from}&to=${new Date(Date.now() + 95 * 86400000).toISOString()}`)).status === 400, 'bad or too-wide window -> 400');
     assert((await call('GET', `/reminders/${OTHER}`)).body.reminders.length === 0, "another user doesn't see them");
 
     // --- Edit ---
@@ -90,6 +90,88 @@ const inMin = (n) => new Date(Date.now() + n * 60000).toISOString();
     await db.from('reminders').update({ next_fire_at: inMin(-1) }).eq('id', bank.id);
     const [a, b] = await Promise.all([dispatchDueReminders({ lineUserId: U }), dispatchDueReminders({ lineUserId: U })]);
     assert(a.sent + b.sent === 1 && pushes.length === 2 && /(next reminder at|จะเตือนอีกครั้งตอน) \d{2}:\d{2}/.test(pushes[1].messages[0].text), `two runs at once push once (got ${a.sent}+${b.sent}), as a follow-up that says when the next one comes`);
+
+    // --- Round 2: events, lists, alerts (migration 039) ---
+    const evStart = inMin(24 * 60 + 120);
+    const evEnd = new Date(new Date(evStart).getTime() + 3600000).toISOString();
+    r = await call('POST', `/reminders/${U}`, { title: 'Team offsite', kind: 'event', remind_at: evStart, end_at: evEnd, alert_minutes: 10, list_name: ' Work ', importance: 2 });
+    const ev = r.body.reminder;
+    assert(r.status === 201 && ev.kind === 'event' && ev.list_name === 'Work' && ev.alert_minutes === 10 && ev.all_day === false && new Date(ev.end_at).toISOString() === evEnd
+      && ev.importance === 0 && new Date(ev.next_fire_at).getTime() === new Date(evStart).getTime() - 600000, `event: kind, trimmed list, alert start-10, importance forced 0 (got ${r.status} ${JSON.stringify(r.body).slice(0, 150)})`);
+    r = await call('POST', `/reminders/${U}`, { title: 'Plain reminder', remind_at: inMin(300) });
+    assert(r.body.reminder.kind === 'reminder' && r.body.reminder.list_name === 'Personal' && r.body.reminder.alert_minutes === null, 'defaults: kind reminder, list Personal, alert null');
+    const plain = r.body.reminder;
+    r = await call('POST', `/reminders/${U}`, { title: 'Someday', kind: 'reminder' });
+    assert(r.status === 201 && r.body.reminder.kind === 'todo' && r.body.reminder.next_fire_at === null, 'a reminder with no time is stored as a to-do');
+    r = await call('POST', `/reminders/${U}`, { title: 'Pay later', kind: 'todo', remind_at: inMin(-3 * 24 * 60) });
+    const datedTodo = r.body.reminder;
+    assert(r.status === 201 && datedTodo.kind === 'todo' && datedTodo.next_fire_at === null, 'dated to-do (even in the past): saved, never pushes, no "time has passed"');
+    r = await call('POST', `/reminders/${U}`, { title: 'Holiday', kind: 'event', all_day: true, remind_at: evStart, alert_minutes: -540 });
+    const hol = r.body.reminder;
+    const midnightMs = Math.floor((new Date(evStart).getTime() + 7 * 3600000) / 86400000) * 86400000 - 7 * 3600000;
+    assert(r.status === 201 && hol.all_day === true && new Date(hol.remind_at).getTime() === midnightMs && new Date(hol.end_at).getTime() === midnightMs + 86400000 && new Date(hol.next_fire_at).getTime() === midnightMs + 9 * 3600000, 'all-day event: Bangkok midnight, end exclusive next day, alert -540 = 09:00');
+    for (const [body, label] of [
+      [{ title: 'x', kind: 'note' }, 'use /notes'], [{ title: 'x', kind: 'party' }, 'Kind must be'], [{ title: 'x', list_name: '   ' }, 'List name'],
+      [{ title: 'x', list_name: 'L'.repeat(41) }, 'List name'], [{ title: 'x', alert_minutes: 50000 }, 'alert_minutes'], [{ title: 'x', kind: 'event' }, 'date and time'],
+      [{ title: 'x', kind: 'event', remind_at: evStart, end_at: inMin(60) }, 'end'], [{ title: 'x', kind: 'bill', remind_at: evStart }, 'recurring_id'],
+    ]) {
+      const res = await call('POST', `/reminders/${U}`, body);
+      assert(res.status === 400 && res.body.error.includes(label), `400: ${label} (got ${res.status} ${res.body.error})`);
+    }
+    // A past event is kept but never overdue: listed only while it overlaps the window.
+    r = await call('POST', `/reminders/${U}`, { title: 'Old meeting', kind: 'event', remind_at: inMin(-3 * 24 * 60), end_at: inMin(-3 * 24 * 60 + 60), alert_minutes: 0 });
+    const oldEv = r.body.reminder;
+    assert(r.status === 201 && oldEv.next_fire_at === null, 'past event: saved, no push');
+    const w1 = `from=${encodeURIComponent(inMin(-60))}&to=${encodeURIComponent(inMin(7 * 24 * 60))}`;
+    r = await call('GET', `/reminders/${U}?${w1}`);
+    const ids = r.body.reminders.map((x) => x.id);
+    assert(r.body.tasks_v2 === true && ids.includes(ev.id) && ids.includes(plain.id) && !ids.includes(oldEv.id), 'list: tasks_v2 true; future event listed, past event not');
+    assert(Array.isArray(r.body.lists) && r.body.lists.includes('Work') && r.body.lists.includes('Personal'), `list names the user has used (got ${JSON.stringify(r.body.lists)})`);
+    assert(r.body.occurrences.some((o) => o.reminder_id === ev.id), 'event occurrence present');
+    r = await call('GET', `/reminders/${U}?from=${encodeURIComponent(inMin(-5 * 24 * 60))}&to=${encodeURIComponent(inMin(7 * 24 * 60))}`);
+    assert(r.body.reminders.some((x) => x.id === oldEv.id), 'a window that reaches back includes the past event');
+    r = await call('GET', `/reminders/${U}?from=${encodeURIComponent(inMin(-60))}&to=${encodeURIComponent(new Date(Date.now() + 92 * 86400000).toISOString())}`);
+    assert(r.status === 200, '92-day window allowed (cap is 93)');
+    assert((await call('GET', `/reminders/${U}?from=${encodeURIComponent(inMin(-60))}&to=${encodeURIComponent(new Date(Date.now() + 95 * 86400000).toISOString())}`)).status === 400, '95-day window -> 400');
+    r = await call('POST', `/reminders/${U}/${ev.id}/done`);
+    assert(r.status === 200 && r.body.reminder.status === 'open', 'events are never ticked done');
+    r = await call('PUT', `/reminders/${U}/${ev.id}`, { alert_minutes: 60, list_name: 'Home', end_at: new Date(new Date(evStart).getTime() + 7200000).toISOString() });
+    assert(r.status === 200 && r.body.reminder.list_name === 'Home' && r.body.reminder.alert_minutes === 60 && new Date(r.body.reminder.next_fire_at).getTime() === new Date(evStart).getTime() - 3600000, 'edit: list, alert and end; alert re-scheduled');
+    assert((await call('PUT', `/reminders/${U}/${ev.id}`, { list_name: '' })).status === 400, 'edit: empty list name -> 400');
+    // Event alert goes out through the dispatch job with the event copy and no Done button.
+    await db.from('reminders').update({ next_fire_at: inMin(-1) }).eq('id', ev.id);
+    const nPush = pushes.length;
+    out = await dispatchDueReminders({ lineUserId: U });
+    const evMsg = pushes[nPush] && pushes[nPush].messages[0];
+    assert(out.sent === 1 && evMsg && evMsg.altText.startsWith('กำลังจะถึง: Team offsite') && !evMsg.quickReply.items.some((i) => i.action.label === 'เสร็จแล้ว'), `event alert pushed with the event copy, no Done (got ${evMsg && evMsg.altText})`);
+    // 500-cap: 500 past events don't count toward it.
+    const bulk = Array.from({ length: 500 }, (_, i) => ({ line_user_id: U, title: `past ${i}`, kind: 'event', remind_at: inMin(-10 * 24 * 60), end_at: inMin(-10 * 24 * 60 + 30), alert_minutes: null }));
+    await db.from('reminders').insert(bulk);
+    r = await call('POST', `/reminders/${U}`, { title: 'Still allowed', remind_at: inMin(500) });
+    assert(r.status === 201, `500 past events do not count toward the open cap (got ${r.status} ${JSON.stringify(r.body).slice(0, 100)})`);
+    await db.from('reminders').delete().eq('line_user_id', U).like('title', 'past %');
+    await call('DELETE', `/reminders/${U}/${oldEv.id}`);
+
+    // Before migration 039 (hasTasksV2 stubbed false): old columns, new types get 503.
+    const store = require(`${BACKEND}/services/reminderStore.js`);
+    const realV2 = store.hasTasksV2;
+    store.hasTasksV2 = async () => false;
+    try {
+      let x = await store.createReminder(U, { title: 'Old path', remind_at: inMin(200), list_name: 'Ignored', kind: 'reminder' });
+      assert(x.reminder && x.reminder.kind === undefined && x.reminder.list_name === undefined, 'pre-039: created with the old column list, list_name ignored');
+      const rows = await store.listForUser(U, { fromISO: new Date(Date.now() - 3600000).toISOString(), toISO: new Date(Date.now() + 86400000).toISOString() });
+      assert(rows.some((q) => q.id === x.reminder.id) && require(`${BACKEND}/services/reminderMath.js`).kindOf(x.reminder) === 'reminder', 'pre-039: list works, kindOf derives the type');
+      for (const body of [{ title: 'e', kind: 'event', remind_at: inMin(60) }, { title: 'b', kind: 'bill', remind_at: inMin(60), recurring_id: '11111111-1111-4111-8111-111111111111' }, { title: 'a', remind_at: inMin(60), alert_minutes: 5 }, { title: 'ad', remind_at: inMin(60), all_day: true }, { title: 'en', remind_at: inMin(60), end_at: inMin(90) }]) {
+        x = await store.createReminder(U, body);
+        assert(x.status === 503 && x.code === 'migration_needed' && x.error === 'Events, lists and bills need a database update (migration 039).', `pre-039: ${body.kind || Object.keys(body)[2]} -> 503 migration_needed`);
+      }
+      const upd = await store.updateReminder(plain, { all_day: true });
+      assert(upd.status === 503 && upd.code === 'migration_needed', 'pre-039: edit with a new field -> 503');
+      await store.deleteReminder((await store.createReminder(U, { title: 'tmp', remind_at: inMin(90) })).reminder.id);
+    } finally {
+      store.hasTasksV2 = realV2;
+    }
+    assert((await store.hasTasksV2()) === true, 'hasTasksV2 is true after migration 039');
 
     // --- Delete ---
     assert((await call('DELETE', `/reminders/${U}/${milk.id}`)).status === 200, 'delete');

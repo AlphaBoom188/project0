@@ -5,16 +5,18 @@ const { occurrencesBetween } = require('../services/reminderMath');
 const { getBangkokYmd, bangkokMidnight, bangkokParts } = require('../services/bangkokDay');
 
 const bad = (res, error) => res.status(400).json({ error });
+// A store error: 400 unless it carries a status (503 migration_needed).
+const fail = (res, error, status, code) => res.status(status || 400).json(code ? { error, code } : { error });
 const DAY = 86400000;
 
-// ?from=&to= (ISO) -> a window of at most 62 days; default: this Bangkok week +- 31 days.
+// ?from=&to= (ISO) -> a window of at most 93 days; default: this Bangkok week +- 31 days.
 function windowOf(query) {
   const now = new Date();
   const { year, month, day } = bangkokParts(now);
   const from = query.from ? new Date(query.from) : new Date(bangkokMidnight(year, month, day).getTime() - 31 * DAY);
   const to = query.to ? new Date(query.to) : new Date(from.getTime() + 62 * DAY);
   if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime()) || to <= from) return { error: 'from and to must be ISO date-times with from before to' };
-  if (to - from > 62 * DAY) return { error: 'The window can be at most 62 days' };
+  if (to - from > 93 * DAY) return { error: 'The window can be at most 93 days' };
   return { from, to };
 }
 
@@ -46,19 +48,24 @@ const reminderController = {
     try {
       const w = windowOf(req.query);
       if (w.error) return bad(res, w.error);
-      const reminders = await store.listForUser(req.params.line_user_id, { fromISO: w.from.toISOString(), toISO: w.to.toISOString() });
-      res.json(withOccurrences(reminders, w.from, w.to));
+      const u = req.params.line_user_id;
+      const [reminders, lists, tasksV2] = await Promise.all([
+        store.listForUser(u, { fromISO: w.from.toISOString(), toISO: w.to.toISOString() }),
+        store.listNames(u),
+        store.hasTasksV2(),
+      ]);
+      res.json({ ...withOccurrences(reminders, w.from, w.to), tasks_v2: tasksV2, lists });
     } catch (error) {
       console.error('Error in listReminders:', error);
       res.status(500).json({ error: error.message });
     }
   },
 
-  // POST /api/reminders/:u { title, details?, category?, importance?, repeat?, remind_at? }
+  // POST /api/reminders/:u { title, kind?, details?, category?, importance?, repeat?, remind_at?, end_at?, all_day?, alert_minutes?, list_name? }
   async create(req, res) {
     try {
-      const { reminder, error } = await store.createReminder(req.params.line_user_id, req.body || {});
-      if (error) return bad(res, error);
+      const { reminder, error, status, code } = await store.createReminder(req.params.line_user_id, req.body || {});
+      if (error) return fail(res, error, status, code);
       res.status(201).json({ success: true, reminder });
     } catch (error) {
       console.error('Error in createReminder:', error);
@@ -71,8 +78,8 @@ const reminderController = {
     try {
       const r = await loadOwn(req, res, { ownerOnly: true });
       if (!r) return;
-      const { reminder, error } = await store.updateReminder(r, req.body || {});
-      if (error) return bad(res, error);
+      const { reminder, error, status, code } = await store.updateReminder(r, req.body || {});
+      if (error) return fail(res, error, status, code);
       res.json({ success: true, reminder });
     } catch (error) {
       console.error('Error in updateReminder:', error);

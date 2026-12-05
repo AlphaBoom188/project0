@@ -3,7 +3,7 @@
 // loadBriefing gathers the rows for one user. Used by the 07:30 job
 // (jobs/morningBriefing.js, opt-in) and the "today" chat command (a free reply).
 const store = require('./reminderStore');
-const { occurrencesBetween } = require('./reminderMath');
+const { occurrencesBetween, kindOf } = require('./reminderMath');
 const { bangkokParts, bangkokMidnight } = require('./bangkokDay');
 
 const OFFSET = 7 * 3600 * 1000;
@@ -55,10 +55,21 @@ async function loadBriefing(lineUserId, now = new Date(), { withCalendar = true,
   const to = bangkokMidnight(year, month, day + 1);
   const all = await store.listForUser(lineUserId, { fromISO: from.toISOString(), toISO: from.toISOString() });
   const open = all.filter((r) => r.status === 'open');
-  const timed = open.flatMap((r) => occurrencesBetween(r, from, to).map((at) => ({ at: at.toISOString(), title: r.title, importance: r.importance, kind: 'reminder' })));
-  const overdue = open.filter((r) => r.repeat === 'none' && r.remind_at && new Date(r.remind_at) < from).map((r) => ({ title: r.title, at: r.remind_at }));
-  const todos = open.filter((r) => !r.remind_at).map((r) => r.title);
   const allDay = [];
+  const timed = [];
+  // Timed list: reminders and events (bills are in the bills list). A Muek all-day event goes to the all-day strip.
+  open.filter((r) => ['reminder', 'event'].includes(kindOf(r))).forEach((r) => {
+    if (kindOf(r) === 'event' && r.all_day) {
+      const spans = r.repeat === 'none' ? r.remind_at && new Date(r.remind_at) < to && new Date(r.end_at || r.remind_at) > from : occurrencesBetween(r, from, to).length;
+      if (spans) allDay.push(r.title);
+      return;
+    }
+    occurrencesBetween(r, from, to).forEach((at) => timed.push({ at: at.toISOString(), title: r.title, importance: r.importance, kind: 'reminder' }));
+  });
+  // Overdue: reminders and dated to-dos only (never events or bills).
+  const isOverdue = (r) => ['reminder', 'todo'].includes(kindOf(r)) && r.repeat === 'none' && r.remind_at && new Date(r.remind_at) < from;
+  const overdue = open.filter(isOverdue).map((r) => ({ title: r.title, at: r.remind_at }));
+  const todos = open.filter((r) => kindOf(r) === 'todo' && !isOverdue(r)).map((r) => r.title);
   if (withCalendar) {
     try {
       const gcal = require('./googleCalendar');

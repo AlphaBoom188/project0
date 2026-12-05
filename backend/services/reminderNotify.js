@@ -11,7 +11,13 @@ const postback = (label, action, id) => ({
   action: { type: 'postback', label, data: `rem=${action}&id=${id}`, displayText: label },
 });
 
+const isEvent = (r) => m.kindOf(r) === 'event';
+const hm = (iso) => new Date(new Date(iso).getTime() + 7 * 3600000).toISOString().slice(11, 16);
+// "15:00", or "All day" for an all-day event.
+const whenOf = (r, lang) => (r.all_day ? say('brief.allday', lang) : hm(r.remind_at));
+
 function quickReply(r, lang = 'en') {
+  if (isEvent(r)) return { items: [postback(say('qr.snooze', lang, { min: m.SNOOZE_MIN }), 'snooze', r.id)] }; // events are never ticked done
   const items = [postback(say('qr.done', lang), 'done', r.id), postback(say('qr.snooze', lang, { min: m.SNOOZE_MIN }), 'snooze', r.id)];
   if (r.importance > 0 || r.repeat !== 'none') items.push(postback(say('qr.stop', lang), 'stop', r.id));
   return { items };
@@ -28,6 +34,7 @@ function pushText(r, kind, { lang = 'en', now = new Date() } = {}) {
     return say('rem.last', lang, { title: r.title });
   }
   if (kind === 'last') return say('rem.last', lang, { title: r.title });
+  if (isEvent(r)) return say('rem.event', lang, { title: r.title, when: whenOf(r, lang) });
   const lines = [say('rem.push', lang, { title: r.title })];
   if (r.details) lines.push(r.details);
   if (m.repeatLabel(r.repeat, lang)) lines.push(m.repeatLabel(r.repeat, lang));
@@ -35,20 +42,22 @@ function pushText(r, kind, { lang = 'en', now = new Date() } = {}) {
 }
 
 // The reminder card (board LineAssetsV2 "Reminder"): title and time only;
-// context "Reminder · Must not miss · 15:00". 1:1: Done · Snooze · Stop as
+// context "Reminder · Urgent · 15:00". 1:1: Done · Snooze · Stop as
 // quick replies. Groups: no quick replies (everyone sees them), so the card
 // carries a Done button and the tag goes in a separate message.
 function reminderCard(r, { lang = 'en', group = false } = {}) {
   const { bubble, muted, withQuick } = require('./lineCards');
   const level = levelLabel(r.importance, lang);
   const time = r.remind_at ? new Date(new Date(r.remind_at).getTime() + 7 * 3600000).toISOString().slice(11, 16) : null;
-  const context = [say('rem.context', lang, { time: '' }).replace(/\s*·\s*$/, ''), level, time].filter(Boolean).join(' · ');
+  const ev = isEvent(r);
+  const context = [ev ? say('rem.context.event', lang) : say('rem.context', lang, { time: '' }).replace(/\s*·\s*$/, ''), level, ev ? whenOf(r, lang) : time].filter(Boolean).join(' · ');
   const body = [r.details && muted(r.details, { margin: 'md', size: 'sm' }), m.repeatLabel(r.repeat, lang) && muted(m.repeatLabel(r.repeat, lang), { margin: 'sm' })].filter(Boolean);
-  const msg = bubble({ icon: 'bell', context, title: r.title, body, alt: say('rem.push', lang, { title: r.title }) });
-  if (group) {
+  const msg = bubble({ icon: ev ? 'calendar' : 'bell', context, title: r.title, body, alt: ev ? say('rem.event', lang, { title: r.title, when: whenOf(r, lang) }) : say('rem.push', lang, { title: r.title }) });
+  if (group && !ev) {
     msg.contents.footer = { type: 'box', layout: 'vertical', paddingAll: '12px', paddingTop: '0px', contents: [{ type: 'button', style: 'primary', color: '#303236', height: 'sm', action: { type: 'postback', label: say('qr.done', lang), data: `rem=done&id=${r.id}`, displayText: say('qr.done', lang) } }] };
     return msg;
   }
+  if (group) return msg;
   return { ...msg, quickReply: quickReply(r, lang) };
 }
 
