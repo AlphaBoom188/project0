@@ -66,6 +66,14 @@ function withoutProvider({ provider, ...rest }) {
   return { ...rest, model: provider && provider !== 'openai' ? `${provider}:${rest.model}` : rest.model };
 }
 
+// One step of a voice message's journey (download, convert, stt, parse, reply,
+// total) as a count: feature 'voice_step:<step>' with ms set, never any text or
+// audio. Best effort; AI_USAGE=off stops it like every usage row.
+function recordTiming(step, { lineUserId = null, ms, ok = true, provider = null, model = null } = {}) {
+  if (!Number.isFinite(ms)) return;
+  record({ feature: `voice_step:${step}`, provider: provider || 'local', model: model || step, line_user_id: lineUserId, prompt_tokens: 0, completion_tokens: 0, cached_tokens: 0, ms: Math.round(ms), ok });
+}
+
 // A 404 or 400 about the model itself (retired, not found, a parameter it
 // doesn't take): the next model may well work, so it's worth a fallback, but
 // only while there is a next entry.
@@ -182,4 +190,4 @@ function parseJson(completion) {
   }
 }
 
-module.exports = { chat, transcribe, parseJson, AiOffError, AiDeadlineError, DEADLINE_MS, aiOff, retryable, modelProblem, _tokensToday: tokensToday, _reset: () => usageToday.clear() };
+module.exports = { chat, transcribe, recordTiming, parseJson, AiOffError, AiDeadlineError, DEADLINE_MS, aiOff, retryable, modelProblem, _tokensToday: tokensToday, _reset: () => usageToday.clear() };

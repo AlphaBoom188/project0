@@ -40,6 +40,32 @@ const voiceController = {
   },
 
 
+  // POST /api/voice/:line_user_id/transcribe { audio_base64, mime_type }
+  // Speech to text only -> { transcript, provider }; the app shows the words at
+  // once, then asks /parse-text for the fields. Writes nothing.
+  async transcribe(req, res) {
+    try {
+      const { line_user_id } = req.params;
+      const { audio_base64, mime_type } = req.body || {};
+      if (typeof audio_base64 !== 'string' || !audio_base64) return res.status(400).json({ error: 'audio_base64 is required' });
+      if (!isSupportedAudioType(mime_type)) return res.status(400).json({ error: 'Unsupported audio type' });
+      const audio = Buffer.from(audio_base64, 'base64');
+      if (audio.length === 0) return res.status(400).json({ error: 'Empty recording' });
+      if (audio.length > MAX_AUDIO_BYTES) return res.status(413).json({ error: 'Recording too long. Keep it under a minute.' });
+      const { data: user, error } = await supabase.from('users').select('line_user_id').eq('line_user_id', line_user_id).maybeSingle();
+      if (error) throw error;
+      if (!user) return res.status(404).json({ error: 'User not found' });
+      const { text, provider } = await transcribeVoice(audio, { mimeType: mime_type, lineUserId: line_user_id });
+      if (!text) return res.status(422).json({ error: "I didn't catch anything. Try again, e.g. \"กาแฟ 120 บาท\"." });
+      res.json({ success: true, transcript: text, provider });
+    } catch (error) {
+      if (error && error.name === 'AiOffError') return res.status(503).json({ error: 'Voice is off right now. Type it instead.' });
+      if (error && error.name === 'AiDeadlineError') return res.status(504).json({ error: 'That took too long. Try again, or type it instead.' });
+      console.error('Error in voice transcribe:', error.message);
+      res.status(500).json({ error: error.message });
+    }
+  },
+
   // POST /api/voice/:line_user_id/parse
   // Body: { audio_base64, mime_type } -- a recording from the LIFF mic button.
   // Transcribes it (Typhoon, else OpenAI) and parses the transcript with the

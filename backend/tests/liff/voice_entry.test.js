@@ -38,10 +38,19 @@ async function openApp(browser, { init, voiceReply } = {}) {
   await page.route('https://static.line-scdn.net/**', (route) =>
     route.fulfill({ contentType: 'application/javascript', body: `window.liff = { init: async () => {}, isLoggedIn: () => true, login() {}, openWindow() {}, isApiAvailable: () => false,
       getProfile: async () => ({ userId: '${U}', displayName: 'Voice Entry Test', pictureUrl: '' }) };` }));
-  await page.route(/\/api\/voice\/[^/]+\/parse$/, async (route) => {
-    voiceRequests.push(route.request().postDataJSON());
-    const reply = typeof voiceReply === 'function' ? await voiceReply() : voiceReply;
-    await route.fulfill({ status: reply.status || 200, contentType: 'application/json', body: JSON.stringify(reply.body) });
+  // The app asks /transcribe (words first), then /parse-text (fields); both are
+  // built from the one canned parse reply.
+  let cannedReply = null;
+  await page.route(/\/api\/voice\/[^/]+\/(transcribe|parse-text)$/, async (route) => {
+    const json = (status, body) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+    if (route.request().url().endsWith('/transcribe')) {
+      voiceRequests.push(route.request().postDataJSON());
+      cannedReply = typeof voiceReply === 'function' ? await voiceReply() : voiceReply;
+      if ((cannedReply.status || 200) !== 200) return json(cannedReply.status, cannedReply.body);
+      return json(200, { success: true, transcript: cannedReply.body.transcript, provider: cannedReply.body.provider || 'openai' });
+    }
+    const e = cannedReply.body.expense;
+    return json(200, e && e.is_expense ? { success: true, kind: 'entry', entry: { type: 'expense', amount: e.amount, description: e.description, category_id: e.category_id, category_name: e.category_name, source: 'local' } } : { success: true, kind: 'none' });
   });
   await page.goto(`${BASE}/liff/`);
   await page.waitForSelector('#app:not([hidden])', { timeout: 15000 });

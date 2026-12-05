@@ -41,6 +41,7 @@ function summarizeUsage(rows, { now = new Date(), days = 7, quota = 300 } = {}) 
       if (byDay[d]) byDay[d].pushes += n;
       continue;
     }
+    if (String(r.feature || '').startsWith('voice_step:')) continue; // timings, not AI cost
     if (!byDay[d]) continue;
     const usd = cost(r);
     const tokens = (r.prompt_tokens || 0) + (r.completion_tokens || 0);

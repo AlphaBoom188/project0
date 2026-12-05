@@ -66,19 +66,35 @@ async function typhoonInput(buffer, mimeType) {
 }
 
 // The route is aiRoutes `voice` (Typhoon first, then OpenAI); aiCall walks it.
-async function transcribeVoice(buffer, { mimeType = 'audio/mp4', lineUserId = null, seconds = 0 } = {}) {
+// trace: true (the LINE webhook) records the convert and speech-to-text times
+// as voice_step rows (counts only, see aiCall.recordTiming).
+async function transcribeVoice(buffer, { mimeType = 'audio/mp4', lineUserId = null, seconds = 0, trace = false, route = null } = {}) {
   const aiCall = require('./aiCall');
   if (aiCall.aiOff()) throw new aiCall.AiOffError('off');
   const type = baseType(mimeType);
+  let convertMs = 0;
   const input = async (provider) => {
     if (provider === 'typhoon') {
+      const c0 = Date.now();
       const t = await typhoonInput(buffer, mimeType);
+      if (!TYPHOON_TYPES.has(type)) { // a conversion actually ran
+        convertMs += Date.now() - c0;
+        if (trace) aiCall.recordTiming('convert', { lineUserId, ms: Date.now() - c0, ok: Boolean(t), provider: 'typhoon', model: 'afconvert' });
+      }
       return t ? { file: await toFile(t.buffer, `voice.${EXTENSIONS[baseType(t.mimeType)] || 'wav'}`, { type: baseType(t.mimeType) }) } : null;
     }
     return { file: await toFile(buffer, `voice.${EXTENSIONS[type] || 'm4a'}`, { type: type || 'audio/mp4' }) };
   };
-  const r = await aiCall.transcribe({ feature: 'voice', lineUserId, input, seconds, extra: { openai: { language: 'th' } } });
-  return { text: r.text, provider: r.provider };
+  const s0 = Date.now();
+  let r;
+  try {
+    r = await aiCall.transcribe({ feature: 'voice', lineUserId, input, seconds, route, extra: { openai: { language: 'th' } } });
+  } catch (error) {
+    if (trace) aiCall.recordTiming('stt', { lineUserId, ms: Date.now() - s0 - convertMs, ok: false });
+    throw error;
+  }
+  if (trace) aiCall.recordTiming('stt', { lineUserId, ms: Date.now() - s0 - convertMs, provider: r.provider, model: r.model });
+  return { text: r.text, provider: r.provider, model: r.model };
 }
 
 module.exports = { transcribeVoice, isSupportedAudioType, toWav, typhoonInput };

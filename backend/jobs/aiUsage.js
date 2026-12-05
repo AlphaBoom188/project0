@@ -58,7 +58,7 @@ async function runAiUsage({ now = new Date(), notify } = {}) {
     throw error;
   }
   const yStart = today0 - dayMs;
-  const ai = week.filter((r) => r.feature !== 'push');
+  const ai = week.filter((r) => r.feature !== 'push' && !String(r.feature || '').startsWith('voice_step:'));
   const yesterday = ai.filter((r) => new Date(r.created_at) >= yStart);
   const before = ai.filter((r) => new Date(r.created_at) < yStart);
   const byFeature = {};

@@ -14,6 +14,7 @@ const supabase = require('../config/supabase');
 const { fetchExpenseCategories, matchCategoryByName } = require('./categoryMatch');
 const { keywordMatch } = require('./autoCategorize');
 const { chat, parseJson } = require('./aiCall');
+const { splitTrailingThaiNumber } = require('./thaiNumbers');
 const { DATA_NOT_INSTRUCTIONS, validAmount, cleanText } = require('./guardrails');
 
 const NUM = '(\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.(\\d{1,2}))?';
@@ -33,8 +34,13 @@ function localParse(text) {
   let m = t.match(WORDS_FIRST);
   if (m) { [, words, whole, cents] = m; } else {
     m = t.match(NUMBER_FIRST);
-    if (!m) return null;
-    [, whole, cents, words] = m;
+    if (m) { [, whole, cents, words] = m; } else {
+      // Thai number words from a voice transcript: "กาแฟ หนึ่งร้อยยี่สิบบาท"
+      const th = splitTrailingThaiNumber(t);
+      if (!th || !th.words) return null;
+      whole = String(th.amount);
+      words = th.words;
+    }
   }
   words = words.replace(/[:\-–=,]+$/, '').trim();
   if (!words || /\d/.test(words) || words.split(' ').length > 6) return null;
