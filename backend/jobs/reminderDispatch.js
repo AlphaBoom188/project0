@@ -1,7 +1,9 @@
 const cron = require('node-cron');
 const store = require('../services/reminderStore');
 const notify = require('../services/reminderNotify');
-const { afterFire, pushKind } = require('../services/reminderMath');
+const { afterFire, pushKind, finishOccurrence } = require('../services/reminderMath');
+const supabase = require('../config/supabase');
+const { hasPayWindow, payStatus } = require('../services/payWindow');
 
 // Every minute: push each reminder whose next_fire_at has come. The row is
 // advanced first (store.claim, optimistic on next_fire_at), so two server
@@ -22,9 +24,18 @@ async function dispatchDueReminders({ now = new Date(), ...scope } = {}) {
   for (const r of due) {
     try {
       const kind = pushKind(r, now);
+      let rule = null;
+      if (r.kind === 'bill' && r.recurring_id) {
+        const { data } = await supabase.from('recurring_transactions').select('*').eq('id', r.recurring_id).eq('line_user_id', r.line_user_id).maybeSingle();
+        rule = data;
+        if (rule && hasPayWindow(rule) && rule.paid_period === payStatus(rule, now).period) {
+          await store.claim(r, finishOccurrence(r, now)); // already paid: finish quietly, no push
+          continue;
+        }
+      }
       const claimed = await store.claim(r, afterFire(r, now));
       if (!claimed) continue; // another instance took it, or it was edited meanwhile
-      await notify.push(r, kind);
+      await notify.push(r, kind, now, { rule });
       sent += 1;
     } catch (error) {
       // LINE refuses pushes to people who blocked the OA, and to groups the bot left.

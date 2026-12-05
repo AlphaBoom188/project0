@@ -7,7 +7,10 @@
 // all-day row. Items look like what they are: a reminder is filled with a
 // bell, a to-do is outlined with a tick, Google Calendar is an outline, money
 // dates (bills, salary, the budget cycle) are tinted, done is crossed out.
-// Tapping an item opens its detail page; + opens a speed dial (Note, Bill to
+// Round 2 (S4): every item has a type icon (calendar event, bell reminder, tick
+// to-do, baht bill, G Google); events run from start to end, to-dos and bills sit
+// in the all-day strip, Month scrolls on into the next month, Today shows only
+// when today is off screen. Tapping an item opens its detail page; + opens a speed dial (Note, Bill to
 // pay, To-do, Reminder). Uses tasks.js's loaded window (tasks.data) and its
 // helpers; money dates come from the recurring rules (GET /recurring/:u) and
 // the billing cycle start day. Saved per phone: tasksView, tasksMode,
@@ -38,10 +41,12 @@ const TV_I = {
   tag: '<path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r=".5"/>',
   gcal: '<rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/><path d="m9 16 2 2 4-4"/>',
   wallet: '<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>',
-  pencil: '<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/>',
+  pencil: '<path d="M21.17 6.81a1 1 0 0 0-3.99-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/>',
   more: '<circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/>',
   sort: '<path d="m3 8 4-4 4 4"/><path d="M7 4v16"/><path d="m21 16-4 4-4-4"/><path d="M17 20V4"/>',
-  details: '<path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h10"/>',
+  details: '<path d="M17 6.1H3M21 12.1H3M15.1 18H3"/>',
+  list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+  checkcircle: '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
   calendar: '<rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/>',
   sparkles: '<path d="M9.94 14.06 4 20"/><path d="m14 4-1 3-3 1 3 1 1 3 1-3 3-1-3-1z"/><path d="M5 3v4"/><path d="M3 5h4"/>',
 };
@@ -67,6 +72,7 @@ const tv = {
   moneyFor: null,
   items: new Map(), // key -> item, rebuilt on each render (taps open by key)
   scrolled: '',
+  slot: null, // { ymd, h }: the dashed placeholder while the add sheet is open from a slot tap
   el: {
     band: document.getElementById('tasks-band'),
     title: document.getElementById('tasks-month-title'),
@@ -88,7 +94,7 @@ const tv = {
     todos: document.getElementById('tasks-todopage'),
     today: document.getElementById('tasks-today'),
     menu: document.getElementById('tasks-view-menu'),
-    fab: document.getElementById('tasks-fab-menu'),
+    v2note: document.getElementById('tasks-v2-note'),
     detail: document.getElementById('tasks-detail'),
     drawer: document.getElementById('tasks-drawer'),
   },
@@ -104,7 +110,9 @@ const tvDays = () => { const sel = tvSel(); if (tv.view === 'day') return [sel];
 const tvMonthLen = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate(); // m is 1-12
 
 // ---- Items ----
-const tvGroup = (k) => (k === 'reminder' || k === 'todo' || k === 'note' ? 'yours' : k === 'event' ? 'cal' : 'money');
+const tvGroup = (k) => (k === 'reminder' || k === 'todo' || k === 'note' || k === 'event' ? 'yours' : k === 'gcal' ? 'cal' : 'money');
+const TV_KIND_NAME = { event: 'Event', reminder: 'Reminder', todo: 'To-do', bill: 'Bill', income: 'Income', gcal: 'Google Calendar event', note: 'Note', budget: 'Budget' };
+const tvRangeShort = (s, e, full) => (!full && e - s >= 60 && s % 60 === 0 && e % 60 === 0 ? `${s / 60}–${e / 60}` : full ? `${tvHm(s)}–${tvHm(e)}` : tvHm(s));
 
 // Money dates in the loaded window: each active rule's due days (daily rules
 // would fill every day, so they stay in Budgets) and the budget cycle start.
@@ -114,7 +122,9 @@ function tvMoneyDays() {
   const { start, end } = tasks.data;
   const add = (ymd, it) => { if (ymd >= start && ymd < end) { if (!out.has(ymd)) out.set(ymd, []); out.get(ymd).push({ ...it, ymd }); } };
   const [sy, sm] = ymdParts(start);
-  const months = [-1, 0, 1, 2].map((k) => { const d = new Date(Date.UTC(sy, sm - 1 + k, 1)); return [d.getUTCFullYear(), d.getUTCMonth() + 1]; });
+  const [ey, em] = ymdParts(end);
+  const span = (ey - sy) * 12 + (em - sm) + 2; // from the month before the window to the month after it
+  const months = Array.from({ length: span + 1 }, (_, i) => { const d = new Date(Date.UTC(sy, sm - 1 + i - 1, 1)); return [d.getUTCFullYear(), d.getUTCMonth() + 1]; });
   for (const r of tv.money) {
     if (!r.is_active || !r.next_run_date || r.frequency === 'daily') continue;
     const anchor = bkkYmdOf(r.next_run_date);
@@ -143,49 +153,93 @@ function tvMoneyDays() {
   return out;
 }
 
+// All-day events that run past their first day: the days they continue on.
+function tvBuildMulti() {
+  const map = new Map(tasks.data.reminders.map((r) => [r.id, r]));
+  const out = [];
+  for (const o of tasks.data.occurrences) {
+    const r = map.get(o.reminder_id);
+    if (!r || reminderKind(r) !== 'event' || !r.all_day) continue;
+    const first = bkkYmdOf(o.at);
+    const last = tvEventLast(r, o.at);
+    if (last > first) out.push({ r, at: o.at, first, last });
+  }
+  return out;
+}
+const tvEventMs = (r) => (r.end_at && r.remind_at ? Math.max(0, new Date(r.end_at) - new Date(r.remind_at)) : 3600000);
+// The last Bangkok day an all-day event covers (its end is exclusive).
+const tvEventLast = (r, at) => bkkYmdOf(new Date(new Date(at).getTime() + Math.max(tvEventMs(r), DAY_MS) - 1).toISOString());
+const tvAllDayEvent = (r, at, ymd, first, last) => ({ key: `ev:${r.id}:${at}:${ymd}`, spanKey: `ev:${r.id}:${at}`, kind: 'event', id: r.id, title: r.title, ymd, all: true, first, last, r });
+
 // Everything on one Bangkok day, filtered by the drawer: reminder occurrences,
-// open to-dos (today), notes, Google Calendar events and money dates.
+// events, dated to-dos, open undated to-dos (today), notes, Google Calendar
+// events and money dates. Bills come from the recurring rules; the bill rows
+// kept in reminders (recurring_id) are not drawn.
 function tvDayItems(ymd, money) {
   const today = bangkokYmd();
   const out = [];
   for (const it of dayItems(ymd)) {
     if (it.kind === 'reminder') {
       const r = it.r;
-      const s = tvMin(it.at);
-      out.push({ key: `r:${r.id}:${it.at}`, kind: 'reminder', id: r.id, title: r.title, ymd, at: it.at, s, e: Math.min(s + 30, 1440), done: reminderState(r, it.at).done, r });
+      const rk = reminderKind(r);
+      if (rk === 'bill') continue;
+      if (rk === 'event') {
+        if (r.all_day) out.push(tvAllDayEvent(r, it.at, ymd, ymd, tvEventLast(r, it.at)));
+        else {
+          const s = tvMin(it.at);
+          out.push({ key: `ev:${r.id}:${it.at}`, kind: 'event', id: r.id, title: r.title, ymd, at: it.at, s, e: Math.min(s + Math.max(15, tvEventMs(r) / 60000), 1440), r });
+        }
+      } else if (rk === 'todo') {
+        out.push({ key: `t:${r.id}:${ymd}`, kind: 'todo', id: r.id, title: r.title, ymd, all: true, done: r.status === 'done', r });
+      } else {
+        const s = tvMin(it.at);
+        out.push({ key: `r:${r.id}:${it.at}`, kind: 'reminder', id: r.id, title: r.title, ymd, at: it.at, s, e: Math.min(s + 30, 1440), done: reminderState(r, it.at).done, r });
+      }
     } else {
       const e = it.e;
       const title = e.title || e.summary || 'Event';
-      if (!it.at) out.push({ key: `e:${e.id}:${ymd}`, kind: 'event', id: e.id, title, ymd, all: true, ev: e });
+      if (!it.at) out.push({ key: `e:${e.id}:${ymd}`, spanKey: `e:${e.id}`, kind: 'gcal', id: e.id, title, ymd, all: true, ev: e });
       else {
         const s = tvMin(it.at);
         const len = e.end ? Math.max(15, (new Date(e.end) - new Date(it.at)) / 60000) : 60;
-        out.push({ key: `e:${e.id}:${ymd}`, kind: 'event', id: e.id, title, ymd, at: it.at, s, e: Math.min(s + len, 1440), ev: e });
+        out.push({ key: `e:${e.id}:${ymd}`, kind: 'gcal', id: e.id, title, ymd, at: it.at, s, e: Math.min(s + len, 1440), ev: e });
       }
     }
   }
-  if (ymd === today) for (const r of tasks.data.reminders.filter((x) => !x.remind_at && x.status === 'open')) out.push({ key: `t:${r.id}`, kind: 'todo', id: r.id, title: r.title, ymd, all: true, r });
+  for (const m of (tv.multi || [])) if (m.first < ymd && ymd <= m.last) out.push(tvAllDayEvent(m.r, m.at, ymd, m.first, m.last));
+  if (ymd === today) for (const r of tasks.data.reminders.filter((x) => !x.remind_at && x.status === 'open' && reminderKind(x) === 'todo')) out.push({ key: `t:${r.id}`, kind: 'todo', id: r.id, title: r.title, ymd, all: true, r });
   for (const n of tasks.data.notes.filter((x) => x.note_date === ymd)) out.push({ key: `n:${n.id}`, kind: 'note', id: n.id, title: n.body.split('\n')[0].slice(0, 80), ymd, all: true, n });
   for (const m of (money.get(ymd) || [])) out.push(m);
   return out.filter((it) => tv.show[tvGroup(it.kind)] !== false);
 }
 
 const tvLook = (it) => `tv-k-${it.done ? 'done' : it.kind}`;
-const tvIcon = (it) => (it.kind === 'reminder' ? tvSvg('bell', 12, 2.5) : it.kind === 'todo' ? tvSvg('todo', 12, 2.5) : '');
+// The type icon on every block and chip: calendar = event, bell = reminder,
+// tick = to-do, baht = bill, G = Google Calendar.
+const TV_GLYPH = { bill: '฿', income: '฿', gcal: 'G' };
+function tvIcon(it, size = 12) {
+  const k = it.kind;
+  const svg = { event: 'calendar', reminder: 'bell', todo: 'todo', note: 'note', budget: 'wallet' }[k];
+  const name = { gcal: 'google', income: 'bill', event: 'calendar', reminder: 'bell' }[k] || k;
+  return `<span class="tv-ico tv-ico-${name}" data-ico="${name}" aria-hidden="true">${svg ? tvSvg(svg, size, 2.5) : `<span class="tv-glyph${k === 'gcal' ? ' is-g' : ''}">${TV_GLYPH[k]}</span>`}</span>`;
+}
 const tvWhen = (it) => {
-  if (it.all) return `${tvShortDate(it.ymd)} · all day`;
+  if (it.all) return it.last && it.last !== it.first ? `${tvShortDate(it.first)} – ${tvShortDate(it.last)} · all day` : `${tvShortDate(it.ymd)} · all day`;
   return `${tvShortDate(it.ymd)} · ${tvHm(it.s)}–${tvHm(it.e)}`;
 };
 const tvKeep = (it) => { tv.items.set(it.key, it); return escapeHtml(it.key); };
+// The second line of an all-day chip: the amount for a bill, "To-do" for a to-do.
+const tvChipSub = (it) => (it.amount ? it.amount : it.kind === 'todo' ? 'To-do' : '');
+const tvAria = (it) => `${it.title}, ${(TV_KIND_NAME[it.kind] || '').toLowerCase()}${it.amount ? `, ${it.amount}` : ''}, ${tvWhen(it)}`;
 
 // ---- Header band ----
 function tvRenderBand() {
   const todos = tv.mode === 'todos';
   tv.el.band.classList.toggle('is-todos', todos);
-  tv.el.calSw.setAttribute('aria-selected', String(!todos));
-  tv.el.todoSw.setAttribute('aria-selected', String(todos));
+  tv.el.calSw.hidden = !todos;
+  tv.el.todoSw.hidden = todos;
   const sel = tvSel();
-  const ref = tv.view === 'week' && !tv.miniOpen ? addDays(mondayOf(sel), 6) : sel;
+  const ref = tv.view === 'month' && tv.monthTop ? `${tv.monthTop}-01` : tv.view === 'week' && !tv.miniOpen ? addDays(mondayOf(sel), 6) : sel;
   const [y, m] = ymdParts(ref);
   tv.el.title.textContent = todos ? 'To-dos' : `${MONTHS_LONG[m - 1]}${y !== ymdParts(bangkokYmd())[0] ? ` ${y}` : ''}`;
   tv.el.title.parentElement.classList.toggle('is-long', !todos && tv.el.title.textContent.length >= 8);
@@ -196,6 +250,9 @@ function tvRenderBand() {
   const icon = { schedule: 'vschedule', day: 'vday', week: 'vweek', month: 'vmonth' }[tv.view];
   tv.el.viewBtn.innerHTML = tvSvg(icon, 20);
   tv.el.viewBtn.setAttribute('aria-label', `View: ${TV_VIEW_NAMES[tv.view]}`);
+  const v2 = !!(tasks.data && tasks.data.tasks_v2 === true);
+  tv.el.v2note.hidden = v2;
+  tv.el.v2note.textContent = v2 ? '' : 'Events, lists and bills need a database update (migration 039). Reminders, to-dos and notes still work.';
 }
 
 function tvRenderMini(money) {
@@ -252,7 +309,7 @@ function tvRenderStrip(days, money) {
   const spans = [];
   days.forEach((d, i) => {
     for (const it of tvDayItems(d, money).filter((x) => x.all)) {
-      const spanKey = it.kind === 'event' ? `e:${it.id}` : it.key;
+      const spanKey = it.spanKey || it.key;
       const prev = spans.find((s) => s.spanKey === spanKey && s.b === i - 1);
       if (prev) prev.b = i; else spans.push({ spanKey, it, a: i, b: i });
     }
@@ -272,17 +329,18 @@ function tvRenderStrip(days, money) {
     for (let i = s.a; i <= s.b; i++) hiddenPerDay[i] += 1;
     return false;
   });
-  const html = shown.map((s) => `<button type="button" class="tv-allday-item ${tvLook(s.it)}" data-tv-open="${tvKeep(s.it)}" style="left:calc(${(s.a * 100) / n}% + 1px);width:calc(${((s.b - s.a + 1) * 100) / n}% - 2px);top:${s.lane * 38}px"><span>${escapeHtml(s.it.title)}</span></button>`);
-  hiddenPerDay.forEach((k, i) => { if (k) html.push(`<button type="button" class="tv-allday-more" data-tv-sday="${days[i]}" style="left:calc(${(i * 100) / n}% + 1px);width:calc(${100 / n}% - 2px);top:76px">+${k}</button>`); });
-  tv.el.allday.style.height = `${spans.length ? Math.min(lanes.length, 3) * 38 : 8}px`;
+  // Each chip is a 44px-tall button (the hit area) around a 34px chip.
+  const html = shown.map((s) => `<button type="button" class="tv-allday-item" data-tv-open="${tvKeep(s.it)}" aria-label="${escapeHtml(tvAria(s.it))}" style="left:${(s.a * 100) / n}%;width:${((s.b - s.a + 1) * 100) / n}%;top:${s.lane * 44}px"><span class="tv-allday-v ${tvLook(s.it)}"><span class="tv-chip-1">${tvIcon(s.it, 11)}<span class="tv-chip-t">${escapeHtml(s.it.title)}</span></span>${tvChipSub(s.it) ? `<span class="tv-chip-2">${escapeHtml(tvChipSub(s.it))}</span>` : ''}</span></button>`);
+  hiddenPerDay.forEach((k, i) => { if (k) html.push(`<button type="button" class="tv-allday-more" data-tv-sday="${days[i]}" aria-label="${k} more on ${tvShortDate(days[i])}" style="left:${(i * 100) / n}%;width:${100 / n}%;top:88px"><span class="tv-allday-v">+${k}</span></button>`); });
+  tv.el.allday.style.height = `${spans.length ? Math.min(lanes.length, 3) * 44 : 8}px`;
   tv.el.allday.innerHTML = html.join('');
 }
 
 function tvRenderLegend() {
   tv.el.legend.hidden = tv.mode !== 'cal' || !tv.legend;
   if (tv.el.legend.hidden) return;
-  const L = [['Gym', 'reminder', 'reminder'], ['To-do', 'to-do', 'todo'], ['Dentist', 'Google', 'event'], ['Paid', 'done', 'done']];
-  tv.el.legend.innerHTML = `<span class="tv-legend-list">${L.map(([sample, label, k]) => `<span class="tv-legend-item"><span class="tv-legend-chip tv-k-${k}">${sample}</span>${label}</span>`).join('')}</span>
+  const L = [['Stand-up', 'event', 'event'], ['Gym', 'reminder', 'reminder'], ['Charger', 'to-do', 'todo'], ['Rent', 'bill', 'bill'], ['Dentist', 'Google', 'gcal'], ['Paid', 'done', 'done']];
+  tv.el.legend.innerHTML = `<span class="tv-legend-list">${L.map(([sample, label, k]) => `<span class="tv-legend-item"><span class="tv-legend-chip tv-k-${k}">${k === 'done' ? '' : tvIcon({ kind: k }, 11)}${sample}</span>${label}</span>`).join('')}</span>
     <button type="button" class="tv-legend-close" id="tv-legend-close" aria-label="Hide the legend">${tvSvg('x', 20)}</button>`;
 }
 
@@ -312,10 +370,14 @@ function tvRenderGrid(days, money) {
     if (cluster.length) flush();
     for (const it of timed) {
       const w = 100 / n / it.lanes;
-      const top = TV_TOP + (it.s / 60) * TV_PX;
-      const h = Math.max(28, ((it.e - it.s) / 60) * TV_PX - 2);
-      const sub = n <= 3 ? `<span class="tv-block-sub">${tvHm(it.s)}–${tvHm(it.e)}</span>` : '';
-      blocks.push(`<button type="button" class="tv-block ${tvLook(it)}" data-tv-open="${tvKeep(it)}" aria-label="${escapeHtml(`${it.title}, ${tvWhen(it)}`)}" style="left:calc(${(ci * 100) / n + it.lane * w}% + 2px);width:calc(${w}% - 4px);top:${top}px;height:${h}px"><span class="tv-block-title">${tvIcon(it)}<span>${escapeHtml(it.title)}</span></span>${sub}</button>`);
+      // The chip looks as the board draws it (a reminder is a 20px pill, an event at least 22px);
+      // the button around it is at least 44px tall so it is easy to tap.
+      const hv = it.kind === 'reminder' && !it.done ? 20 : Math.max(22, ((it.e - it.s) / 60) * TV_PX - 2);
+      const pad = Math.max(0, (44 - hv) / 2);
+      const top = TV_TOP + (it.s / 60) * TV_PX - pad;
+      const showSub = (it.kind === 'event' || it.kind === 'gcal') || n <= 3;
+      const sub = showSub ? `<span class="tv-block-sub">${tvRangeShort(it.s, it.e, n <= 3)}</span>` : '';
+      blocks.push(`<button type="button" class="tv-block" data-lanes="${it.lanes}" data-tv-open="${tvKeep(it)}" aria-label="${escapeHtml(tvAria(it))}" style="left:calc(${(ci * 100) / n + it.lane * w}% + 1px);width:calc(${w}% - 2px);top:${top}px;height:${hv + 2 * pad}px"><span class="tv-block-v ${tvLook(it)}" style="top:${pad}px;bottom:${pad}px"><span class="tv-block-title">${tvIcon(it)}<span class="tv-block-t">${escapeHtml(it.title)}</span></span>${sub}</span></button>`);
     }
   });
   let now = '';
@@ -324,7 +386,7 @@ function tvRenderGrid(days, money) {
     const nm = tvMin(new Date().toISOString());
     now = `<div class="tv-now" aria-hidden="true" style="left:${(ti * 100) / n}%;width:${100 / n}%;top:${TV_TOP + (nm / 60) * TV_PX - 1}px"></div>`;
   }
-  tv.el.week.innerHTML = `<div class="tv-grid" style="height:${TV_TOP + 24 * TV_PX + 8}px">${hours}<div class="tv-cols">${vlines}${blocks.join('')}${now}</div></div>`;
+  tv.el.week.innerHTML = `<div class="tv-grid" style="height:${TV_TOP + 24 * TV_PX + 8}px">${hours}<div class="tv-cols">${vlines}${tvSlotHtml(days)}${blocks.join('')}${now}</div></div>`;
   // Open near the current time once per view and week.
   const key = `${tv.view}:${days[0]}`;
   if (tv.scrolled !== key && !tv.el.week.hidden && !document.getElementById('tab-tasks').hidden) {
@@ -352,35 +414,117 @@ function tvRenderSchedule(money) {
       lastMonth = ymd.slice(0, 7);
     }
     const boxes = its.length
-      ? its.map((it) => `<button type="button" class="tv-item ${tvLook(it)}" data-tv-kind="${it.kind}" data-tv-open="${tvKeep(it)}"><span class="tv-title">${escapeHtml(it.title)}</span><span class="tv-when">${it.all ? 'All day' : `${tvHm(it.s)}–${tvHm(it.e)}`}${it.amount ? ` · ${it.amount}` : ''}${it.kind === 'note' ? ' · Note' : ''}</span></button>`).join('')
-      : '<button type="button" class="tv-item tv-k-empty" data-tv-fab><span class="tv-title">Nothing planned</span><span class="tv-when">Tap + to add a reminder</span></button>';
+      ? its.map((it) => `<button type="button" class="tv-item ${tvLook(it)}" data-tv-kind="${it.kind}" data-tv-open="${tvKeep(it)}"><span class="tv-row1">${tvIcon(it, 14)}<span class="tv-title">${escapeHtml(it.title)}</span></span><span class="tv-when">${it.all ? (it.kind === 'todo' ? 'To-do' : 'All day') : `${tvHm(it.s)}–${tvHm(it.e)}`}${it.amount ? ` · ${it.amount}` : ''}${it.kind === 'note' ? ' · Note' : ''}</span></button>`).join('')
+      : '<button type="button" class="tv-item tv-k-empty" data-tv-fab><span class="tv-title">Nothing planned</span><span class="tv-when">Tap + to add an event</span></button>';
     out.push(`<section class="tv-day${ymd === today ? ' is-today' : ''}" data-ymd="${ymd}"><button type="button" class="tv-date" data-tv-sday="${ymd}" aria-label="${tvShortDate(ymd)}"><span class="tv-wd">${WEEKDAY_SHORT[weekdayOf(ymd)]}</span><span class="tv-n">${Number(ymd.slice(8))}</span></button><div class="tv-items">${boxes}</div></section>`);
   }
   tv.el.schedule.innerHTML = out.join('');
 }
 
-// ---- Month ----
+// ---- Month: one continuous scroll ----
+// The selected month and the next one (December runs on into January), each
+// under its own inline label; a sentinel at the end loads the month after
+// that. The header title follows the month on screen.
+const TV_MAX_MONTHS = 14;
+const tvMonthFirst = (sel, k) => { const [y, m] = ymdParts(sel); return new Date(Date.UTC(y, m - 1 + k, 1)).toISOString().slice(0, 10); };
+const tvMonthName = (ymd) => { const [y, m] = ymdParts(ymd); return `${MONTHS_LONG[m - 1]}${y !== ymdParts(bangkokYmd())[0] ? ` ${y}` : ''}`; };
+// Month cells show amounts without the baht sign (the baht glyph is the icon).
+const tvCellText = (it) => (it.amount ? it.amount.replace('฿', '') : it.title);
 function tvRenderMonth(money) {
   const sel = tvSel();
-  const [y, m] = ymdParts(sel);
-  const first = `${sel.slice(0, 8)}01`;
-  const lead = (weekdayOf(first) + 6) % 7;
-  const len = tvMonthLen(y, m);
+  const key = sel.slice(0, 7);
+  const fresh = tv.monthKey !== key;
+  if (fresh) { tv.monthKey = key; tv.monthCount = 2; tv.monthTop = key; }
   const today = bangkokYmd();
-  const cells = [];
-  for (let i = 0; i < lead; i++) cells.push('<span class="tv-mcell is-blank" aria-hidden="true"></span>');
-  for (let d = 1; d <= len; d++) {
-    const ymd = `${sel.slice(0, 8)}${String(d).padStart(2, '0')}`;
-    const its = tvDayItems(ymd, money);
-    const cls = ymd === today ? ' is-today' : '';
-    let body = '';
-    if (its.length && tv.density === 'titles') body = its.slice(0, 3).map((it) => `<span class="tv-mchip ${tvLook(it)}">${escapeHtml(it.title)}</span>`).join('') + (its.length > 3 ? `<span class="tv-more">+${its.length - 3}</span>` : '');
-    else if (its.length && tv.density === 'bars') body = `<span class="tv-mbars">${its.slice(0, 4).map((it) => `<i class="tv-dot-${it.done ? 'done' : it.kind}"></i>`).join('')}</span>`;
-    else if (its.length) body = `<span class="tv-mdots">${its.slice(0, 4).map((it) => `<i class="tv-dot-${it.done ? 'done' : it.kind}"></i>`).join('')}</span>`;
-    cells.push(`<button type="button" class="tv-mcell" data-tv-mday="${ymd}" aria-label="${tvShortDate(ymd)}${its.length ? `, ${its.length} item${its.length === 1 ? '' : 's'}` : ''}"><span class="tv-mn${cls}">${d}</span>${body}</button>`);
+  const gridEnd = addDays(tvMonthFirst(sel, tv.monthCount), -1);
+  let rowStart = mondayOf(tvMonthFirst(sel, 0));
+  const sections = [];
+  for (let k = 0; k < tv.monthCount; k++) {
+    const first = tvMonthFirst(sel, k);
+    const last = addDays(tvMonthFirst(sel, k + 1), -1);
+    const rows = [];
+    do {
+      for (let i = 0; i < 7; i++) {
+        const ymd = addDays(rowStart, i);
+        if (ymd > gridEnd) { rows.push('<span class="tv-mcell is-blank" aria-hidden="true"></span>'); continue; }
+        const its = tvDayItems(ymd, money);
+        const cls = `${ymd === today ? ' is-today' : ''}${ymd > last ? ' is-next' : ''}`;
+        let body = '';
+        if (its.length && tv.density === 'titles') body = its.slice(0, 3).map((it) => `<span class="tv-mchip ${tvLook(it)}">${tvIcon(it, 10)}<span class="tv-mchip-t">${escapeHtml(tvCellText(it))}</span></span>`).join('') + (its.length > 3 ? `<span class="tv-more">+${its.length - 3}</span>` : '');
+        else if (its.length && tv.density === 'bars') body = `<span class="tv-mbars">${its.slice(0, 4).map((it) => `<i class="tv-dot-${it.done ? 'done' : it.kind}"></i>`).join('')}</span>`;
+        else if (its.length) body = `<span class="tv-mdots">${its.slice(0, 4).map((it) => `<i class="tv-dot-${it.done ? 'done' : it.kind}"></i>`).join('')}</span>`;
+        rows.push(`<button type="button" class="tv-mcell" data-tv-mday="${ymd}" aria-label="${tvShortDate(ymd)}${its.length ? `, ${its.length} item${its.length === 1 ? '' : 's'}` : ''}"><span class="tv-mn${cls}">${Number(ymd.slice(8))}</span>${body}</button>`);
+      }
+      rowStart = addDays(rowStart, 7);
+    } while (rowStart <= last);
+    sections.push(`<h3 class="tv-mlabel" data-tv-month="${first.slice(0, 7)}">${tvMonthName(first)}</h3><div class="tv-mgrid tv-density-${tv.density}">${rows.join('')}</div>`);
   }
-  while (cells.length % 7) cells.push('<span class="tv-mcell is-blank" aria-hidden="true"></span>');
-  tv.el.month.innerHTML = `<div class="tv-mheads" aria-hidden="true">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((x) => `<span>${x}</span>`).join('')}</div><div class="tv-mgrid tv-density-${tv.density}">${cells.join('')}</div>`;
+  tv.el.month.innerHTML = `<div class="tv-mheads" aria-hidden="true">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((x) => `<span>${x}</span>`).join('')}</div>${sections.join('')}<div class="tv-msentinel" id="tv-msentinel" aria-hidden="true"></div>`;
+  if (fresh && !document.getElementById('tab-tasks').hidden) window.scrollTo(0, 0);
+  tvWatchMonth();
+}
+let tvMonthIO = null;
+function tvWatchMonth() {
+  if (tvMonthIO) { tvMonthIO.disconnect(); tvMonthIO = null; }
+  const sentinel = document.getElementById('tv-msentinel');
+  if (!sentinel || typeof IntersectionObserver === 'undefined') return;
+  tvMonthIO = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) tvMonthMore(); }, { rootMargin: '0px 0px 700px 0px' });
+  tvMonthIO.observe(sentinel);
+}
+// Load the month after the last one shown (a GET for the days not loaded yet).
+async function tvMonthMore() {
+  if (tv.monthLoading || tv.view !== 'month' || tv.mode !== 'cal' || tv.monthCount >= TV_MAX_MONTHS || !tasks.data) return;
+  tv.monthLoading = true;
+  const data = tasks.data;
+  try {
+    const need = tvMonthFirst(tvSel(), tv.monthCount + 1);
+    if (data.end < need) {
+      const more = await fetchTasksRange(data.end, need);
+      if (tasks.data !== data) return;
+      const merge = (list, add, id) => { const seen = new Set(list.map(id)); add.forEach((x) => { if (!seen.has(id(x))) list.push(x); }); };
+      merge(data.reminders, more.reminders, (r) => r.id);
+      merge(data.occurrences, more.occurrences, (o) => `${o.reminder_id}|${o.at}`);
+      merge(data.notes, more.notes, (n) => n.id);
+      if (Array.isArray(data.events) && Array.isArray(more.events)) merge(data.events, more.events, (e) => `${e.id}|${e.start}`);
+      data.end = need;
+    }
+    tv.monthCount += 1;
+    renderTasksView();
+  } catch (error) {
+    // The sentinel stays; the next scroll tries again.
+  } finally {
+    tv.monthLoading = false;
+  }
+}
+// The title follows the month whose label last passed under the header.
+let tvScrollQueued = false;
+window.addEventListener('scroll', () => {
+  if (tvScrollQueued || tv.view !== 'month' || tv.mode !== 'cal' || document.getElementById('tab-tasks').hidden) return;
+  tvScrollQueued = true;
+  requestAnimationFrame(() => {
+    tvScrollQueued = false;
+    const edge = tv.el.band.getBoundingClientRect().bottom + 1;
+    let top = null;
+    for (const l of tv.el.month.querySelectorAll('.tv-mlabel')) { if (l.getBoundingClientRect().top <= edge) top = l.dataset.tvMonth; else break; }
+    top = top || tv.monthKey;
+    if (top && top !== tv.monthTop) { tv.monthTop = top; tvRenderBand(); }
+  });
+}, { passive: true });
+
+// The Today button shows only while today is off screen: Week and Day watch
+// today's date in the strip, Month its cell, Schedule its day.
+let tvTodayIO = null;
+function tvWatchToday() {
+  if (tvTodayIO) { tvTodayIO.disconnect(); tvTodayIO = null; }
+  if (tv.mode !== 'cal') { tv.el.today.hidden = true; return; }
+  const sel = tvSel();
+  const target = tv.view === 'month' ? tv.el.month.querySelector('.tv-mn.is-today')
+    : tv.view === 'schedule' ? tv.el.schedule.querySelector('.tv-day.is-today')
+      : (tv.view === 'day' && sel !== bangkokYmd()) ? null : tv.el.strip.querySelector('.tv-strip-n.is-today');
+  if (!target || typeof IntersectionObserver === 'undefined') { tv.el.today.hidden = false; return; }
+  const top = tv.view === 'month' || tv.view === 'schedule' ? Math.round(tv.el.band.getBoundingClientRect().bottom) : 0; // the strip sits inside the sticky band
+  tvTodayIO = new IntersectionObserver((es) => { tv.el.today.hidden = es[es.length - 1].isIntersecting; }, { rootMargin: `-${top}px 0px -64px 0px` });
+  tvTodayIO.observe(target);
 }
 
 // ---- To-dos page ----
@@ -404,7 +548,7 @@ function tvTodoRow(r) {
   </div>`;
 }
 function tvRenderTodos() {
-  const all = tasks.data.reminders.filter(isMine);
+  const all = tasks.data.reminders.filter((r) => isMine(r) && !['event', 'bill'].includes(reminderKind(r)));
   const cats = [...new Set(all.map((r) => r.category).filter((c) => c && CATEGORY_LABELS[c]))];
   if (tv.todoTab !== 'all' && !cats.includes(tv.todoTab)) tv.todoTab = 'all';
   const tabs = [['all', 'My to-dos'], ...cats.map((c) => [c, CATEGORY_LABELS[c]])];
@@ -437,6 +581,7 @@ function renderTasksView() {
     cachedGet(`/recurring/${lineUserId}`).then((r) => { tv.money = Array.isArray(r.recurring) ? r.recurring : []; renderTasksView(); }).catch(() => { tv.money = []; });
   }
   tv.items = new Map();
+  tv.multi = tvBuildMulti();
   const money = tvMoneyDays();
   const days = tvDays();
   const cal = tv.mode === 'cal';
@@ -447,20 +592,22 @@ function renderTasksView() {
   tv.el.tabs.hidden = cal;
   tv.el.cal.hidden = !cal;
   tv.el.todos.hidden = cal;
-  tv.el.today.hidden = !cal;
   tv.el.schedule.hidden = !cal || tv.view !== 'schedule';
   tv.el.week.hidden = !cal || !(tv.view === 'week' || tv.view === 'day');
   tv.el.month.hidden = !cal || tv.view !== 'month';
-  if (!cal) { tvRenderTodos(); return; }
+  if (!cal) { tvRenderTodos(); tvWatchToday(); return; }
   if (tv.view === 'schedule') tvRenderSchedule(money);
   else if (tv.view === 'month') tvRenderMonth(money);
   else tvRenderGrid(days, money);
+  tvRenderBand();
+  tvWatchToday();
 }
 
 function setTasksView(view) {
   tv.view = TV_VIEW_NAMES[view] ? view : 'week';
   tv.mode = 'cal';
   tv.miniOpen = false;
+  tv.monthKey = null; // Month starts fresh: this month and the next, scrolled to the top
   if (tv.view !== 'day') tvSave('tasksView', tv.view);
   tvSave('tasksMode', 'cal');
   renderTasksView();
@@ -522,7 +669,7 @@ tv.el.menu.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeT
 tv.el.viewBtn.addEventListener('click', () => (tv.el.menu.hidden ? openTvMenu() : closeTvMenu()));
 
 // ---- Burger drawer ----
-const TV_FILTERS = [['yours', 'Yours', 'To-dos, reminders and notes'], ['money', 'Money dates', 'Bills, salary, budget dates'], ['cal', 'Google Calendar', 'Read only']];
+const TV_FILTERS = [['yours', 'Yours', 'Events, reminders, to-dos and notes'], ['money', 'Money dates', 'Bills, salary, budget dates'], ['cal', 'Google Calendar', 'Read only']];
 function renderTvDrawer() {
   document.getElementById('tasks-drawer-filters').innerHTML = TV_FILTERS.map(([k, label, sub]) => `<button type="button" class="tasks-drawer-row tv-filter tv-filter-${k}" role="checkbox" aria-checked="${tv.show[k] !== false}" data-tv-show="${k}"><span class="tv-box">${tv.show[k] !== false ? tvSvg('check', 16, 3) : ''}</span><span class="tv-filter-text"><span>${label}</span><span class="tv-filter-sub">${sub}</span></span></button>`).join('');
 }
@@ -549,48 +696,9 @@ document.getElementById('tasks-drawer-look').addEventListener('click', () => {
 });
 document.getElementById('tasks-drawer-settings').addEventListener('click', () => { tv.el.drawer.hidden = true; switchTab('settings'); });
 
-// ---- + speed dial ----
-function closeTvFab() { tv.el.fab.hidden = true; }
-function openTvFab() {
-  const items = [['note', 'Note', 'note'], ['bill', 'Bill to pay', 'bill'], ['todo', 'To-do', 'todo'], ['reminder', 'Reminder', 'bell']];
-  tv.el.fab.innerHTML = `<button type="button" class="tv-pop-scrim is-dim" data-tv-close aria-label="Close menu"></button>
-    <div class="tv-fab-col">${items.map(([k, label, icon], i) => `<button type="button" class="tv-fab-item${i === items.length - 1 ? ' is-primary' : ''}" data-tv-add="${k}">${tvSvg(icon, 24)}${label}</button>`).join('')}
-    <button type="button" class="tv-fab-close" data-tv-close aria-label="Close" aria-expanded="true">${tvSvg('x', 24)}</button></div>`;
-  tv.el.fab.hidden = false;
-  tv.el.fab.querySelector('.tv-fab-item').focus();
-}
-function tvOpenBill() {
-  openTaskModal(null);
-  t.title.value = 'Pay ';
-  t.timeInput.value = '09:00';
-  if (!t.dateInput.value) t.dateInput.value = tvSel() < bangkokYmd() ? bangkokYmd() : tvSel();
-  t.repeat.value = 'monthly';
-  setRepeatMode('repeat');
-  setImportance(1);
-  setTimeout(() => { t.title.focus(); t.title.setSelectionRange(4, 4); }, 60);
-}
-tv.el.fab.addEventListener('click', (e) => {
-  const a = e.target.closest('[data-tv-add]');
-  if (e.target.closest('[data-tv-close]')) { closeTvFab(); return; }
-  if (!a) return;
-  closeTvFab();
-  const k = a.dataset.tvAdd;
-  if (k === 'note') openNoteModal(null);
-  else if (k === 'bill') tvOpenBill();
-  else if (k === 'todo') openTvQuickAdd({});
-  else openTvQuickAdd({ time: '09:00', ymd: tvSel() < bangkokYmd() ? bangkokYmd() : tvSel() });
-});
-tv.el.fab.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeTvFab(); });
-// The + on Tasks: the speed dial on the calendar, a new to-do on the To-dos page.
-// eslint-disable-next-line no-func-assign
-openTasksAddMenu = function openTasksAddMenuFinal() {
-  if (tv.mode === 'todos') openTvQuickAdd({ category: tv.todoTab !== 'all' ? tv.todoTab : null });
-  else openTvFab();
-};
-
 // ---- Item detail page ----
 const TV_PINGS = [[0], [0, 30, 90], [0, 15, 45, 90, 180]];
-const TV_PING_SUB = ['Once, with Done and Snooze buttons', 'Important: follows up at +30 and +90 min until Done', 'Must not miss: follows up at +15, +45, +90 and +180 min until Done'];
+const TV_PING_SUB = ['Once, with Done and Snooze buttons', 'Important: follows up at +30 and +90 min until Done', 'Urgent: follows up at +15, +45, +90 and +180 min until Done'];
 let tvDetailItem = null;
 function tvRow(icon, main, sub) { return `<div class="tv-drow"><span class="tv-drow-icon">${tvSvg(icon, 20)}</span><span class="tv-drow-text"><span class="tv-drow-main">${escapeHtml(main)}</span>${sub ? `<span class="tv-drow-sub">${escapeHtml(sub)}</span>` : ''}</span></div>`; }
 function openTvDetail(it) {
@@ -613,14 +721,22 @@ function openTvDetail(it) {
       if (it.kind === 'reminder') actions.push(...(done ? [['Reopen', true, 'reopen']] : [['Snooze 15 min', false, 'snooze'], ['Done', true, 'done']]));
       else actions.push(['Open in To-dos', false, 'todos'], [done ? 'Mark not done' : 'Mark done', true, done ? 'reopen' : 'done']);
     }
-  } else if (it.kind === 'event') {
+  } else if (it.kind === 'gcal') {
     rows.push(tvRow('gcal', 'Google Calendar', 'Read only. Edit it in Google Calendar.'));
+  } else if (it.kind === 'event') {
+    // Events are never ticked done and never late: no Done or Snooze here.
+    editable = isMine(r);
+    if (r.details) rows.push(tvRow('note', r.details, 'Notes'));
+    if (r.list_name) rows.push(tvRow('tag', r.list_name, 'List'));
+    if (r.repeat && r.repeat !== 'none') rows.push(tvRow('repeat', REPEAT_LABELS[r.repeat], 'Repeats'));
+    if (r.alert_minutes !== null && r.alert_minutes !== undefined) rows.push(tvRow('bell', r.alert_minutes === 0 ? 'At the time of the event' : r.alert_minutes > 0 ? `${r.alert_minutes} min before` : `${-r.alert_minutes} min after`, 'Alert'));
   } else if (it.kind === 'note') {
     editable = true;
     when = `${tvShortDate(it.ymd)} · note`;
     rows.push(tvRow('note', it.n.body, 'Note'));
   } else if (it.kind === 'bill' || it.kind === 'income') {
     const rule = it.rule;
+    editable = it.kind === 'bill';
     if (rule.categories?.name) rows.push(tvRow('tag', rule.categories.name, 'Category'));
     const day = Number(it.ymd.slice(8));
     rows.push(tvRow('repeat', { monthly: `Monthly on day ${day}`, weekly: `Weekly on ${TV_WDL[weekdayOf(it.ymd)]}`, yearly: 'Every year' }[rule.frequency] || 'Repeats', rule.track_only ? 'Subscription you track' : 'Logged for you on the day'));
@@ -634,7 +750,7 @@ function openTvDetail(it) {
     actions.push(['Open Budgets', true, 'budgets']);
   }
   tv.el.detail.innerHTML = `<div class="tv-page-top"><button type="button" class="tv-round" data-tv-dclose aria-label="Close">${tvSvg('x', 24)}</button>
-      ${editable ? `<span class="tv-page-caps"><button type="button" data-tv-dedit aria-label="Edit">${tvSvg('pencil', 20)}</button>${it.kind === 'reminder' || it.kind === 'todo' ? `<button type="button" data-tv-dmore aria-label="More actions">${tvSvg('more', 20)}</button>` : ''}</span>` : ''}</div>
+      ${editable ? `<span class="tv-page-caps"><button type="button" data-tv-dedit aria-label="Edit">${tvSvg('pencil', 20)}</button>${it.kind === 'reminder' || it.kind === 'todo' || it.kind === 'event' ? `<button type="button" data-tv-dmore aria-label="More actions">${tvSvg('more', 20)}</button>` : ''}</span>` : ''}</div>
     <div class="tv-page-body">
       <div class="tv-dhead"><span class="tv-swatch ${tvLook(it)}"></span><div><h2 class="tv-dtitle${it.done ? ' is-done' : ''}" id="tasks-detail-title">${escapeHtml(it.title)}</h2><span class="tv-dwhen">${escapeHtml(when)}</span></div></div>
       <div class="tv-drows">${rows.join('')}</div>
@@ -661,8 +777,11 @@ async function tvDetailAction(act) {
     else if (act === 'budgets') switchTab('budgets');
     else if (act === 'paid') {
       const paid = !it.rule.pay_status.paid;
-      await apiRequest(`/recurring/${lineUserId}/${it.rule.id}/paid`, { method: 'PATCH', body: JSON.stringify({ paid }) });
-      showToast({ title: paid ? `Paid: ${it.title}` : `Marked unpaid: ${it.title}` });
+      const out = await apiRequest(`/recurring/${lineUserId}/${it.rule.id}/paid`, { method: 'PATCH', body: JSON.stringify({ paid }) });
+      const tid = out && out.transaction_id;
+      const restore = out && out.restore;
+      const flip = async (to) => { await apiRequest(`/recurring/${lineUserId}/${it.rule.id}/paid`, { method: 'PATCH', body: JSON.stringify(to ? { paid: true } : { paid: false, ...(tid ? { transaction_id: tid } : {}), ...(restore ? { restore } : {}) }) }); tv.moneyFor = null; renderTasksView(); };
+      showToast({ title: paid ? `Paid: ${it.title}` : `Marked unpaid: ${it.title}`, description: paid && tid ? 'The expense is logged.' : '', undo: () => flip(!paid) });
       tv.moneyFor = null;
       renderTasksView();
     }
@@ -676,12 +795,13 @@ tv.el.detail.addEventListener('click', (e) => {
   if (e.target.closest('[data-tv-dedit]') && it) {
     closeTvDetail();
     if (it.kind === 'note') openNoteModal(it.n);
+    else if (it.kind === 'bill') openTasksSheet({ rule: it.rule });
     else openTaskModal(tasks.data.reminders.find((x) => x.id === it.id) || it.r);
     return;
   }
   if (e.target.closest('[data-tv-dmore]') && it) {
     openActionSheet({ title: it.title, actions: [
-      { icon: 'pencil', title: 'Edit', hint: 'Title, time, repeat, how hard to remind', run: () => { closeTvDetail(); openTaskModal(tasks.data.reminders.find((x) => x.id === it.id) || it.r); } },
+      { icon: 'pencil', title: 'Edit', hint: 'Title, time, repeat, list', run: () => { closeTvDetail(); openTaskModal(tasks.data.reminders.find((x) => x.id === it.id) || it.r); } },
       { icon: 'trash', title: 'Delete', hint: 'Removes it and its LINE reminders', danger: true, run: async () => {
         if (!(await confirmAction(`Delete "${it.title}"?`, 'Delete'))) return;
         closeTvDetail();
@@ -696,173 +816,6 @@ tv.el.detail.addEventListener('click', (e) => {
   if (a) tvDetailAction(a.dataset.tvAct);
 });
 tv.el.detail.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeTvDetail(); });
-
-// ---- Quick add (to-do or reminder) with the date and time sheet ----
-const TV_LEVELS = [['Normal', 'One LINE ping, with Done and Snooze 15 min.'], ['Important', 'Pings at the time, then +30 and +90 min, until you tap Done.'], ['Must not miss', 'Pings at the time, then +15, +45, +90 and +180 min, until you tap Done. For rent, card payments and anything with a late fee.']];
-const TV_TIMES = [null, '09:00', '12:00', '18:00'];
-let tvQ = null; // { title, details, showDetails, ymd, time, repeat, importance, category }
-let tvDs = null; // date sheet draft { ymd, month, time, repeat, importance }
-const tvEl = { qa: document.getElementById('tasks-qa'), ds: document.getElementById('tasks-ds'), rp: document.getElementById('tasks-rp') };
-
-// Reads a date and time out of the typed title ("call mom fri 9am").
-function tvParse(text) {
-  const out = {};
-  let s = ` ${(text || '').toLowerCase()} `;
-  let m = s.match(/\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/);
-  if (m) { let h = Number(m[1]) % 12; if (m[3] === 'pm') h += 12; out.time = `${String(h).padStart(2, '0')}:${m[2] || '00'}`; s = s.replace(m[0], ' '); } else { m = s.match(/\b([01]?\d|2[0-3]):([0-5]\d)\b/); if (m) out.time = `${m[1].padStart(2, '0')}:${m[2]}`; }
-  const today = bangkokYmd();
-  if (/\btoday\b|วันนี้/.test(s)) out.ymd = today;
-  else if (/\b(tomorrow|tmr)\b|พรุ่งนี้/.test(s)) out.ymd = addDays(today, 1);
-  else {
-    const W = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
-    for (let n = 0; n < 7; n++) {
-      if (new RegExp(`\\b${W[n]}[a-z]*\\b`).test(s)) { let d = addDays(today, 1); while (weekdayOf(d) !== n) d = addDays(d, 1); out.ymd = d; break; }
-    }
-  }
-  return out;
-}
-function tvRepeatLabel(rep, ymd) {
-  const d = ymd || bangkokYmd();
-  return { none: 'Does not repeat', daily: 'Every day', weekdays: 'Weekdays (Mon – Fri)', weekly: `Every week on ${TV_WDL[weekdayOf(d)]}`, monthly: `Every month on day ${Number(d.slice(8))}` }[rep];
-}
-function openTvQuickAdd({ ymd = null, time = null, category = null } = {}) {
-  tvQ = { title: '', details: '', showDetails: false, ymd, time, repeat: 'none', importance: 0, category };
-  renderTvQuickAdd();
-  tvEl.qa.hidden = false;
-  tvEl.qa.querySelector('#tv-qa-title').focus();
-}
-function closeTvQuickAdd() { tvEl.qa.hidden = true; tvQ = null; }
-function renderTvQuickAdd(focusKeep) {
-  const q = tvQ;
-  const pf = tvParse(q.title);
-  const found = [];
-  if (pf.ymd && pf.ymd !== q.ymd) found.push([tvRel(pf.ymd), 'ymd']);
-  if (pf.time && pf.time !== q.time) found.push([pf.time, 'time']);
-  const dateLabel = q.ymd || q.time ? `${tvRel(q.ymd || bangkokYmd())}${q.time ? `, ${q.time}` : ''}${q.repeat !== 'none' ? ' · repeats' : ''}` : '';
-  tvEl.qa.innerHTML = `<button type="button" class="tv-sheet-scrim" data-tv-qclose aria-label="Close"></button>
-  <div class="tv-sheet tv-qa" role="dialog" aria-label="New to-do or reminder"><span class="tv-handle" aria-hidden="true"></span>
-    <label class="tv-qa-field"><span class="sr-only">To-do</span><input type="text" id="tv-qa-title" maxlength="200" placeholder="Try: call the bank fri 9am" value="${escapeHtml(q.title)}" autocomplete="off" enterkeyhint="done"></label>
-    ${q.showDetails ? `<label class="tv-qa-field is-details"><span class="sr-only">Details</span><input type="text" id="tv-qa-details" maxlength="1000" placeholder="Add details" value="${escapeHtml(q.details)}" autocomplete="off"></label>` : ''}
-    ${found.length ? `<div class="tv-found" aria-live="polite"><span class="tv-found-label">${tvSvg('sparkles', 16)}Muek found</span>${found.map(([label, k]) => `<button type="button" class="tv-found-chip" data-tv-found="${k}">+ ${escapeHtml(label)}</button>`).join('')}<button type="button" class="tv-found-all" data-tv-found="all">Apply all</button></div>` : ''}
-    ${dateLabel ? `<span class="tv-qa-date">${tvSvg(q.time ? 'bell' : 'clock', 18)}${escapeHtml(dateLabel)}<button type="button" class="tv-qa-x" data-tv-qclear aria-label="Remove date">${tvSvg('x', 18)}</button></span>` : ''}
-    <p class="tv-qa-error" id="tv-qa-error" role="alert" hidden></p>
-    <div class="tv-qa-bar">
-      <button type="button" class="tv-qa-tool" data-tv-qdetails aria-pressed="${q.showDetails}" aria-label="Add details">${tvSvg('details', 22)}</button>
-      <button type="button" class="tv-qa-tool" data-tv-qdate aria-label="Date and time">${tvSvg('clock', 22)}</button>
-      <span class="tv-qa-gap"></span>
-      <button type="button" class="tv-qa-save" id="tv-qa-save" data-tv-qsave aria-disabled="${!q.title.trim()}">Save</button>
-    </div>
-  </div>`;
-  if (focusKeep) {
-    const inp = tvEl.qa.querySelector(focusKeep);
-    if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
-  }
-}
-async function tvSaveQuickAdd() {
-  const q = tvQ;
-  if (!q || !q.title.trim()) return;
-  const err = tvEl.qa.querySelector('#tv-qa-error');
-  const remindAt = q.time ? toRemindAt(q.ymd || bangkokYmd(), q.time) : (q.ymd ? toRemindAt(q.ymd, '09:00') : null);
-  if (remindAt && new Date(remindAt) < new Date() && q.repeat === 'none') { err.textContent = 'That time has passed. Pick a later one.'; err.hidden = false; return; }
-  const body = { title: q.title.trim(), details: q.details.trim() || null, category: q.category || null, importance: remindAt ? q.importance : 0, repeat: remindAt ? q.repeat : 'none', remind_at: remindAt };
-  const save = tvEl.qa.querySelector('#tv-qa-save');
-  save.disabled = true;
-  try {
-    await apiRequest(`/reminders/${lineUserId}`, { method: 'POST', body: JSON.stringify(body) });
-    closeTvQuickAdd();
-    showToast({ title: remindAt ? `Reminder set for ${bkkTime(remindAt)}${bkkYmdOf(remindAt) !== bangkokYmd() ? `, ${tvShortDate(bkkYmdOf(remindAt))}` : ''}` : 'To-do added' });
-    await reloadTasks();
-  } catch (error) {
-    err.textContent = plainError(error);
-    err.hidden = false;
-    save.disabled = false;
-  }
-}
-tvEl.qa.addEventListener('input', (e) => {
-  if (!tvQ) return;
-  if (e.target.id === 'tv-qa-title') { tvQ.title = e.target.value; renderTvQuickAdd('#tv-qa-title'); }
-  if (e.target.id === 'tv-qa-details') tvQ.details = e.target.value;
-});
-tvEl.qa.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeTvQuickAdd(); if (e.key === 'Enter' && e.target.id === 'tv-qa-title') { e.preventDefault(); tvSaveQuickAdd(); } });
-tvEl.qa.addEventListener('click', (e) => {
-  const q = tvQ;
-  if (!q) return;
-  if (e.target.closest('[data-tv-qclose]')) { closeTvQuickAdd(); return; }
-  if (e.target.closest('[data-tv-qsave]')) { tvSaveQuickAdd(); return; }
-  if (e.target.closest('[data-tv-qdetails]')) { q.showDetails = !q.showDetails; renderTvQuickAdd(q.showDetails ? '#tv-qa-details' : '#tv-qa-title'); return; }
-  if (e.target.closest('[data-tv-qclear]')) { Object.assign(q, { ymd: null, time: null, repeat: 'none' }); renderTvQuickAdd(); return; }
-  if (e.target.closest('[data-tv-qdate]')) { openTvDateSheet(); return; }
-  const f = e.target.closest('[data-tv-found]');
-  if (f) {
-    const pf = tvParse(q.title);
-    if ((f.dataset.tvFound === 'ymd' || f.dataset.tvFound === 'all') && pf.ymd) q.ymd = pf.ymd;
-    if ((f.dataset.tvFound === 'time' || f.dataset.tvFound === 'all') && pf.time) { q.time = pf.time; if (!q.ymd) q.ymd = bangkokYmd(); }
-    renderTvQuickAdd();
-  }
-});
-
-function openTvDateSheet() {
-  const ymd = tvQ.ymd || bangkokYmd();
-  tvDs = { ymd, month: `${ymd.slice(0, 8)}01`, time: tvQ.time, repeat: tvQ.repeat, importance: tvQ.importance };
-  renderTvDateSheet();
-  tvEl.ds.hidden = false;
-  tvEl.ds.querySelector('[data-tv-dscancel]').focus();
-}
-function renderTvDateSheet() {
-  const d = tvDs;
-  const [y, m] = ymdParts(d.month);
-  const lead = (weekdayOf(d.month) + 6) % 7;
-  const today = bangkokYmd();
-  const cells = [];
-  for (let i = 0; i < lead; i++) cells.push('<span class="tv-ds-cell" aria-hidden="true"></span>');
-  for (let n = 1; n <= tvMonthLen(y, m); n++) {
-    const ymd = `${d.month.slice(0, 8)}${String(n).padStart(2, '0')}`;
-    const cls = ymd === d.ymd ? ' is-sel' : ymd === today ? ' is-today' : '';
-    cells.push(`<button type="button" class="tv-ds-cell" data-tv-dsday="${ymd}" aria-pressed="${ymd === d.ymd}" aria-label="${tvShortDate(ymd)}"${ymd < today ? ' disabled' : ''}><span class="tv-ds-n${cls}">${n}</span></button>`);
-  }
-  const canPrev = d.month > `${today.slice(0, 8)}01`;
-  tvEl.ds.innerHTML = `<div class="tv-sheet-scrim" aria-hidden="true"></div>
-  <div class="tv-sheet tv-ds" role="dialog" aria-label="Date and time"><span class="tv-handle" aria-hidden="true"></span>
-    <div class="tv-ds-top"><button type="button" class="tv-ds-link" data-tv-dscancel>Cancel</button><span class="tv-ds-title">Date and time</span><button type="button" class="tv-ds-link is-done" data-tv-dsdone>Done</button></div>
-    <div class="tv-ds-month"><span class="tv-ds-mname">${MONTHS_LONG[m - 1]} ${y} <span>${y + 543} BE</span></span><span class="tv-ds-nav"><button type="button" class="tv-ds-arrow" data-tv-dsmove="-1" aria-label="Previous month"${canPrev ? '' : ' disabled'}>${tvSvg('left', 20)}</button><button type="button" class="tv-ds-arrow" data-tv-dsmove="1" aria-label="Next month">${tvSvg('right', 20)}</button></span></div>
-    <div class="tv-ds-heads" aria-hidden="true">${['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'].map((x) => `<span>${x}</span>`).join('')}</div>
-    <div class="tv-ds-grid">${cells.join('')}</div>
-    <button type="button" class="tv-ds-row" data-tv-dstime><span>${d.time ? `Time · ${d.time}` : 'Set time'}</span><span class="tv-ds-hint">${d.time ? 'Becomes a reminder' : 'No time: stays a to-do'}</span></button>
-    ${d.time ? `<div class="tv-ds-levels"><span class="tv-ds-label">Remind me in LINE · how hard</span><div class="tv-pills" role="radiogroup" aria-label="Importance">${TV_LEVELS.map(([l], i) => `<button type="button" role="radio" class="tv-pill" aria-checked="${d.importance === i}" data-tv-dslevel="${i}">${l}</button>`).join('')}</div><span class="tv-ds-hint">${TV_LEVELS[d.importance][1]}</span></div>` : ''}
-    ${d.time ? `<button type="button" class="tv-ds-row is-last" data-tv-dsrepeat><span>${tvRepeatLabel(d.repeat, d.ymd)}</span>${tvSvg('right', 20)}</button>` : '<div class="tv-ds-pad"></div>'}
-  </div>`;
-}
-tvEl.ds.addEventListener('click', (e) => {
-  const d = tvDs;
-  if (!d) return;
-  if (e.target.closest('[data-tv-dscancel]')) { tvEl.ds.hidden = true; tvDs = null; return; }
-  if (e.target.closest('[data-tv-dsdone]')) {
-    Object.assign(tvQ, { ymd: d.ymd, time: d.time, repeat: d.time ? d.repeat : 'none', importance: d.time ? d.importance : 0 });
-    tvEl.ds.hidden = true; tvDs = null; renderTvQuickAdd('#tv-qa-title'); return;
-  }
-  const day = e.target.closest('[data-tv-dsday]');
-  if (day) { d.ymd = day.dataset.tvDsday; renderTvDateSheet(); return; }
-  const mv = e.target.closest('[data-tv-dsmove]');
-  if (mv) { const [y, m] = ymdParts(d.month); d.month = new Date(Date.UTC(y, m - 1 + Number(mv.dataset.tvDsmove), 1)).toISOString().slice(0, 10); renderTvDateSheet(); return; }
-  if (e.target.closest('[data-tv-dstime]')) { d.time = TV_TIMES[(TV_TIMES.indexOf(d.time) + 1) % TV_TIMES.length]; renderTvDateSheet(); return; }
-  const lv = e.target.closest('[data-tv-dslevel]');
-  if (lv) { d.importance = Number(lv.dataset.tvDslevel); renderTvDateSheet(); return; }
-  if (e.target.closest('[data-tv-dsrepeat]')) openTvRepeat();
-});
-tvEl.ds.addEventListener('keydown', (e) => { if (e.key === 'Escape') { tvEl.ds.hidden = true; tvDs = null; } });
-function openTvRepeat() {
-  const opts = ['none', 'daily', 'weekdays', 'weekly', 'monthly'];
-  tvEl.rp.innerHTML = `<div class="tv-page-top tv-rp-top"><button type="button" class="tv-round" data-tv-rpclose aria-label="Close">${tvSvg('x', 24)}</button><span class="tv-rp-title">Repeat</span><span></span></div>
-    <div class="tv-rp-list" role="radiogroup" aria-label="Repeat">${opts.map((k) => `<button type="button" role="radio" class="tv-rp-opt${tvDs.repeat === k ? ' is-on' : ''}" aria-checked="${tvDs.repeat === k}" data-tv-rp="${k}">${tvRepeatLabel(k, tvDs.ymd)}${tvDs.repeat === k ? tvSvg('check', 20) : ''}</button>`).join('')}</div>`;
-  tvEl.rp.hidden = false;
-  tvEl.rp.querySelector('[aria-checked="true"]').focus();
-}
-tvEl.rp.addEventListener('click', (e) => {
-  if (e.target.closest('[data-tv-rpclose]')) { tvEl.rp.hidden = true; return; }
-  const o = e.target.closest('[data-tv-rp]');
-  if (o && tvDs) { tvDs.repeat = o.dataset.tvRp; tvEl.rp.hidden = true; renderTvDateSheet(); }
-});
-tvEl.rp.addEventListener('keydown', (e) => { if (e.key === 'Escape') tvEl.rp.hidden = true; });
 
 // ---- To-dos page actions ----
 async function tvToggleTodo(id, { toast = true } = {}) {
@@ -914,7 +867,7 @@ document.getElementById('tab-tasks').addEventListener('click', (e) => {
   if (mini) { tv.miniOpen = false; tv.scrolled = ''; selectDay(mini.dataset.tvMini); return; }
   const chip = e.target.closest('[data-tv-chip]');
   if (chip) { const d = chip.dataset.tvChip; selectDay(d.slice(0, 7) === bangkokYmd().slice(0, 7) ? bangkokYmd() : d); return; }
-  if (e.target.closest('[data-tv-fab]')) { openTvFab(); return; }
+  if (e.target.closest('[data-tv-fab]')) { openTasksAddMenu(); return; }
   if (e.target.closest('#tv-legend-close')) { tv.legend = false; tvSave('tasksLegendHidden', '1'); renderTasksView(); }
 });
 let tvGridDown = null;
@@ -932,5 +885,11 @@ new MutationObserver(() => { if (document.getElementById('tab-tasks').hidden) tv
 tv.el.monthBtn.addEventListener('click', () => { if (tv.mode !== 'cal') return; tv.miniOpen = !tv.miniOpen; renderTasksView(); });
 tv.el.calSw.addEventListener('click', () => tvSetMode('cal'));
 tv.el.todoSw.addEventListener('click', () => tvSetMode('todos'));
-tv.el.today.addEventListener('click', () => { tv.miniOpen = false; tv.scrolled = ''; selectDay(bangkokYmd()); });
+tv.el.today.addEventListener('click', () => {
+  tv.miniOpen = false;
+  tv.scrolled = '';
+  tv.monthTop = null;
+  selectDay(bangkokYmd());
+  if (tv.view === 'month') requestAnimationFrame(() => { tv.monthTop = tv.monthKey; tvRenderBand(); tv.el.month.querySelector('.tv-mn.is-today')?.scrollIntoView({ block: 'center' }); });
+});
 document.getElementById('tasks-search-button').addEventListener('click', () => document.getElementById('home-search')?.click());

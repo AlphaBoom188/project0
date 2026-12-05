@@ -35,9 +35,23 @@ async function sendPayWindowReminders({ lineUserId, now = new Date() } = {}) {
     return;
   }
 
+  // Bills with an open alert reminder get their "due" push from the reminder job; the overdue push stays here.
+  let withAlert = new Set();
+  try {
+    const store = require('../services/reminderStore');
+    if ((rules || []).length && (await store.hasTasksV2())) {
+      const { data: linked } = await supabase.from('reminders').select('recurring_id, line_user_id').eq('kind', 'bill').eq('status', 'open').in('recurring_id', rules.map((r) => r.id)).in('line_user_id', [...new Set(rules.map((r) => r.line_user_id))]);
+      const owner = new Map(rules.map((r) => [r.id, r.line_user_id]));
+      withAlert = new Set((linked || []).filter((x) => owner.get(x.recurring_id) === x.line_user_id).map((x) => x.recurring_id));
+    }
+  } catch (err) {
+    console.error('[pay-window] could not list bill reminders:', err.message);
+  }
+
   for (const rule of rules || []) {
     try {
-      const reminders = remindersDueToday(rule, now);
+      let reminders = remindersDueToday(rule, now);
+      if (withAlert.has(rule.id)) reminders = reminders.filter((r) => r.kind !== 'due');
       if (reminders.length === 0) continue;
       const { notificationsEnabled } = await getUserPreferences(rule.line_user_id);
       if (!notificationsEnabled) continue;

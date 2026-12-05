@@ -78,7 +78,7 @@ function confirmCard({ token, lang, entry, reason, categoryName }) {
   const msg = bubble({
     icon: 'alert', context: say('notsaved.context', lang, { time: hhmm(new Date()) }), title: say('ask.confirm', lang),
     sub: say(reason === 'date' ? 'ask.confirm.date' : 'ask.confirm.big', lang),
-    body: [row(title, baht(entry.amount), { weight: 'bold' }), categoryName && row(lang === 'en' ? 'Category' : 'หมวด', categoryName), entry.transactionDate && !isToday(entry.transactionDate) && row(lang === 'en' ? 'Date' : 'วันที่', dayLabel(entry.transactionDate, lang))].filter(Boolean),
+    body: [row(title, baht(entry.amount), { weight: 'bold' }), categoryName && row(lang === 'en' ? 'Category' : 'หมวด', categoryName, { labelFlex: 2, valueFlex: 4 }), entry.transactionDate && !isToday(entry.transactionDate) && row(lang === 'en' ? 'Date' : 'วันที่', dayLabel(entry.transactionDate, lang), { labelFlex: 2, valueFlex: 4 })].filter(Boolean),
     alt: `${say('ask.confirm', lang)} ${title} ${baht(entry.amount)}`,
   });
   return withQuick(msg, [{ label: say('qr.save', lang), data: `action=confirm&token=${token}` }, { label: say('qr.cancel', lang), data: `action=cancel&token=${token}` }]);
@@ -227,7 +227,7 @@ function briefingCard({ lang, parts }) {
   const rows = today.slice(0, 3).map((t) => text(`${t.label} · ${t.title}`, { wrap: false, margin: 'md' }));
   if (today.length > 3) rows.push(muted(say('brief.card.more', lang, { n: today.length - 3 }), { margin: 'md', size: 'sm' }));
   let count = today.length;
-  for (const [key, list] of [['brief.bills', bills], ['brief.open', overdue], ['brief.card.todos', todos]]) {
+  for (const [key, list] of [['brief.card.bills', bills], ['brief.open', overdue], ['brief.card.todos', todos]]) {
     if (list.length && rows.length < BRIEF_ROWS) {
       rows.push(row(say(key, lang), String(list.length), { nowrap: true }));
       count += list.length;
@@ -248,7 +248,7 @@ function reportCard({ lang, report }) {
   for (const c of cats) {
     const over = c.budget && c.spent > c.budget;
     const value = over ? say('report.card.over', lang, { over: baht(c.spent - c.budget) }) : c.budget ? say('report.card.of', lang, { spent: baht(c.spent), budget: baht(c.budget) }) : baht(c.spent);
-    body.push(row(c.name, value, { nowrap: true, color: over ? C.down : C.text, weight: over ? 'bold' : 'regular', valueSize: c.budget && !over ? 'xs' : undefined }));
+    body.push(row(c.name, value, { nowrap: true, labelFlex: 3, valueFlex: 3, labelWrap: true, color: over ? C.down : C.text, weight: over ? 'bold' : 'regular', valueSize: c.budget && !over ? 'xs' : undefined }));
     if (c.budget) body.push(bar(c.pct || 0, { over: c.pct > 100 }));
   }
   const saved = report.net;

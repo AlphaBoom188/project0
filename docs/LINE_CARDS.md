@@ -10,7 +10,7 @@ Every card the bot sends, numbered as in the card gallery (`cd backend && node s
 |---|---|---|---|
 | 1 | Saved | Any entry saved from a typed message | The new `transactions` row: description, amount, category (`categories.name`), account (`accounts.account_name` + last 4); time. Budget line: the category's `budget_amount`/`budget_period` and what's spent this period (`budgetAlert.categoryBudgetStatus`). Quick replies: Undo, Change category, Edit (opens the LIFF entry). |
 | 2 | Saved, near the budget (voice) | Same, from a voice message, 80%+ of the budget | As 1, plus "Heard: …" (the transcript, never stored). Quick replies switch to Undo, Open budgets. |
-| 3 | Saved, over the budget (receipt photo) | Same, from a receipt photo | As 1, with "From a receipt · 17:08" as the context line (no "Saved") and the receipt photo as the hero (private `receipt-thumbnails` bucket, signed 1 h). |
+| 3 | Saved, over the budget (receipt photo) | Same, from a receipt photo | As 1, with "Receipt · 17:08" as the context line (no "Saved") and the receipt photo as the hero (private `receipt-thumbnails` bucket, signed 1 h). |
 | 4 | Which category? | The parser isn't sure of the category | Description and amount read from the message; the 2 guesses are the user's most used expense categories in the last 90 days (`transactions.category_id`). Nothing saved until a tap (pending in memory, 10 min). |
 | 5 | Check before saving (big amount) | Amount over ฿20,000 | Description, amount, category guess. Save / Cancel. |
 | 6 | Check before saving (date far away) | Date 7+ days from today (often an old receipt) | As 5, plus the date read from the message or receipt. |

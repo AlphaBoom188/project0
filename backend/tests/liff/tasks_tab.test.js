@@ -1,8 +1,7 @@
 // Tasks tab (liff-app/tasks.js + tasksviews.js, final design): Week opens on
 // today with the Now line, to-dos and notes in the all-day row, the To-dos
-// page (tick, sort by date), Day view from the strip, the + speed dial and
-// quick add ("Muek found" reads the date and time), the add/edit sheet
-// (presets, repeat, category, importance), the item detail page, the mini
+// page (tick, sort by date), Day view from the strip, the + add sheet
+// (tasksadd.js; see tasks_add_sheet.test.js), the edit sheet, the item detail page, the mini
 // month and the Settings Google Calendar card (not connected).
 const { BASE, OUTPUT, openTab } = require('../lib');
 const { chromium } = require('playwright-core');
@@ -59,7 +58,7 @@ const tomorrow = bkkYmd(new Date(Date.now() + 86400000));
     await page.waitForSelector('.tv-block[aria-label^="Morning pills"]', { timeout: 10000 });
     assert(await page.$('.tv-now'), 'the Now line on today');
     if (laterYmd === today) assert(await page.$('.tv-block[aria-label^="Call the bank"]'), 'the upcoming reminder is on the grid');
-    const allday = await page.$$eval('#tasks-allday .tv-allday-item', (n) => n.map((x) => x.textContent));
+    const allday = await page.$$eval('#tasks-allday .tv-allday-item .tv-chip-t', (n) => n.map((x) => x.textContent));
     assert(allday.includes('Buy milk') && allday.includes('Office wifi: ask reception'), `to-do and note in the all-day row (got ${JSON.stringify(allday)})`);
     await page.screenshot({ path: `${OUTPUT}/tasks_today_light.png`, fullPage: true });
 
@@ -86,73 +85,59 @@ const tomorrow = bkkYmd(new Date(Date.now() + 86400000));
     assert((await page.getAttribute('.tv-block[aria-label^="Stand-up"]', 'aria-label') || '').includes('08:00'), 'tomorrow shows the 08:00 daily stand-up');
     assert(!(await page.$('.tv-now')), 'no Now line on other days');
 
-    // --- + speed dial, quick add reads the date and time ---
+    // --- The + opens the add sheet (Round 2): a to-do, a reminder with a priority, an edit, a note ---
     assert((await page.getAttribute('#fab-add', 'aria-label')) === 'Add reminder or note', 'the Add button adds reminders on this tab');
     await page.click('#fab-add');
-    const dial = await page.$$eval('#tasks-fab-menu .tv-fab-item', (n) => n.map((x) => x.textContent.trim()));
-    assert(JSON.stringify(dial) === JSON.stringify(['Note', 'Bill to pay', 'To-do', 'Reminder']), `+ offers Note, Bill to pay, To-do, Reminder (got ${dial})`);
-    await page.click('[data-tv-add="todo"]');
-    await page.fill('#tv-qa-title', 'Call mom tomorrow 7pm');
-    await page.waitForSelector('[data-tv-found="all"]');
-    await page.click('[data-tv-found="all"]');
-    await Promise.all([page.waitForResponse((r) => r.url().includes(`/reminders/${U}`) && r.request().method() === 'POST'), page.click('#tv-qa-save')]);
-    const mom = (await db.from('reminders').select('*').eq('line_user_id', U).eq('title', 'Call mom tomorrow 7pm').single()).data;
-    assert(mom && new Date(mom.remind_at).toISOString() === at(tomorrow, '19:00'), 'quick add: "tomorrow 7pm" saved as tomorrow 19:00 Bangkok');
+    await page.waitForSelector('#tasks-add:not([hidden]) .ta-sheet[data-type="event"]');
+    await page.click('#tasks-add [data-add-type="todo"]');
+    await page.fill('#ta-title', 'Call mom');
+    await Promise.all([page.waitForResponse((r) => r.url().includes(`/reminders/${U}`) && r.request().method() === 'POST'), page.click('#ta-save')]);
+    await page.waitForSelector('#tasks-add', { state: 'hidden' });
+    const mom = (await db.from('reminders').select('*').eq('line_user_id', U).eq('title', 'Call mom').single()).data;
+    assert(mom && !mom.remind_at, 'the add sheet saves a to-do with no time');
 
-    // --- The full add sheet with a preset ---
-    await page.evaluate(() => openTaskModal(null));
-    await page.waitForSelector('#task-modal:not([hidden])');
-    await page.fill('#task-title', 'Pay rent');
-    await page.click('#task-presets [data-preset="tomorrow"]');
-    assert((await page.inputValue('#task-date')) === tomorrow && (await page.inputValue('#task-time')) === '09:00', 'Tomorrow 09:00 preset fills date and time');
-    await page.click('#task-categories [data-category="finance"]');
-    await page.click('#task-importance [data-importance="2"]');
-    assert((await page.textContent('#task-importance-help')).includes('15, 45, 90 and 180 minutes'), 'importance help text');
-    // Visible ones only: "This evening 18:00" hides itself after 17:30.
-    const optH = await page.$$eval('.importance-option, .preset, .category-chip', (bs) => Math.min(...bs.filter((b) => b.offsetParent !== null).map((b) => b.getBoundingClientRect().height)));
-    assert(optH >= 44, `controls are tappable: >= 44px (got ${optH})`);
-    await Promise.all([page.waitForResponse((r) => r.url().includes(`/reminders/${U}`) && r.request().method() === 'POST'), page.click('#task-save')]);
-    await page.waitForSelector('#task-modal', { state: 'hidden', timeout: 10000 });
+    await page.click('#fab-add');
+    await page.click('#tasks-add [data-add-type="reminder"]');
+    await page.fill('#ta-title', 'Pay rent');
+    await page.fill('#ta-rem-date', tomorrow);
+    await page.fill('#ta-rem-time', '09:00');
+    await page.click('[data-ta-level="2"]');
+    assert((await page.textContent('#ta-level-hint')).includes('+15, +45, +90 and +180'), 'priority hint');
+    await Promise.all([page.waitForResponse((r) => r.url().includes(`/reminders/${U}`) && r.request().method() === 'POST'), page.click('#ta-save')]);
+    await page.waitForSelector('#tasks-add', { state: 'hidden' });
     const rent = (await db.from('reminders').select('*').eq('line_user_id', U).eq('title', 'Pay rent').single()).data;
-    assert(rent && rent.importance === 2 && rent.category === 'finance' && new Date(rent.remind_at).toISOString() === at(tomorrow, '09:00'), 'saved: must-not-miss, finance, tomorrow 09:00 Bangkok');
+    assert(rent && rent.importance === 2 && new Date(rent.remind_at).toISOString() === at(tomorrow, '09:00'), 'saved: Urgent, tomorrow 09:00 Bangkok');
     await page.waitForSelector('.tv-block[aria-label^="Pay rent"]', { timeout: 10000 }).catch(() => {});
     assert(await page.$('.tv-block[aria-label^="Pay rent"]'), 'shows on tomorrow');
 
-    // --- Validation + repeat ---
-    await page.evaluate(() => openTaskModal(null));
-    await page.click('#task-save');
-    assert((await page.textContent('#task-modal-error')) === 'Add what to remind you about.', 'title required');
-    await page.fill('#task-title', 'Water plants');
-    await page.click('#task-repeat-switch'); // v5: Repeat is a switch
-    assert(await page.isHidden('#task-presets') && await page.isVisible('#task-repeat') && (await page.inputValue('#task-time')) === '09:00', 'repeat mode: presets hidden, repeat select shown, 09:00 default');
-    await page.selectOption('#task-repeat', 'weekly');
-    await Promise.all([page.waitForResponse((r) => r.url().includes(`/reminders/${U}`) && r.request().method() === 'POST'), page.click('#task-save')]);
-    await page.waitForSelector('#task-modal', { state: 'hidden', timeout: 10000 });
-    assert((await db.from('reminders').select('repeat').eq('line_user_id', U).eq('title', 'Water plants').single()).data.repeat === 'weekly', 'weekly repeat saved');
+    // --- Validation: a title is required ---
+    await page.click('#fab-add');
+    await page.click('#tasks-add [data-add-type="reminder"]');
+    await page.click('#ta-save');
+    assert((await page.textContent('#ta-error')) === 'Add a title.', 'title required');
+    await page.keyboard.press('Escape');
 
     // --- Detail page, Edit ---
     await page.click('.tv-block[aria-label^="Pay rent"]');
     await page.waitForSelector('#tasks-detail:not([hidden])');
     const detail = await page.textContent('#tasks-detail');
-    assert(detail.includes('Pay rent') && detail.includes('Finance') && detail.includes('Pings at 09:00 · 09:15 · 09:45 · 10:30 · 12:00') && detail.includes('Snooze 15 min'), `detail: list, pings, Snooze and Done (got "${detail.replace(/\s+/g, ' ').slice(0, 200)}")`);
+    assert(detail.includes('Pay rent') && detail.includes('Pings at 09:00 · 09:15 · 09:45 · 10:30 · 12:00') && detail.includes('Snooze 15 min'), `detail: pings, Snooze and Done (got "${detail.replace(/\s+/g, ' ').slice(0, 200)}")`);
     await page.click('#tasks-detail [aria-label="Edit"]');
-    await page.waitForSelector('#task-modal:not([hidden])');
-    assert((await page.inputValue('#task-title')) === 'Pay rent' && await page.isHidden('#task-kind') && await page.isVisible('#task-delete'), 'edit sheet prefilled, with Delete');
-    await page.fill('#task-title', 'Pay rent (condo)');
-    await Promise.all([page.waitForResponse((r) => r.request().method() === 'PUT'), page.click('#task-save')]);
-    await page.waitForSelector('#task-modal', { state: 'hidden', timeout: 10000 });
+    await page.waitForSelector('#tasks-add:not([hidden])');
+    assert((await page.inputValue('#ta-title')) === 'Pay rent' && !(await page.$('#tasks-add [data-add-type]')) && await page.isVisible('[data-ta-delete]'), 'edit sheet prefilled, with Delete and no type switch');
+    await page.fill('#ta-title', 'Pay rent (condo)');
+    await Promise.all([page.waitForResponse((r) => r.request().method() === 'PUT'), page.click('#ta-save')]);
+    await page.waitForSelector('#tasks-add', { state: 'hidden' });
     assert((await db.from('reminders').select('title').eq('id', rent.id).single()).data.title === 'Pay rent (condo)', 'edit saved');
 
     // --- Notes from the + ---
     await page.click('#fab-add');
-    await page.click('[data-tv-add="note"]');
-    await page.waitForSelector('#note-form:not([hidden])');
-    assert((await page.inputValue('#note-date')) === tomorrow, 'a new note files under the selected day');
-    await page.fill('#note-body', 'Bring the passport');
-    await Promise.all([page.waitForResponse((r) => r.url().includes('/notes/') && r.request().method() === 'POST'), page.click('#note-save')]);
-    await page.waitForSelector('#task-modal', { state: 'hidden', timeout: 10000 });
-    await page.waitForFunction(() => [...document.querySelectorAll('#tasks-allday .tv-allday-item')].some((x) => x.textContent === 'Bring the passport'), null, { timeout: 10000 }).catch(() => {});
-    assert((await page.$$eval('#tasks-allday .tv-allday-item', (n) => n.map((x) => x.textContent))).includes('Bring the passport'), 'the note shows on its day');
+    await page.click('#tasks-add [data-add-type="note"]');
+    await page.fill('#ta-note', 'Bring the passport');
+    await Promise.all([page.waitForResponse((r) => r.url().includes('/notes/') && r.request().method() === 'POST'), page.click('#ta-save')]);
+    await page.waitForSelector('#tasks-add', { state: 'hidden' });
+    await page.waitForFunction(() => [...document.querySelectorAll('#tasks-allday .tv-allday-item')].some((x) => x.textContent.startsWith('Bring the passport')), null, { timeout: 10000 }).catch(() => {});
+    assert((await page.$$eval('#tasks-allday .tv-allday-item .tv-chip-t', (n) => n.map((x) => x.textContent))).includes('Bring the passport'), 'the note shows on its day');
 
     // --- Mini month from the title ---
     await page.click('#tasks-month-button');

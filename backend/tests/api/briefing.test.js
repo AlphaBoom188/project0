@@ -47,6 +47,19 @@ const at = (h, mi, dayOffset = 0) => { const d = new Date(Date.now() + 7 * 36000
     assert(b.text && b.text.includes('14:00  Dentist (important)') && b.text.includes('08:00  Daily pills') && !b.text.includes('Tomorrow thing'), `today's reminders incl. the daily one (got ${JSON.stringify(b.counts)})`);
     assert(b.counts.overdue === 1 && b.counts.todos === 1, 'overdue and to-do counted');
 
+    // Round 2 types (migration 039): events in the timed list, dated to-dos, no overdue events.
+    await db.from('reminders').insert([
+      { line_user_id: U, title: 'Offsite', kind: 'event', remind_at: at(16, 0), end_at: at(17, 0), alert_minutes: null },
+      { line_user_id: U, title: 'Old event', kind: 'event', remind_at: at(9, 0, -2), end_at: at(10, 0, -2), alert_minutes: null },
+      { line_user_id: U, title: 'Public holiday', kind: 'event', all_day: true, remind_at: at(0, 0), end_at: at(0, 0, 1), alert_minutes: null },
+      { line_user_id: U, title: 'Late todo', kind: 'todo', remind_at: at(9, 0, -3) },
+      { line_user_id: U, title: 'Soon todo', kind: 'todo', remind_at: at(9, 0, 2) },
+    ], { defaultToNull: false });
+    const b2 = await loadBriefing(U, new Date(), { withCalendar: false });
+    assert(b2.text.includes('16:00  Offsite') && !b2.text.includes('Old event') && b2.text.includes('- All day  Public holiday'), 'timed list covers events; all-day events in the strip; past events never shown');
+    assert(b2.text.includes('Still open\n- Pay rent\n- Late todo') || (b2.text.includes('- Late todo') && b2.counts.overdue === 2), 'overdue: reminders and dated to-dos, never events');
+    assert(b2.text.includes('- Soon todo') && b2.text.includes('- Buy milk') && b2.counts.todos === 2, 'to-dos include dated ones');
+
     // --- Job ---
     let out = await sendMorningBriefings({ lineUserId: U });
     assert(out.sent === 1 && pushes.length === 1 && pushes[0].to === U && pushes[0].messages[0].type === 'flex' && /Good morning|อรุณสวัสดิ์/.test(pushes[0].messages[0].altText) && pushes[0].messages[0].quickReply.items.length <= 3, 'job pushes the briefing card');

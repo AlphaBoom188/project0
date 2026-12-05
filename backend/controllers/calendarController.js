@@ -28,13 +28,13 @@ const calendarController = {
     }
   },
 
-  // GET /api/calendar/:u/events?from&to (ISO, at most 62 days)
+  // GET /api/calendar/:u/events?from&to (ISO, at most 93 days)
   async events(req, res) {
     try {
       const from = new Date(req.query.from);
       const to = new Date(req.query.to);
-      if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime()) || to <= from || to - from > 62 * DAY) {
-        return res.status(400).json({ error: 'from and to must be ISO date-times, at most 62 days apart' });
+      if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime()) || to <= from || to - from > 93 * DAY) {
+        return res.status(400).json({ error: 'from and to must be ISO date-times, at most 93 days apart' });
       }
       res.json({ events: await gcal.listEvents(req.params.line_user_id, from.toISOString(), to.toISOString()) });
     } catch (error) {

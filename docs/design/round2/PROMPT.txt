@@ -1,0 +1,7 @@
+Round 2 is approved. Build it from docs/design/round2/HANDOFF.md; the boards are Round2.dc.html (light) and Round2Dark.dc.html (dark) in the same folder, and where they differ from the text the boards win.
+
+Work in phases a to e, in that order. For each phase: /feature (plan, build, tests), screenshots in light and dark next to the board, then stop and ask me before release. Do not start the next phase until I say so. Do not push, release or restart prod without my OK.
+
+Start with phase a (Tasks). Before coding, read HANDOFF.md fully and send me a short plan: the migration number and columns, which existing files you will touch, and anything in the boards that conflicts with CLAUDE.md. Flag the polite-ending (ครับ/ค่ะ) override to the bot voice rule in phase d; I approve it as opt-in, default None.
+
+Two-way Google Calendar is a separate track; do not build it yet. Hide the "Also add to Google Calendar" switch until it exists.

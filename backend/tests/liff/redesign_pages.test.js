@@ -68,10 +68,10 @@ const seed = (...extra) => execFileSync(process.execPath, [path.join(BACKEND, 's
   // --- Tasks + menu ---
   await page.evaluate(() => switchTab('tasks'));
   await page.click('#fab-add');
-  const opts = await page.$$eval('#tasks-fab-menu .tv-fab-item', (n) => n.map((x) => x.textContent.trim()));
-  assert(JSON.stringify(opts) === JSON.stringify(['Note', 'Bill to pay', 'To-do', 'Reminder']), `Tasks +: Note, Bill to pay, To-do, Reminder (got ${opts})`);
-  await page.click('#tasks-fab-menu [data-tv-add="bill"]');
-  assert(await page.isVisible('#task-modal') && (await page.inputValue('#task-title')) === 'Pay ', 'Bill to pay opens the reminder sheet with "Pay "');
+  const opts = await page.$$eval('#tasks-add [data-add-type]', (n) => n.map((x) => x.textContent.trim()));
+  assert(JSON.stringify(opts) === JSON.stringify(['Event', 'Reminder', 'To-do', 'Bill', 'Note']), `Tasks +: Event, Reminder, To-do, Bill, Note (got ${opts})`);
+  await page.click('#tasks-add [data-add-type="bill"]');
+  assert(await page.isVisible('#ta-amount') && await page.isVisible('#ta-title'), 'Bill opens its fields in the same sheet');
   await page.keyboard.press('Escape');
 
   // --- Allocate ---

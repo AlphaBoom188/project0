@@ -67,9 +67,11 @@ function bar(pct, { over = false } = {}) {
 // A row: label left, value right (regular unless highlighted).
 // noBreakLabel/noBreakValue: a side that is a name stays whole.
 // nowrap: one line each (ellipsis on the label); valueSize shrinks the value.
-function row(label, value, { color = C.text, weight = 'regular', nowrap = false, valueSize, margin = 'md', noBreakLabel = false, noBreakValue = false } = {}) {
+function row(label, value, { color = C.text, weight = 'regular', nowrap = false, valueSize, margin = 'md', noBreakLabel = false, noBreakValue = false, labelFlex, valueFlex, labelWrap } = {}) {
   const l = nowrap ? { flex: 2, wrap: false, color: C.muted } : { flex: 3, color: C.muted };
-  const v = { flex: nowrap ? 3 : 2, align: 'end', color, weight, ...(nowrap ? { wrap: false } : {}), ...(valueSize ? { size: valueSize } : {}) };
+  if (labelFlex) l.flex = labelFlex;
+  if (labelWrap) l.wrap = true;
+  const v = { flex: valueFlex || (nowrap ? 3 : 2), align: 'end', color, weight, ...(nowrap ? { wrap: false } : {}), ...(valueSize ? { size: valueSize } : {}) };
   return { type: 'box', layout: 'horizontal', margin, contents: [text(label, { ...l, noBreak: noBreakLabel }), text(value, { ...v, noBreak: noBreakValue })] };
 }
 

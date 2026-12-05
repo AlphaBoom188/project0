@@ -2,7 +2,7 @@
 // function takes `now`. All calendar logic is Asia/Bangkok (fixed +7h).
 //
 // A reminder has a current occurrence (remind_at) and a next push time
-// (next_fire_at). Normal reminders push once. Important and must-not-miss
+// (next_fire_at). Normal reminders push once. Important and urgent
 // ones follow up at fixed minutes after the occurrence until the person taps
 // Done or Stop. A repeating reminder then moves to its next occurrence,
 // computed from anchor_at (its first occurrence).
@@ -11,7 +11,10 @@ const OFFSET_MS = 7 * 60 * 60 * 1000;
 const MIN = 60 * 1000;
 const DAY = 24 * 60 * MIN;
 
-const IMPORTANCE = ['normal', 'important', 'must'];
+const IMPORTANCE = ['normal', 'important', 'urgent']; // 0 / 1 / 2 (Round 2: "Must not miss" is now "Urgent")
+const KINDS = ['event', 'reminder', 'todo', 'bill']; // 'note' exists in the table check but is never written: notes live in `notes`
+const LIST_DEFAULT = 'Personal';
+const MAX_OCCURRENCES = 100;
 // Follow-ups, in minutes after the occurrence (owner decision 2026-11-20:
 // only for important reminders). Important: 09:00 -> 09:30 -> 10:30.
 const FOLLOWUPS = { 0: [], 1: [30, 90], 2: [15, 45, 90, 180] };
@@ -79,7 +82,7 @@ function nextOccurrence(anchorAt, repeat, after) {
 
 // Every occurrence in [from, to): one-off -> its remind_at if inside;
 // repeating -> expanded from the anchor (capped, for calendar views).
-function occurrencesBetween(r, from, to, cap = 62) {
+function occurrencesBetween(r, from, to, cap = MAX_OCCURRENCES) {
   const f = toDate(from);
   const t = toDate(to);
   if (!r.remind_at) return [];
@@ -98,21 +101,69 @@ function occurrencesBetween(r, from, to, cap = 62) {
 
 const iso = (d) => (d ? toDate(d).toISOString() : null);
 
-// The schedule fields for a new or edited reminder.
+// What a row is. Rows from before migration 039 have no kind: a time means
+// reminder, none means to-do. kind 'reminder' with no time counts as a to-do.
+function kindOf(r) {
+  const k = r && r.kind;
+  if (k === 'reminder') return r.remind_at ? 'reminder' : 'todo';
+  if (KINDS.includes(k) || k === 'note') return k;
+  return r && r.remind_at ? 'reminder' : 'todo';
+}
+
+// Minutes before the occurrence that the push goes out, or null = never push.
+// To-dos and notes never push; an event pushes only if it has an alert;
+// reminders and bills default to the time itself.
+function alertOffset(r) {
+  const k = kindOf(r);
+  if (k === 'todo' || k === 'note') return null;
+  const a = r.alert_minutes;
+  if (a === null || a === undefined) return k === 'event' ? null : 0;
+  return Number(a);
+}
+
+// When the push for an occurrence goes out (occurrence minus the offset), or null.
+function alertAt(r, occurrence) {
+  const off = alertOffset(r);
+  if (off === null || !occurrence) return null;
+  return new Date(toDate(occurrence).getTime() - off * MIN);
+}
+
+// next_fire_at for an occurrence: its alert time; if that passed (by more than
+// a minute) but the occurrence hasn't started, the next minute; else none.
+function fireFor(r, occurrence, now) {
+  const alert = alertAt(r, occurrence);
+  if (!alert) return null;
+  const n = toDate(now).getTime();
+  if (alert.getTime() > n - MIN) return alert;
+  if (toDate(occurrence).getTime() > n) return new Date(n + MIN);
+  return null;
+}
+
+// The schedule fields for a new or edited item (kind: see kindOf).
 // -> { remind_at, anchor_at, next_fire_at, fire_count } or { error }.
-function initialSchedule({ remindAt, repeat = 'none' }, now) {
+// Events and to-dos never get "That time has already passed".
+function initialSchedule({ remindAt, repeat = 'none', kind, alertMinutes = null }, now) {
   const at = toDate(remindAt);
   const nowD = toDate(now);
+  const k = kind || (at ? 'reminder' : 'todo');
+  const probe = { kind: k, remind_at: at, alert_minutes: alertMinutes };
   if (!at) {
     if (repeat !== 'none') return { error: 'A repeating reminder needs a date and time' };
     return { remind_at: null, anchor_at: null, next_fire_at: null, fire_count: 0 };
   }
   if (repeat === 'none') {
-    if (at.getTime() < nowD.getTime() - MIN) return { error: 'That time has already passed' };
-    return { remind_at: iso(at), anchor_at: null, next_fire_at: iso(at), fire_count: 0 };
+    if (k !== 'event' && k !== 'todo' && at.getTime() < nowD.getTime() - MIN) return { error: 'That time has already passed' };
+    return { remind_at: iso(at), anchor_at: null, next_fire_at: iso(fireFor(probe, at, nowD)), fire_count: 0 };
   }
   const first = at > nowD ? at : nextOccurrence(at, repeat, nowD);
-  return { remind_at: iso(first), anchor_at: iso(at), next_fire_at: iso(first), fire_count: 0 };
+  return { remind_at: iso(first), anchor_at: iso(at), next_fire_at: iso(fireFor(probe, first, nowD)), fire_count: 0 };
+}
+
+// When remind_at moves to `next`, end_at moves with it (same length), so
+// reminders_end_check (end_at >= remind_at) keeps holding. -> {} or { end_at }.
+function shiftEnd(r, next) {
+  if (!r.end_at || !r.remind_at || !next) return {};
+  return { end_at: iso(new Date(toDate(r.end_at).getTime() + (toDate(next).getTime() - toDate(r.remind_at).getTime()))) };
 }
 
 // Finished with the current occurrence: a repeating reminder moves on to its
@@ -121,7 +172,7 @@ function finishOccurrence(r, now) {
   if (r.repeat && r.repeat !== 'none') {
     const base = Math.max(toDate(now).getTime(), toDate(r.remind_at).getTime());
     const next = nextOccurrence(r.anchor_at, r.repeat, new Date(base));
-    return { remind_at: iso(next), next_fire_at: iso(next), fire_count: 0 };
+    return { remind_at: iso(next), ...shiftEnd(r, next), next_fire_at: iso(fireFor(r, next, now)), fire_count: 0 };
   }
   return { next_fire_at: null };
 }
@@ -129,7 +180,9 @@ function finishOccurrence(r, now) {
 // The next follow-up after `now` for the current occurrence, or null.
 function nextFollowup(r, now) {
   if (!r.remind_at) return null;
-  const at = toDate(r.remind_at).getTime();
+  const alert = alertAt(r, r.remind_at); // follow-ups count from the alert time
+  if (!alert) return null;
+  const at = alert.getTime();
   const n = toDate(now).getTime();
   const t = (FOLLOWUPS[r.importance] || []).map((m) => at + m * MIN).find((x) => x > n);
   return t ? new Date(t) : null;
@@ -156,7 +209,7 @@ function applyAction(r, action, now, { minutes = SNOOZE_MIN } = {}) {
   const nowD = toDate(now);
   switch (action) {
     case 'done':
-      if (r.status === 'done') return {};
+      if (r.status === 'done' || kindOf(r) === 'event') return {}; // events are never ticked done
       if (r.repeat && r.repeat !== 'none') return finishOccurrence(r, now);
       return { status: 'done', done_at: iso(nowD), next_fire_at: null };
     case 'stop':
@@ -169,7 +222,7 @@ function applyAction(r, action, now, { minutes = SNOOZE_MIN } = {}) {
     case 'reopen': {
       if (r.status !== 'done') return {};
       const at = toDate(r.remind_at);
-      return { status: 'open', done_at: null, next_fire_at: at && at > nowD ? iso(at) : null };
+      return { status: 'open', done_at: null, next_fire_at: at && at > nowD ? iso(fireFor(r, at, nowD)) : null };
     }
     default:
       return { error: 'Unknown action' };
@@ -225,12 +278,46 @@ function normalizeInput(body, { partial = false } = {}) {
   }
   if (body.importance !== undefined) {
     const i = Number(body.importance);
-    if (![0, 1, 2].includes(i)) return { error: 'Importance must be 0 (normal), 1 (important) or 2 (must not miss)' };
+    if (![0, 1, 2].includes(i)) return { error: 'Importance must be 0 (normal), 1 (important) or 2 (urgent)' };
     v.importance = i;
   }
   if (body.repeat !== undefined) {
     if (!REPEATS.includes(body.repeat)) return { error: `Repeat must be one of ${REPEATS.join(', ')}` };
     v.repeat = body.repeat;
+  }
+  if (body.kind !== undefined) {
+    if (body.kind === 'note') return { error: 'Notes are not reminders: use /notes' };
+    if (!KINDS.includes(body.kind)) return { error: `Kind must be one of ${KINDS.join(', ')}` };
+    v.kind = body.kind;
+  }
+  if (body.all_day !== undefined) {
+    if (typeof body.all_day !== 'boolean') return { error: 'all_day must be true or false' };
+    v.all_day = body.all_day;
+  }
+  if (body.alert_minutes !== undefined) {
+    if (body.alert_minutes === null) v.alert_minutes = null;
+    else {
+      const a = Number(body.alert_minutes);
+      if (!Number.isInteger(a) || a < -1440 || a > 40320) return { error: 'alert_minutes must be a whole number between -1440 and 40320, or null' };
+      v.alert_minutes = a;
+    }
+  }
+  if (body.list_name !== undefined) {
+    const l = typeof body.list_name === 'string' ? body.list_name.trim() : '';
+    if (!l || l.length > 40) return { error: 'List name must be 1 to 40 characters' };
+    v.list_name = l;
+  }
+  if (body.recurring_id !== undefined) {
+    if (body.recurring_id !== null && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(body.recurring_id))) return { error: 'recurring_id must be a uuid' };
+    v.recurring_id = body.recurring_id;
+  }
+  if (body.end_at !== undefined) {
+    if (body.end_at === null || body.end_at === '') v.end_at = null;
+    else {
+      const d = new Date(body.end_at);
+      if (Number.isNaN(d.getTime())) return { error: 'end_at must be a date-time' };
+      v.end_at = d.toISOString();
+    }
   }
   if (body.remind_at !== undefined) {
     if (body.remind_at === null || body.remind_at === '') v.remind_at = null;
@@ -240,10 +327,13 @@ function normalizeInput(body, { partial = false } = {}) {
       v.remind_at = d.toISOString();
     }
   }
+  if (v.end_at && v.remind_at && new Date(v.end_at) < new Date(v.remind_at)) return { error: 'The end must not be before the start' };
+  if (v.kind === 'bill' && !partial && !v.recurring_id) return { error: 'A bill needs its recurring rule (recurring_id)' };
   return { value: v };
 }
 
 module.exports = {
+  KINDS, LIST_DEFAULT, MAX_OCCURRENCES, shiftEnd, kindOf, alertOffset, alertAt, fireFor,
   FOLLOWUPS, REPEATS, CATEGORIES, IMPORTANCE, SNOOZE_MIN, REPEAT_LABEL, repeatLabel,
   resolveRemindAt, nextOccurrence, occurrencesBetween, initialSchedule, finishOccurrence,
   nextFollowup, pushKind, afterFire, applyAction, formatWhen, normalizeInput, fromLocal,

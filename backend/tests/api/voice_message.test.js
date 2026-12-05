@@ -212,7 +212,7 @@ async function cleanup() {
   assert(qr(out[0]).some((a) => a.type === 'camera'), 'with a Try again (camera) quick reply');
   nextReceipt = { amount: 864, merchant: 'Big C', date: null, suggested_category_id: food.id, suggested_category_name: 'Food' };
   out = await fire({ id: 'img-2', type: 'image', contentProvider: { type: 'line' } });
-  assert(/จากใบเสร็จ/.test(flat(out[0])) && (await rows()).some((r) => Number(r.amount) === 864), 'a readable receipt is saved at once (receipt card)');
+  assert(/ใบเสร็จ/.test(flat(out[0])) && (await rows()).some((r) => Number(r.amount) === 864), 'a readable receipt is saved at once (receipt card)');
 
   await cleanup();
   process.exit(failures ? 1 : 0);

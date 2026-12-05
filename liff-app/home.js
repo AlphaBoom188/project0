@@ -93,17 +93,17 @@ async function renderHomeToday() {
     data = await cachedGet(`/reminders/${lineUserId}?from=${encodeURIComponent(dayStart.toISOString())}&to=${encodeURIComponent(dayEnd.toISOString())}`);
   } catch { wrap.hidden = true; return; }
   if (seq !== todaySeq) return;
-  const open = (data.reminders || []).filter((r) => r.status === 'open');
+  const open = (data.reminders || []).filter((r) => r.status === 'open' && (!r.kind || r.kind === 'reminder' || r.kind === 'todo'));
   const due = open.filter((r) => !r.remind_at || new Date(r.remind_at) < dayEnd)
     .sort((a, b) => (a.remind_at ? new Date(a.remind_at) : dayEnd) - (b.remind_at ? new Date(b.remind_at) : dayEnd));
   const items = due.slice(0, 5);
   wrap.hidden = items.length === 0;
-  // Board: "3 open · 2 overdue" under the heading; rows "Overdue · Sat 28, 15:00 · Must not miss"
+  // Board: "3 open · 2 overdue" under the heading; rows "Overdue · Sat 28, 15:00 · Urgent"
   // (Ember text) or "Today 08:00 · Every weekday".
   const late = due.filter((r) => r.remind_at && new Date(r.remind_at) < dayStart).length;
   document.getElementById('home-today-note').textContent = `${due.length} open${late ? ` · ${late} overdue` : ''}`;
   const hhmm = (iso) => new Date(new Date(iso).getTime() + 7 * 3600000).toISOString().slice(11, 16);
-  const IMP = ['', 'Important', 'Must not miss'];
+  const IMP = ['', 'Important', 'Urgent'];
   const RPT = { daily: 'Every day', weekdays: 'Every weekday', weekly: 'Every week', monthly: 'Every month' };
   const list = document.getElementById('home-today-list');
   list.innerHTML = items.map((r) => {

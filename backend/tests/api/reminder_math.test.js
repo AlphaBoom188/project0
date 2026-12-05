@@ -106,4 +106,63 @@ const ok = m.normalizeInput({ title: ' Pay rent ', importance: '1', category: 'f
 assert(ok.value.title === 'Pay rent' && ok.value.importance === 1 && ok.value.details === null, 'input normalized');
 assert(Object.keys(m.normalizeInput({ importance: 2 }, { partial: true }).value).join() === 'importance', 'partial update');
 
+// --- Round 2: kinds, alerts (migration 039) ---
+assert(m.kindOf({ remind_at: at9 }) === 'reminder' && m.kindOf({ remind_at: null }) === 'todo' && m.kindOf({ kind: 'reminder', remind_at: null }) === 'todo'
+  && m.kindOf({ kind: 'event', remind_at: at9 }) === 'event' && m.kindOf({ kind: 'todo', remind_at: at9 }) === 'todo' && m.kindOf({ kind: 'bill', remind_at: at9 }) === 'bill', 'kindOf: old rows derive from the time; no-time reminder is a to-do');
+const ev10 = m.initialSchedule({ remindAt: bkk(2026, 11, 21, 15), kind: 'event', alertMinutes: 10 }, NOW);
+assert(ev10.next_fire_at === bkk(2026, 11, 21, 14, 50) && ev10.remind_at === bkk(2026, 11, 21, 15), 'event: alert at start - 10 min');
+assert(m.initialSchedule({ remindAt: bkk(2026, 11, 21, 15), kind: 'event' }, NOW).next_fire_at === null && m.initialSchedule({ remindAt: bkk(2026, 11, 21, 15), kind: 'event', alertMinutes: null }, NOW).next_fire_at === null, 'event: no alert, no push');
+const evSoon = m.initialSchedule({ remindAt: bkk(2026, 11, 20, 11, 50), kind: 'event', alertMinutes: 30 }, NOW);
+assert(evSoon.next_fire_at === new Date(NOW.getTime() + 60000).toISOString(), 'event: alert time passed but not the start -> next minute');
+const evPast = m.initialSchedule({ remindAt: bkk(2026, 11, 20, 9), kind: 'event', alertMinutes: 10 }, NOW);
+assert(!evPast.error && evPast.next_fire_at === null && evPast.remind_at === bkk(2026, 11, 20, 9), 'event in the past: saved, no push, no "time has passed" error');
+const todoDated = m.initialSchedule({ remindAt: bkk(2026, 11, 19, 9), kind: 'todo' }, NOW);
+assert(!todoDated.error && todoDated.next_fire_at === null, 'dated to-do (even past): never pushes, no error');
+assert(m.initialSchedule({ remindAt: bkk(2026, 11, 20, 9), kind: 'bill' }, NOW).error === 'That time has already passed', 'bill in the past still errors');
+const evRep = { kind: 'event', repeat: 'daily', anchor_at: bkk(2026, 11, 20, 15), remind_at: bkk(2026, 11, 20, 15), alert_minutes: 10 };
+const evNext = m.finishOccurrence(evRep, new Date(bkk(2026, 11, 20, 14, 50)));
+assert(evNext.remind_at === bkk(2026, 11, 21, 15) && evNext.next_fire_at === bkk(2026, 11, 21, 14, 50), 'repeating event: next alert is the next occurrence - 10 min');
+const allDay = m.initialSchedule({ remindAt: bkk(2026, 11, 22, 0), kind: 'event', alertMinutes: -540 }, NOW);
+assert(allDay.next_fire_at === bkk(2026, 11, 22, 9), 'all-day item: -540 -> 09:00 that day');
+const billS = m.initialSchedule({ remindAt: bkk(2026, 11, 25, 9), kind: 'bill' }, NOW);
+assert(billS.next_fire_at === bkk(2026, 11, 25, 9) && m.initialSchedule({ remindAt: bkk(2026, 11, 25, 9), kind: 'reminder', alertMinutes: 60 }, NOW).next_fire_at === bkk(2026, 11, 25, 8), 'bill and reminder: default 0, or alert_minutes before');
+const impAlert = { kind: 'reminder', remind_at: at9, alert_minutes: 60, importance: 1, repeat: 'none', fire_count: 1 };
+assert(m.nextFollowup(impAlert, T(8, 0)).toISOString() === bkk(2026, 11, 20, 8, 30), 'follow-ups count from the alert time (08:00 + 30)');
+assert(m.nextFollowup({ kind: 'event', remind_at: at9, alert_minutes: null, importance: 1 }, T(8, 0)) === null && m.nextFollowup({ kind: 'todo', remind_at: at9, importance: 2 }, T(8, 0)) === null, 'no follow-ups for events without alert or to-dos');
+assert(m.alertAt({ kind: 'todo', remind_at: at9 }, at9) === null && m.alertAt({ kind: 'note', remind_at: at9 }, at9) === null, 'to-dos and notes never push');
+assert(m.applyAction({ kind: 'event', remind_at: at9, status: 'open', repeat: 'none' }, 'done', NOW).status === undefined, 'events are never ticked done');
+const reo = m.applyAction({ kind: 'reminder', remind_at: bkk(2026, 11, 21, 9), alert_minutes: 15, status: 'done' }, 'reopen', NOW);
+assert(reo.next_fire_at === bkk(2026, 11, 21, 8, 45), 'reopen re-arms at the alert time');
+assert(m.normalizeInput({ title: 'x', kind: 'note' }).error.includes('/notes') && m.normalizeInput({ title: 'x', kind: 'party' }).error
+  && m.normalizeInput({ title: 'x', alert_minutes: 99999 }).error && m.normalizeInput({ title: 'x', alert_minutes: 1.5 }).error && m.normalizeInput({ title: 'x', list_name: ' ' }).error
+  && m.normalizeInput({ title: 'x', list_name: 'a'.repeat(41) }).error && m.normalizeInput({ title: 'x', all_day: 'yes' }).error && m.normalizeInput({ title: 'x', end_at: 'later' }).error
+  && m.normalizeInput({ title: 'x', remind_at: bkk(2026, 12, 2, 9), end_at: bkk(2026, 12, 2, 8) }).error && m.normalizeInput({ title: 'x', kind: 'bill' }).error, 'new-field validation');
+const nv = m.normalizeInput({ title: 'x', kind: 'event', list_name: ' Work ', alert_minutes: '-540', all_day: true, end_at: bkk(2026, 12, 3) }).value;
+assert(nv.kind === 'event' && nv.list_name === 'Work' && nv.alert_minutes === -540 && nv.all_day === true && m.normalizeInput({ title: 'x', alert_minutes: null }).value.alert_minutes === null, 'new fields normalized');
+
+// --- end_at moves with remind_at (reminders_end_check: end_at >= remind_at) ---
+const DAYMS = 86400000;
+const billRow = (imp) => ({ kind: 'bill', repeat: 'monthly', all_day: true, importance: imp, alert_minutes: -540, status: 'open', fire_count: 0,
+  remind_at: bkk(2026, 11, 15), anchor_at: bkk(2026, 11, 15), end_at: new Date(new Date(bkk(2026, 11, 15)).getTime() + DAYMS).toISOString() });
+const endOk = (row) => row.end_at && new Date(row.end_at) >= new Date(row.remind_at) && new Date(row.end_at) - new Date(row.remind_at) === DAYMS;
+{
+  let row = billRow(2); // Urgent: follow-ups +15/+45/+90/+180
+  let now = new Date(new Date(row.remind_at).getTime() + 9 * 3600000);
+  let guard = 0, ok = true;
+  while (row.remind_at === billRow(2).remind_at && guard++ < 10) {
+    row = { ...row, ...m.afterFire(row, now) };
+    ok = ok && (!row.end_at || new Date(row.end_at) >= new Date(row.remind_at));
+    now = new Date(row.next_fire_at ? new Date(row.next_fire_at).getTime() : now.getTime() + 60000);
+  }
+  assert(ok && row.remind_at === bkk(2026, 12, 15) && endOk(row), 'bill reminder: afterFire through the follow-up chain moves end_at with remind_at, keeps a 1-day length');
+  const done = { ...row, ...m.applyAction(row, 'done', now) };
+  assert(endOk(done) && done.remind_at === bkk(2027, 1, 15), 'Done on a repeating all-day item keeps end_at >= remind_at');
+  const stop = { ...row, ...m.applyAction(row, 'stop', now) };
+  assert(endOk(stop), 'Stop on a repeating all-day item keeps end_at >= remind_at');
+  const ev = { kind: 'event', repeat: 'weekly', remind_at: bkk(2026, 11, 20, 9), anchor_at: bkk(2026, 11, 20, 9), end_at: bkk(2026, 11, 20, 10), alert_minutes: 15, importance: 0, fire_count: 1 };
+  const ev2 = { ...ev, ...m.afterFire(ev, new Date(bkk(2026, 11, 20, 9))) };
+  assert(ev2.remind_at === bkk(2026, 11, 27, 9) && ev2.end_at === bkk(2026, 11, 27, 10), 'repeating timed event: end_at moves with the next occurrence');
+  assert(!('end_at' in m.finishOccurrence({ repeat: 'daily', remind_at: bkk(2026, 11, 20, 9), anchor_at: bkk(2026, 11, 20, 9) }, NOW)), 'no end_at: nothing to shift');
+}
+
 process.exit(failures ? 1 : 0);

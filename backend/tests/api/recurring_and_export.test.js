@@ -144,7 +144,16 @@ async function main() {
   const listAfterDelete = await api(`/recurring/${lineUserId}`);
   assert(listAfterDelete.body.recurring.length === 0, 'recurring rule deleted successfully');
 
+  // --- A bill (due_date): monthly track-only rule + linked reminder; deleting the rule removes the reminder ---
+  const bill = await api(`/recurring/${lineUserId}`, { method: 'POST', body: JSON.stringify({ due_date: '2031-05-09', amount: 99, description: 'Bill Rule Test' }) });
+  const billId = bill.body.recurring?.id;
+  assert(bill.status === 201 && bill.body.recurring.track_only === true && bill.body.recurring.category_id && bill.body.bill_reminder?.recurring_id === billId, `bill: rule + linked reminder, category picked (got ${bill.status} ${JSON.stringify(bill.body).slice(0, 200)})`);
+  await api(`/recurring/${lineUserId}/${billId}`, { method: 'DELETE' });
+  const left = await serviceClient.from('reminders').select('id').eq('recurring_id', billId);
+  assert(left.data.length === 0, 'deleting the bill rule removes its reminder');
+
   // cleanup
+  await serviceClient.from('reminders').delete().eq('line_user_id', lineUserId);
   await serviceClient.from('transactions').delete().eq('line_user_id', lineUserId);
   await serviceClient.from('categories').delete().eq('line_user_id', lineUserId);
   await serviceClient.from('users').delete().eq('line_user_id', lineUserId);

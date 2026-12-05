@@ -129,6 +129,13 @@ async function handlePostback(event, params) {
   }
   if (!['done', 'snooze', 'stop'].includes(action)) return;
   if (r.status === 'done') return replyText(event.replyToken, say('rem.already', lang, { title: r.title }));
+  if (action === 'done' && r.kind === 'bill' && r.recurring_id && r.line_user_id === userId) {
+    const paid = await require('../services/bills').markBillPaid(userId, r.recurring_id, { channel: 'line_chat' }).catch(() => null);
+    if (paid) {
+      if (paid.already) await store.act(r, 'done');
+      return replyText(event.replyToken, say('billdue.paid', lang, { title: r.title }));
+    }
+  }
   const { reminder, error } = await store.act(r, action);
   if (error) return replyText(event.replyToken, error);
   return replyText(event.replyToken, notify.actionReply(action, reminder, new Date(), lang));

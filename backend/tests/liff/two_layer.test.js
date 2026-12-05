@@ -133,10 +133,11 @@ const amounts = async () => ((await db.from('transactions').select('amount').eq(
   // --- + on Tasks: its own choices (Reminder first), never the money menu ---
   await page.evaluate(() => switchTab('tasks'));
   await page.click('#fab-add');
-  const dial = await page.$$eval('#tasks-fab-menu .tv-fab-item', (n) => n.map((x) => x.textContent.trim()));
-  assert(await visible('#tasks-fab-menu') && dial.join() === 'Note,Bill to pay,To-do,Reminder' && await page.isHidden('#add-menu-modal'), `+ on Tasks opens its speed dial: Note, Bill to pay, To-do, Reminder (got ${dial})`);
-  await page.click('#tasks-fab-menu [data-tv-add="reminder"]');
-  assert(await visible('#tasks-qa'), 'Reminder opens quick add');
+  await page.waitForSelector('#tasks-add:not([hidden]) .ta-sheet');
+  const kinds = await page.$$eval('#tasks-add [data-add-type]', (n) => n.map((x) => x.textContent.trim()));
+  assert(kinds.join() === 'Event,Reminder,To-do,Bill,Note' && await page.isHidden('#add-menu-modal'), `+ on Tasks opens the add sheet with its type switch (got ${kinds})`);
+  await page.click('#tasks-add [data-add-type="reminder"]');
+  assert(await page.isVisible('#ta-rem-date') && await page.isVisible('#ta-title'), 'Reminder shows its date and time fields');
 
   assert(errors.length === 0, `no page JS errors (got ${JSON.stringify(errors)})`);
   await browser.close();

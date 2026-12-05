@@ -42,6 +42,7 @@ const group = require(`${BACKEND}/services/groupBillFlex.js`);
     }
   }
   assert(bad.length === 0, `every copy key passes the taste checks in both languages (${Object.keys(COPY).length} keys${bad.length ? `; ${bad.slice(0, 6).join('; ')}` : ''})`);
+  assert(say('rem.level.2', 'en') === 'Urgent' && !JSON.stringify(COPY).includes('Must not miss') && /Coming up: Dentist · 15:00/.test(say('rem.event', 'en', { title: 'Dentist', when: '15:00' })) && /กำลังจะถึง: หมอฟัน/.test(say('rem.event', 'th', { title: 'หมอฟัน', when: '15:00' })), 'Urgent replaces Must not miss; event push copy in both languages');
   assert(baht(1240) === '฿1,240' && baht(60.5) === '฿60.50' && baht(-30) === '−฿30', 'amounts as ฿1,240 (decimals only when needed, U+2212 minus)');
   assert(langOf('กาแฟ 60') === 'th' && langOf('coffee 60') === 'en' && langOf('') === 'en', 'language from Thai script');
 
