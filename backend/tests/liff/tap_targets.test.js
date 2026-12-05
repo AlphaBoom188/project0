@@ -61,8 +61,8 @@ const SMALL = (root) => {
     ['Add menu', async () => { await page.evaluate(() => switchTab('home')); await page.click('#fab-add'); }, '#add-menu-modal'],
     ['Add entry', async () => { await page.evaluate(() => switchTab('home')); await page.click('#fab-add'); await page.click('[data-add="expense"]'); }, '#add-expense-modal'],
     ['Scan options', async () => { await page.evaluate(() => switchTab('home')); await page.click('#home-scan'); }, '#scan-choice-modal'],
-    ['Tasks +', async () => { await page.evaluate(() => switchTab('tasks')); await page.click('#fab-add'); }, '#tasks-fab-menu'],
-    ['New to-do', async () => { await page.evaluate(() => { document.getElementById('tasks-fab-menu').hidden = true; openTvQuickAdd({ time: '09:00' }); }); }, '#tasks-qa'],
+    ['Tasks + (Event)', async () => { await page.evaluate(() => switchTab('tasks')); await page.click('#fab-add'); }, '#tasks-add'],
+    ['Add sheet: Bill', async () => { await page.evaluate(() => switchTab('tasks')); await page.click('#fab-add'); await page.click('#tasks-add [data-add-type="bill"]'); }, '#tasks-add'],
     ['Account filter', async () => { await page.evaluate(() => { switchTab('transactions'); setTxnTools(true); }); await page.click('#txn-account-button'); }, '#account-filter-modal'],
     ['Export / Import', async () => { await page.evaluate(() => setTxnTools(true)); await page.click('#txn-data-button'); }, '#data-modal'],
   ];
