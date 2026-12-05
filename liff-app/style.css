@@ -586,6 +586,8 @@ body {
   color: var(--destructive);
 }
 
+[data-state][hidden] { display: none; }
+
 [data-state="working"],
 [data-state="done"],
 [data-state="error"] {
