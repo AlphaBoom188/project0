@@ -61,7 +61,9 @@ const find = (node, pred, out = []) => {
       cards.billDueCard({ lang, rule: { id: 'r', description: 'Rent', amount: 8000 }, kind: 'overdue', daysOverdue: 12 }),
       cards.digestCard({ lang, name: 'Nok', spent: 540, categories: [], leftThisCycle: 1 }),
     ];
-    assert(all.every((m) => ctx(m).wrap === false && ctx(m).text.replace(/\u200B/g, '').length <= 22), `every amount-card context line is short and never wraps (${lang})`);
+    // Width as rendered: Thai vowel and tone marks (U+0E31, U+0E34-0E3A, U+0E47-0E4E) take no width.
+    const width = (str) => str.replace(/[\u200B\u0E31\u0E34-\u0E3A\u0E47-\u0E4E]/g, '').length;
+    assert(all.every((m) => ctx(m).wrap === false && width(ctx(m).text) <= 22), `every amount-card context line is short and never wraps (${lang}: ${all.map((m) => width(ctx(m).text)).join(',')})`);
   }
   assert(!texts(cards.digestCard({ lang: 'th', name: 'Nok', spent: 540, categories: [], leftThisCycle: 1 })).join('|').includes('Nok'), 'day summary: no name on the top line');
 }

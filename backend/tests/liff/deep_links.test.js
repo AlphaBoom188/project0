@@ -40,11 +40,14 @@ const api = (p, opts = {}) => fetch(`${BASE}/api${p}`, { ...opts, headers: { 'Co
   await page.context().close();
 
   page = await open('?liff.state=%3Ftab%3Dtasks%26action%3Dadd');
-  assert((await activeTab(page)) === 'tab-tasks' && await visible(page, '#task-modal'), 'liff.state tab=tasks&action=add: Tasks with the reminder sheet');
+  // Round 2: one add sheet; action=add opens it on Reminder (the rich menu's "Add reminder").
+  await page.waitForSelector('#tasks-add [data-add-type="reminder"][aria-selected="true"]', { timeout: 10000 }).catch(() => {});
+  assert((await activeTab(page)) === 'tab-tasks' && await visible(page, '#tasks-add [data-add-type="reminder"][aria-selected="true"]'), 'liff.state tab=tasks&action=add: Tasks with the add sheet on Reminder');
   await page.context().close();
 
   page = await open('?tab=tasks&action=note');
-  assert((await activeTab(page)) === 'tab-tasks' && await visible(page, '#task-modal') && await visible(page, '#note-body'), 'tab=tasks&action=note: Tasks with the note sheet');
+  await page.waitForSelector('#tasks-add [data-add-type="note"][aria-selected="true"]', { timeout: 10000 }).catch(() => {});
+  assert((await activeTab(page)) === 'tab-tasks' && await visible(page, '#tasks-add [data-add-type="note"][aria-selected="true"]'), 'tab=tasks&action=note: Tasks with the add sheet on Note');
   await page.context().close();
 
   page = await open('?tab=tasks');
