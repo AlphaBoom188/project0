@@ -56,7 +56,7 @@ function taBlank(type, opts = {}) {
 }
 
 function openTasksSheet({ type = 'event', ymd = null, hm = null, reminder = null, note = null, rule = null } = {}) {
-  ta = { type, edit: null, f: taBlank(type, { ymd, hm }), picker: null, accounts: null, error: '', busy: false };
+  ta = { type, edit: null, f: taBlank(type, { ymd, hm }), picker: null, accounts: null, error: '', busy: false, slot: !!(tv.slot && !reminder && !note && !rule) };
   if (reminder) taFillReminder(reminder);
   else if (note) { ta.type = 'note'; ta.edit = { kind: 'note', note }; ta.f.note = note.body; }
   else if (rule) taFillRule(rule);
@@ -65,7 +65,8 @@ function openTasksSheet({ type = 'event', ymd = null, hm = null, reminder = null
   taEl.hidden = false;
   if (ta.type === 'bill') taLoadAccounts();
   const first = taEl.querySelector('#ta-title') || taEl.querySelector('#ta-note');
-  if (first && !ta.edit) setTimeout(() => first.focus(), 60);
+  if (first && !ta.edit) setTimeout(() => first.focus({ preventScroll: true }), 60);
+  if (ta.slot) setTimeout(tvShowSlot, 80);
 }
 
 function taFillReminder(r) {
@@ -125,6 +126,8 @@ function closeTasksSheet() {
 }
 
 // ---- Drawing ----
+// "8000.5" -> "8,000.5" (digits only in f.amount; the input shows the commas).
+const taMoney = (v) => { const [a, b] = String(v || '').replace(/,/g, '').split('.'); return (a ? Number(a).toLocaleString('en-US') : '') + (b !== undefined ? `.${b.slice(0, 2)}` : ''); };
 const taSw = (on, id, label) => `<button type="button" role="switch" class="ta-switch" id="${id}" aria-checked="${on}" aria-label="${escapeHtml(label)}"><span></span></button>`;
 function taRow({ icon, label, sub = '', trailing = '', pick = '', first = false, id = '', muted = false }) {
   const body = `<span class="ta-ic">${icon ? tvSvg(icon, 22) : ''}</span><span class="ta-main"><span class="ta-l${muted ? ' is-muted' : ''}">${label}</span>${sub ? `<span class="ta-s">${sub}</span>` : ''}</span><span class="ta-t">${trailing}</span>`;
@@ -134,7 +137,7 @@ function taRow({ icon, label, sub = '', trailing = '', pick = '', first = false,
 const taField = (kind, id, value, text) => `<label class="ta-field"><span>${escapeHtml(text)}</span><input type="${kind}" id="${id}" value="${escapeHtml(value)}" aria-label="${kind === 'time' ? 'Time' : 'Date'}"></label>`;
 const taChev = tvSvg('right', 18);
 const taNoteRow = (f) => taRow({ icon: 'details', label: `<input type="text" id="ta-details" class="ta-text" maxlength="1000" placeholder="Add notes" value="${escapeHtml(f.details)}" autocomplete="off" aria-label="Notes">`, first: true });
-const taListRow = (f) => taRow({ icon: 'tag', label: escapeHtml(f.list), sub: 'List', trailing: taChev, pick: 'list', first: true });
+const taListRow = (f) => taRow({ icon: 'list', label: escapeHtml(f.list), sub: 'List', trailing: taChev, pick: 'list', first: true });
 
 function taBody() {
   const f = ta.f;
@@ -143,13 +146,13 @@ function taBody() {
   if (t === 'note') {
     return `<div class="ta-pad"><textarea id="ta-note" class="ta-textarea" rows="4" maxlength="2000" placeholder="Write a note" aria-label="Note">${escapeHtml(f.note)}</textarea></div>`;
   }
-  const title = `<div class="ta-pad ta-title-wrap"><input type="text" id="ta-title" class="ta-title" maxlength="200" placeholder="${t === 'bill' ? 'Bill name' : 'Title'}" value="${escapeHtml(f.title)}" autocomplete="off" enterkeyhint="done" aria-label="Title"></div>`;
+  const title = `<div class="ta-pad ta-title-wrap"><input type="text" id="ta-title" class="ta-title" maxlength="200" placeholder="${t === 'bill' ? 'Bill name' : 'Title'}" value="${escapeHtml(f.title)}" autocomplete="off" enterkeyhint="done" aria-label="Title"><span class="ta-pencil" data-ta-focus-title aria-hidden="true">${tvSvg('pencil', 18)}</span></div>`;
   if ((t === 'event' || t === 'bill') && !v2) return `${title}<p class="ta-v2" id="ta-v2-note" role="status">${TA_V2_NOTE}</p>`;
   if (t === 'event') {
     const dates = f.allDay
-      ? `${taRow({ icon: 'clock', label: taField('date', 'ta-start-date', f.sd, taDateLabel(f.sd)), trailing: '', first: true })}${taRow({ label: taField('date', 'ta-end-date', f.ed, taDateLabel(f.ed)), first: true })}`
-      : `${taRow({ icon: 'clock', label: taField('date', 'ta-start-date', f.sd, taDateLabel(f.sd)), trailing: taField('time', 'ta-start-time', f.st, f.st), first: true })}${taRow({ label: taField('date', 'ta-end-date', f.ed, taDateLabel(f.ed)), trailing: taField('time', 'ta-end-time', f.et, f.et), first: true })}`;
-    return `${title}${taRow({ icon: 'calendar', label: 'All day', trailing: taSw(f.allDay, 'ta-allday', 'All day') })}${dates}
+      ? `${taRow({ label: taField('date', 'ta-start-date', f.sd, taDateLabel(f.sd)), trailing: '', first: true })}${taRow({ label: taField('date', 'ta-end-date', f.ed, taDateLabel(f.ed)), first: true })}`
+      : `${taRow({ label: taField('date', 'ta-start-date', f.sd, taDateLabel(f.sd)), trailing: taField('time', 'ta-start-time', f.st, f.st), first: true })}${taRow({ label: taField('date', 'ta-end-date', f.ed, taDateLabel(f.ed)), trailing: taField('time', 'ta-end-time', f.et, f.et), first: true })}`;
+    return `${title}${taRow({ icon: 'clock', label: 'All day', trailing: taSw(f.allDay, 'ta-allday', 'All day') })}${dates}
       ${taRow({ icon: 'repeat', label: taRepeatLabel(f.repeat, f.sd), trailing: taChev, pick: 'repeat', first: true })}
       ${taRow({ icon: 'bell', label: taAlertLabel(f.alert), trailing: taChev, pick: 'alert', first: true })}
       ${taListRow(f)}${taNoteRow(f)}`;
@@ -157,22 +160,22 @@ function taBody() {
   if (t === 'reminder') {
     return `${title}${taRow({ icon: 'clock', label: taField('date', 'ta-rem-date', f.rd, taDateLabel(f.rd)), trailing: taField('time', 'ta-rem-time', f.rt, f.rt) })}
       ${taRow({ icon: 'repeat', label: taRepeatLabel(f.repeat, f.rd), trailing: taChev, pick: 'repeat', first: true })}
-      <div class="ta-level"><span class="ta-s">Priority</span><div class="tv-pills" role="radiogroup" aria-label="Priority">${['Normal', 'Important', 'Urgent'].map((l, i) => `<button type="button" role="radio" class="tv-pill" aria-checked="${f.importance === i}" data-ta-level="${i}">${l}</button>`).join('')}</div><span class="ta-s" id="ta-level-hint">${TA_LEVEL_HINT[f.importance]}</span></div>
+      <div class="ta-level"><span class="ta-ic">${tvSvg('bell', 22)}</span><div class="ta-level-main"><span class="ta-s">Priority</span><div class="ta-seg" role="radiogroup" aria-label="Priority">${['Normal', 'Important', 'Urgent'].map((l, i) => `<button type="button" role="radio" class="ta-seg-b" aria-checked="${f.importance === i}" data-ta-level="${i}">${l}</button>`).join('')}</div><span class="ta-s" id="ta-level-hint">${TA_LEVEL_HINT[f.importance]}</span></div></div>
       ${v2 ? taListRow(f) : ''}`;
   }
   if (t === 'todo') {
-    const day = !v2 ? '' : taRow({ icon: 'clock', label: taField('date', 'ta-todo-date', f.todoDay || taTodayYmd(), f.todoDay ? taDateLabel(f.todoDay) : 'No day'), trailing: f.todoDay ? '<button type="button" class="ta-clear" data-ta-clearday aria-label="Remove day">' + tvSvg('x', 18) + '</button>' : '<span class="ta-s">Optional</span>' });
+    const day = !v2 ? '' : taRow({ icon: 'calendar', label: taField('date', 'ta-todo-date', f.todoDay || taTodayYmd(), f.todoDay ? taDateLabel(f.todoDay) : 'No day'), trailing: f.todoDay ? '<button type="button" class="ta-clear" data-ta-clearday aria-label="Remove day">' + tvSvg('x', 18) + '</button>' : '<span class="ta-s">Optional</span>' });
     return `${title}${day}${v2 ? taListRow(f) : ''}${taNoteRow(f)}`;
   }
   // bill
   const acc = (ta.accounts || []).find((a) => a.id === f.payFrom);
   const alertText = (TA_BILL_ALERTS.find((a) => a[0] === f.billAlert) || TA_BILL_ALERTS[0])[1];
-  return `${title}<div class="ta-pad ta-amount-wrap"><span class="ta-baht" aria-hidden="true">฿</span><input type="text" id="ta-amount" class="ta-amount" inputmode="decimal" placeholder="0" value="${escapeHtml(f.amount)}" autocomplete="off" aria-label="Amount"><span class="ta-s">Amount</span></div>
-    ${taRow({ icon: 'clock', label: taField('date', 'ta-due-date', f.due, `Due ${taDateLabel(f.due)}`) })}
-    ${taRow({ icon: 'repeat', label: `Monthly on the ${taOrd(Number(f.due.slice(8)))}`, first: true })}
+  return `${title}<div class="ta-pad ta-amount-wrap"><span class="ta-money"><span class="ta-baht" aria-hidden="true">฿</span><input type="text" id="ta-amount" class="ta-amount" inputmode="decimal" placeholder="0" value="${escapeHtml(taMoney(f.amount))}" style="width:${Math.max(1, taMoney(f.amount).length) + 0.3}ch" autocomplete="off" aria-label="Amount"></span><span class="ta-s">Amount</span></div>
+    ${taRow({ icon: 'calendar', label: taField('date', 'ta-due-date', f.due, `Due ${taDateLabel(f.due)}`), trailing: taChev })}
+    ${taRow({ icon: 'repeat', label: `Monthly on the ${taOrd(Number(f.due.slice(8)))}`, trailing: taChev, first: true })}
     ${taRow({ icon: 'wallet', label: escapeHtml(acc ? acc.account_name : 'No account'), sub: 'Pay from', trailing: taChev, pick: 'account', first: true })}
     ${taRow({ icon: 'bell', label: alertText, trailing: taChev, pick: 'billalert', first: true })}
-    ${taRow({ icon: 'coins', label: 'Log the expense when I tap Paid', trailing: taSw(f.logOnPaid, 'ta-logpaid', 'Log the expense when I tap Paid'), first: true })}
+    ${taRow({ icon: 'checkcircle', label: 'Log the expense when I tap Paid', trailing: taSw(f.logOnPaid, 'ta-logpaid', 'Log the expense when I tap Paid'), first: true })}
     ${taListRow(f)}
     <p class="ta-foot">Shows on the calendar and in Financial › Subscriptions and bills.</p>`;
 }
@@ -207,7 +210,7 @@ function taRender(keepFocus) {
       <div class="ta-body" id="ta-body">${taBody()}<p class="tv-qa-error" id="ta-error" role="alert"${ta.error ? '' : ' hidden'}>${escapeHtml(ta.error)}</p>${editing ? `<button type="button" class="ta-delete" data-ta-delete>Delete</button>` : ''}</div>`;
   }
   taEl.innerHTML = `<button type="button" class="tv-sheet-scrim" data-ta-close aria-label="Close"></button>
-  <div class="tv-sheet ta-sheet" role="dialog" aria-label="Add" data-type="${type}"><span class="tv-handle" aria-hidden="true"></span>${inner}</div>`;
+  <div class="tv-sheet ta-sheet" role="dialog" aria-label="Add" data-type="${type}"${ta.slot ? ' data-slot' : ''}><span class="tv-handle" aria-hidden="true"></span>${inner}</div>`;
   if (keepFocus) { const inp = taEl.querySelector(keepFocus); if (inp) { inp.focus(); try { inp.setSelectionRange(inp.value.length, inp.value.length); } catch { /* date inputs */ } } }
 }
 
@@ -339,6 +342,7 @@ taEl.addEventListener('click', (e) => {
   }
   const pick = e.target.closest('[data-ta-pick]');
   if (pick) { ta.picker = pick.dataset.taPick; taRender(); return; }
+  if (e.target.closest('[data-ta-focus-title]')) { const ti = taEl.querySelector('#ta-title'); if (ti) ti.focus(); return; }
   const lv = e.target.closest('[data-ta-level]');
   if (lv) { ta.f.importance = Number(lv.dataset.taLevel); taRender(); return; }
   if (e.target.closest('[data-ta-clearday]')) { ta.f.todoDay = ''; taRender(); return; }
@@ -377,7 +381,11 @@ taEl.addEventListener('input', (e) => {
   if (id === 'ta-title') f.title = e.target.value;
   else if (id === 'ta-details') f.details = e.target.value;
   else if (id === 'ta-note') f.note = e.target.value;
-  else if (id === 'ta-amount') f.amount = e.target.value;
+  else if (id === 'ta-amount') {
+    f.amount = e.target.value.replace(/[^0-9.]/g, '').replace(/^(\d*\.?\d*).*$/, '$1');
+    e.target.value = taMoney(f.amount);
+    e.target.style.width = `${Math.max(1, e.target.value.length) + 0.3}ch`;
+  }
   if (ta.error) { ta.error = ''; const er = taEl.querySelector('#ta-error'); if (er) er.hidden = true; }
 });
 taEl.addEventListener('change', (e) => {
@@ -411,6 +419,15 @@ function tvClearSlot() {
   if (!tv.slot) return;
   tv.slot = null;
   tv.el.week.querySelector('.tv-slot-ph')?.remove();
+}
+// The Event sheet opened from a slot tap is shorter (CSS data-slot) so the dashed
+// placeholder stays visible above it: scroll it just under the sticky header.
+function tvShowSlot() {
+  const ph = tv.el.week.querySelector('.tv-slot-ph');
+  if (!ph || !ta) return;
+  const band = tv.el.band.getBoundingClientRect();
+  const r = ph.getBoundingClientRect();
+  window.scrollBy(0, r.top - band.bottom - 8);
 }
 function tvSlotHtml(days) {
   const s = tv.slot;

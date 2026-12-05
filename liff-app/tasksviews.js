@@ -41,10 +41,12 @@ const TV_I = {
   tag: '<path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r=".5"/>',
   gcal: '<rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/><path d="m9 16 2 2 4-4"/>',
   wallet: '<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>',
-  pencil: '<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/>',
+  pencil: '<path d="M21.17 6.81a1 1 0 0 0-3.99-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/>',
   more: '<circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/>',
   sort: '<path d="m3 8 4-4 4 4"/><path d="M7 4v16"/><path d="m21 16-4 4-4-4"/><path d="M17 20V4"/>',
-  details: '<path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h10"/>',
+  details: '<path d="M17 6.1H3M21 12.1H3M15.1 18H3"/>',
+  list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+  checkcircle: '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
   calendar: '<rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/>',
   sparkles: '<path d="M9.94 14.06 4 20"/><path d="m14 4-1 3-3 1 3 1 1 3 1-3 3-1-3-1z"/><path d="M5 3v4"/><path d="M3 5h4"/>',
 };
@@ -234,8 +236,8 @@ const tvAria = (it) => `${it.title}, ${(TV_KIND_NAME[it.kind] || '').toLowerCase
 function tvRenderBand() {
   const todos = tv.mode === 'todos';
   tv.el.band.classList.toggle('is-todos', todos);
-  tv.el.calSw.setAttribute('aria-selected', String(!todos));
-  tv.el.todoSw.setAttribute('aria-selected', String(todos));
+  tv.el.calSw.hidden = !todos;
+  tv.el.todoSw.hidden = todos;
   const sel = tvSel();
   const ref = tv.view === 'month' && tv.monthTop ? `${tv.monthTop}-01` : tv.view === 'week' && !tv.miniOpen ? addDays(mondayOf(sel), 6) : sel;
   const [y, m] = ymdParts(ref);
