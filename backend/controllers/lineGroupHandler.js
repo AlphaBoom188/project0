@@ -15,7 +15,7 @@ const notify = require('../services/groupBillNotify');
 const { parseGroupMessage, stripMentions } = require('../services/groupSplitMath');
 const reminders = require('./lineReminderHandler');
 const { allow, LIMITS } = require('../services/rateLimit');
-const { cancelledCard, welcomeCard } = require('../services/groupBillFlex');
+const { welcomeCard } = require('../services/groupBillFlex');
 const { say, langOf } = require('../services/voice');
 
 const baht = (n) => `฿${Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -91,11 +91,10 @@ async function handleUndo(event, group, userId) {
   const bill = await ledger.lastOpenBillBy(group.group_id, userId);
   if (!bill) return replyText(event.replyToken, say('group.undo.nothing', langOf(event.message.text)));
   const names = await ledger.memberNames(group.group_id);
-  const unpaid = bill.shares.filter((s) => s.line_user_id !== userId && !s.paid_at).reduce((sum, s) => sum + s.share, 0);
   const paidCount = bill.shares.filter((s) => s.line_user_id !== userId && s.paid_at).length;
   await ledger.cancelBill(bill);
   if (!paidCount) return replyText(event.replyToken, say('group.undo.none', langOf(bill.description), { title: bill.description || '', amount: baht(bill.amount).replace('.00', '') }));
-  return replyMessages(event.replyToken, [cancelledCard({ bill, byName: notify.nameOf(names, userId), unpaid, paidCount })]);
+  return replyMessages(event.replyToken, [notify.cancelledMessage(bill, names, userId)]);
 }
 
 async function handleGroupMessage(event) {

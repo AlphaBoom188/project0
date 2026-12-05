@@ -93,6 +93,7 @@ async function handlePersonalText(event, lineUserId, text, { heard = null, overL
       ...(parsed.importance ? [{ label: say('rem.row.level', lang), value: say(`rem.level.${parsed.importance}`, lang) }] : []),
     ],
     lang,
+    confirmLabel: say('qr.set_reminder', lang),
     confirmData: `action=confirm&token=${token}`,
     cancelData: `action=cancel&token=${token}`,
   });

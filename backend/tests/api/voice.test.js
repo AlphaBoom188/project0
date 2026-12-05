@@ -38,6 +38,7 @@ const group = require(`${BACKEND}/services/groupBillFlex.js`);
       if (sentences.length > 2) bad.push(`${key}/${lang}: ${sentences.length} sentences`);
       if (/^err\.(text|photo|voice)$|^offtopic$|^tip\./.test(key) && !/[“"].+[”"]/.test(text)) bad.push(`${key}/${lang}: no example in quotes`);
       if (!entry.th || !entry.en) bad.push(`${key}: missing a language`);
+      if (lang === 'th' && /(?<![\u0E00-\u0E7F])(สำหรับ|ของ|ให้|กับ|ที่|ใน|จาก|ถึง|แก่|เพื่อ) [\u0E00-\u0E7F]/.test(entry.th)) bad.push(`${key}/${lang}: stray space after a Thai preposition`);
     }
   }
   assert(bad.length === 0, `every copy key passes the taste checks in both languages (${Object.keys(COPY).length} keys${bad.length ? `; ${bad.slice(0, 6).join('; ')}` : ''})`);

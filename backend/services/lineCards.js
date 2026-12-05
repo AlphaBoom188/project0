@@ -27,7 +27,31 @@ function tile(icon, { done = false } = {}) {
   };
 }
 
-const text = (t, o = {}) => ({ type: 'text', text: String(t || ' ').slice(0, 2000), wrap: true, color: C.text, size: 'sm', ...o });
+// LINE breaks Thai text mid-word. Put U+200B (a break point, invisible)
+// between two adjacent Thai-script words, and only there: never next to a
+// digit, ฿ amount, Latin word (names), date or time. Idempotent.
+const THAI_WORD = /^[\u0E00-\u0E7F]+$/;
+let segmenter = null;
+function thaiBreaks(str) {
+  const s = String(str == null ? '' : str).replace(/\u200B/g, '');
+  if (!/[\u0E00-\u0E7F]/.test(s)) return s;
+  try { segmenter = segmenter || new Intl.Segmenter('th', { granularity: 'word' }); } catch { return s; }
+  let out = '';
+  let prevThai = false;
+  for (const seg of segmenter.segment(s)) {
+    const thai = !!seg.isWordLike && THAI_WORD.test(seg.segment);
+    if (thai && prevThai) out += '\u200B';
+    out += seg.segment;
+    prevThai = thai;
+  }
+  return out;
+}
+
+// noBreak: true leaves the string whole (names must never get break points).
+function text(t, { noBreak = false, ...o } = {}) {
+  const raw = String(t || ' ');
+  return { type: 'text', text: (noBreak ? raw : thaiBreaks(raw)).slice(0, 2000), wrap: true, color: C.text, size: 'sm', ...o };
+}
 const muted = (t, o = {}) => text(t, { color: C.muted, size: 'xs', ...o });
 const sep = () => ({ type: 'separator', color: C.beige, margin: 'md' });
 
@@ -41,13 +65,18 @@ function bar(pct, { over = false } = {}) {
 }
 
 // A row: label left, value right (regular unless highlighted).
-function row(label, value, { color = C.text, weight = 'regular' } = {}) {
-  return { type: 'box', layout: 'horizontal', margin: 'md', contents: [text(label, { flex: 3, color: C.muted }), text(value, { flex: 2, align: 'end', color, weight })] };
+// noBreakLabel/noBreakValue: a side that is a name stays whole.
+// nowrap: one line each (ellipsis on the label); valueSize shrinks the value.
+function row(label, value, { color = C.text, weight = 'regular', nowrap = false, valueSize, margin = 'md', noBreakLabel = false, noBreakValue = false } = {}) {
+  const l = nowrap ? { flex: 2, wrap: false, color: C.muted } : { flex: 3, color: C.muted };
+  const v = { flex: nowrap ? 3 : 2, align: 'end', color, weight, ...(nowrap ? { wrap: false } : {}), ...(valueSize ? { size: valueSize } : {}) };
+  return { type: 'box', layout: 'horizontal', margin, contents: [text(label, { ...l, noBreak: noBreakLabel }), text(value, { ...v, noBreak: noBreakValue })] };
 }
 
 // Header: tile + context line + title (and an optional amount on the right).
-function head({ icon, done, context, title, amount }) {
-  const titleBox = { type: 'box', layout: 'vertical', flex: 1, spacing: 'xs', contents: [muted(context), text(title, { weight: 'bold', size: 'md' })] };
+// noBreakContext / noBreakTitle / noBreakSub: that string holds a person's name.
+function head({ icon, done, context, title, amount, noBreakContext = false, noBreakTitle = false }) {
+  const titleBox = { type: 'box', layout: 'vertical', flex: 1, spacing: 'xs', contents: [muted(context, { wrap: false, noBreak: noBreakContext }), text(title, { weight: 'bold', size: 'md', noBreak: noBreakTitle })] };
   const contents = [tile(icon, { done }), titleBox];
   if (amount) contents.push(text(amount, { weight: 'bold', size: 'lg', align: 'end', flex: 0, gravity: 'bottom' }));
   return { type: 'box', layout: 'horizontal', spacing: 'md', alignItems: 'center', contents };
@@ -58,9 +87,9 @@ function pill(label, action) {
 }
 
 // bubble({ icon, done, context, title, amount, sub, body: [...], button, heroUrl, alt })
-function bubble({ icon = 'check', done = false, context, title, amount, sub, body = [], button, heroUrl, alt, hero }) {
-  const contents = [head({ icon, done, context, title, amount })];
-  if (sub) contents.push(muted(sub, { size: 'sm', margin: 'md' }));
+function bubble({ icon = 'check', done = false, context, title, amount, sub, body = [], button, heroUrl, alt, hero, noBreakContext = false, noBreakTitle = false, noBreakSub = false }) {
+  const contents = [head({ icon, done, context, title, amount, noBreakContext, noBreakTitle })];
+  if (sub) contents.push(muted(sub, { size: 'sm', margin: 'md', noBreak: noBreakSub }));
   contents.push(...body);
   const b = {
     type: 'bubble', size: 'kilo',
@@ -100,4 +129,4 @@ function budgetLine({ line, pct, near = false, over = false, highlight = '' }) {
   return [muted(line, { size: 'sm', margin: 'lg' }), bar(pct)];
 }
 
-module.exports = { C, tile, text, muted, sep, bar, row, head, pill, bubble, quickReplies, withQuick, budgetLine, iconUrl, liffUrl };
+module.exports = { C, thaiBreaks, tile, text, muted, sep, bar, row, head, pill, bubble, quickReplies, withQuick, budgetLine, iconUrl, liffUrl };

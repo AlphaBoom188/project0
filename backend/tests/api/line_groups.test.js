@@ -156,7 +156,7 @@ async function cleanup() {
   assert(!(await ledger.markSharePaid(res1.bill, C, 'marked')).ok, 'paying twice is a no-op');
   out = await say(B, 'rank');
   const boardJson = JSON.stringify(lastMessages[0]);
-  assert(out[0].startsWith('[flex] Fastest payers, ') && /top host: (Ann|Cee)/.test(boardJson) && boardJson.includes('"text":"Bo"') && boardJson.includes('1 ×1') && !/slowest|\d{1,2}:\d{2}/i.test(boardJson), `rank -> medals and counts, top host, no times (got ${JSON.stringify(out)})`);
+  assert(out[0].startsWith('[flex] Fastest payers, ') && /top host: (Ann|Cee)/.test(boardJson) && boardJson.includes('"text":"Bo"') && boardJson.includes('"text":"1×1"') && !/slowest|\d{1,2}:\d{2}/i.test(boardJson), `rank -> medals and counts, top host, no times (got ${JSON.stringify(out)})`);
   out = await say(C, 'จ่ายแล้ว');
   assert(out[0].startsWith('แตะ จ่าย ในการ์ดบิล'), '"จ่ายแล้ว" explains how to pay in the app');
 

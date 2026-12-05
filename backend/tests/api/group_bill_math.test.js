@@ -86,14 +86,27 @@ assert(mention.type === 'textV2' && mention.text === '{m0} {m1} please pay' && m
 assert(flex.mentionMessage(['U1', 'U2', 'U3', 'U4', 'U5'], 'x').text === '{m0} {m1} {m2} and 2 more x', 'tags at most 3 people, then "and n more"');
 assert(flex.mentionMessage([], 'x') === null, 'nobody to mention -> null');
 const board = JSON.stringify(flex.leaderboardCard({ groupId: 'Cabc', period: 'November 2026', rows: [{ name: 'Benz', first: 3, second: 1, third: 0 }], topHostName: 'tty', billCount: 9 }));
-assert(board.includes('Fastest payers') && board.includes('1 ×3 · 2 ×1 · 3 ×0') && board.includes('Places from 9 bills · top host: tty') && board.includes('?group=Cabc'), 'leaderboard card: medal counts, footer');
+assert(board.includes('Fastest payers') && board.includes('"text":"1×3"') && board.includes('"text":"2×1"') && board.includes('"text":"3×0"') && !board.includes('1 ×3') && board.includes('Places from 9 bills · top host: tty') && board.includes('?group=Cabc'), 'leaderboard card: medal counts, footer');
 assert(JSON.stringify(flex.leaderboardCard({ groupId: 'C', period: 'p', rows: [], topHostName: null })).includes('No payments yet this month.'), 'empty leaderboard');
 const remind = JSON.stringify(flex.reminderCard({ groupId: 'Cabc', openBills: 3, bills: [{ title: 'Dinner', ownerName: 'Mint', owe: 4, toGo: 1200 }] }));
 assert(remind.includes('Still open: 3 bills') && remind.includes('Dinner · Mint') && remind.includes('4 owe · ฿1,200') && remind.includes('Pay or see who owes'), 'still-open card: one line per bill');
-const cancelled = JSON.stringify(flex.cancelledCard({ bill: { id: 'b', description: 'gift', amount: 3402 }, byName: 'Benz', unpaid: 1296, paidCount: 1 }));
-assert(cancelled.includes('Cancelled by Benz') && cancelled.includes('gift · ฿3,402') && cancelled.includes('฿1,296') && cancelled.includes('get it back from Benz'), 'cancelled card');
-const full = JSON.stringify(flex.fullyPaidCard({ bill: { id: 'b', description: 'กระเพรา', amount: 128 }, payers: [{ name: 'gene', share: 64, position: 1 }], ownerName: 'Ann', days: 2 }));
+const cancelled = JSON.stringify(flex.cancelledCard({ bill: { id: 'b', description: 'gift', amount: 3402 }, byName: 'Benz', hostName: 'Ann', refunds: [{ name: 'Bo', share: 200 }, { name: 'Cee', share: 150 }] }));
+assert(cancelled.includes('Cancelled by Benz') && cancelled.includes('gift · ฿3,402') && cancelled.includes('Ann pays Bo back ฿200') && cancelled.includes('Ann pays Cee back ฿150') && !cancelled.includes('Was unpaid'), 'cancelled card: who gets money back'); 
+assert(JSON.stringify(flex.cancelledCard({ bill: { id: 'b', description: 'ข้าว', amount: 600 }, byName: 'Ann', hostName: 'Ann', refunds: [{ name: 'Bo', share: 200 }] })).includes('Ann คืน Bo ฿200'), 'cancelled card (Thai): "Ann คืน Bo ฿200"');
+const full = JSON.stringify(flex.fullyPaidCard({ bill: { id: 'b', description: 'กระเพรา', amount: 128 }, payers: [{ name: 'gene', share: 64, position: 1 }], ownerName: 'Ann', days: 2 })).replace(/\u200B/g, '');
 assert(full.includes('จ่ายครบ 1 จาก 1') && full.includes('จ่ายครบใน 2 วัน') && full.includes('ดูบิล'), 'fully-paid card (Thai bill -> Thai)');
+{
+  // A ฿600 bill split 3 ways, host Ann: ฿400 comes back, not ฿600; no gap above the button.
+  const fp3 = flex.fullyPaidCard({ bill: { id: 'b', description: 'dinner', amount: 600 }, payers: [{ name: 'Bo', share: 200, position: 1 }, { name: 'Cee', share: 200, position: 2 }], ownerName: 'Ann', days: 1 });
+  const j = JSON.stringify(fp3);
+  assert(j.includes('฿400 back to Ann') && !j.includes('฿600 back') && fp3.contents.footer.paddingTop === '0px', 'fully paid: the host\'s own share is not counted; footer has no top padding');
+  const unpaid = flex.billCard({ bill: { id: 'b', description: 'dinner', amount: 600 }, ownerName: 'Ann', members: [{ name: 'Ann', share: 200, isOwner: true, paid: true }, { name: 'Bo', share: 200, paid: true }, { name: 'Cee', share: 200, paid: false }] });
+  assert(JSON.stringify(unpaid).includes('1 of 2 paid (not counting Ann)'), 'new bill progress says the host is not counted');
+  assert(flex.paidText({ payerName: 'Bo', amount: 200, billTitle: 'ข้าว', paidCount: 1, totalCount: 2 }).text === 'Bo จ่ายค่าข้าว ฿200 แล้ว · ครบ 1 จาก 2 คน', 'someone paid (Thai)');
+  const dig = flex.reminderCard({ groupId: 'C', openBills: 2, bills: [{ title: 'a', ownerName: 'Ann', owe: 1, toGo: 5, due: 'Due today', dueDays: 0 }, { title: 'b', ownerName: 'Ann', owe: 1, toGo: 5, due: 'Overdue 2 days', dueDays: -2 }] });
+  const dj = JSON.stringify(dig);
+  assert(/"text":"Due today"[^}]*"color":"#A33A0D"/.test(dj) && /"text":"Overdue 2 days"[^}]*"color":"#B42318"/.test(dj), 'digest: Due today in Ember, overdue in red');
+}
 
 // --- Avatar stack (paid row on the bill and fully-paid cards) ---
 {
@@ -119,7 +132,7 @@ assert(full.includes('จ่ายครบ 1 จาก 1') && full.includes('�
   assert(images(evil) === 0 && !JSON.stringify(evil).includes('evil.example') && !JSON.stringify(evil).includes('http://'), 'only https LINE CDN pictures reach a Flex image url');
   assert(flex.initials('Ann Lee') === 'AL' && flex.initials('เจน') === 'จ' && flex.initials('') === '?', 'initials: Latin first+last, Thai first consonant');
   const thai = JSON.stringify(flex.billCard({ bill: { id: 'b', description: 'ข้าว', amount: 40 }, ownerName: 'Ann', members: members(10, 8) }));
-  assert(thai.includes('จ่ายแล้ว 8 คน') && thai.includes('"+3"'), 'Thai label "จ่ายแล้ว 8 คน"');
+  assert(thai.replace(/\u200B/g, '').includes('จ่ายแล้ว 8 คน') && thai.includes('"+3"'), 'Thai label "จ่ายแล้ว 8 คน"');
   const fp = (n) => flex.fullyPaidCard({ bill: { id: 'b', description: 'Dinner', amount: 100 }, payers: Array.from({ length: n }, (_, i) => ({ name: `P${i}`, share: 1, position: i + 1, pictureUrl: pic(i) })), ownerName: 'Ann', days: 2 });
   const f4 = JSON.stringify(fp(4));
   const f40 = JSON.stringify(fp(40));

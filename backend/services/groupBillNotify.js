@@ -6,7 +6,7 @@ const supabase = require('../config/supabase');
 const { pushMessages } = require('./lineMessagingClient');
 const ledger = require('./groupLedger');
 const flex = require('./groupBillFlex');
-const { dueStatus, reminderDigest, leaderboard, paidPositions, unpaidShares, unpaidTotal } = require('./groupBillMath');
+const { dueStatus, reminderDigest, leaderboard, paidPositions, unpaidShares } = require('./groupBillMath');
 const { bangkokParts, bangkokMidnight, getBangkokYmd } = require('./bangkokDay');
 const { say, langOf } = require('./voice');
 const { memberPictures } = require('./memberPictures');
@@ -142,10 +142,21 @@ async function notifyRejected(bill, memberId) {
   }
 }
 
-async function notifyCancelled(bill, byId) {
-  const names = await ledger.memberNames(bill.group_id);
-  const paidCount = bill.shares.filter((s) => s.line_user_id !== bill.payer_line_user_id && s.paid_at).length;
-  return pushToGroup(bill.group_id, [flex.cancelledCard({ bill, byName: nameOf(names, byId), unpaid: unpaidTotal(bill), paidCount })]);
+// Who gets their share back from the host when a bill is cancelled: the
+// people who already paid ([{ name, share }], in paying order).
+function refundsOf(bill, names) {
+  return bill.shares.filter((s) => s.line_user_id !== bill.payer_line_user_id && s.paid_at)
+    .sort((a, b) => new Date(a.paid_at) - new Date(b.paid_at))
+    .map((s) => ({ name: nameOf(names, s.line_user_id), share: s.share }));
 }
 
-module.exports = { billMembers, billMessages, digestMessages, leaderboardMessage, notifyPaid, notifySlip, notifyRejected, notifyCancelled, pushToGroup, nameOf };
+function cancelledMessage(bill, names, byId) {
+  return flex.cancelledCard({ bill, byName: nameOf(names, byId), hostName: nameOf(names, bill.payer_line_user_id), refunds: refundsOf(bill, names) });
+}
+
+async function notifyCancelled(bill, byId) {
+  const names = await ledger.memberNames(bill.group_id);
+  return pushToGroup(bill.group_id, [cancelledMessage(bill, names, byId)]);
+}
+
+module.exports = { billMembers, billMessages, digestMessages, leaderboardMessage, notifyPaid, notifySlip, notifyRejected, notifyCancelled, cancelledMessage, refundsOf, pushToGroup, nameOf };

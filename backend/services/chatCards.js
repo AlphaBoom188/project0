@@ -45,7 +45,7 @@ function savedCard({ t, lang, status = null, heard = null, receipt = false, hero
   const title = cap(t.description) || t.categories?.name || (t.type === 'income' ? 'Income' : 'Expense');
   const amount = t.type === 'income' ? `+${baht(t.amount)}` : baht(t.amount);
   const sub = [t.categories?.name, acct(t.from_account || t.to_account)].filter(Boolean).join(' · ');
-  const context = `${say('saved.context', lang, { time: when(t.transaction_date || t.created_at || new Date(), lang) })}${receipt ? ` · ${say('saved.receipt', lang)}` : ''}`;
+  const context = say(receipt ? 'saved.context.receipt' : 'saved.context', lang, { time: when(t.transaction_date || t.created_at || new Date(), lang) });
   const b = budgetBody(status, lang);
   const body = [];
   if (heard) body.push(muted(say('saved.heard', lang, { heard: heard.slice(0, 120) }), { margin: 'md' }));
@@ -94,10 +94,12 @@ function couldntReadCard({ lang, kind = 'photo' }) {
 // Forward to Muek: "Found in this message", one row per item (3 at most),
 // Save · Remind me · Ignore. Nothing is saved until a tap.
 function foundCard({ token, lang, items, image = false }) {
+  // Each row carries a small type label above it (Payback, Expense, To-do).
+  const typed = (kind, r) => ({ type: 'box', layout: 'vertical', margin: 'md', contents: [muted(say(`fwd.type.${kind}`, lang), { size: 'xxs', wrap: false }), { ...r, margin: 'none' }] });
   const rows = items.slice(0, 3).map((i) => {
-    if (i.kind === 'payback') return row(say(i.direction === 'they_owe_me' ? 'fwd.they_owe' : 'fwd.i_owe', lang, { name: i.person }), baht(i.amount), { weight: 'bold' });
-    if (i.kind === 'expense') return row(cap(i.title) || say('fwd.spent', lang), baht(i.amount), { weight: 'bold' });
-    return row(cap(i.title) || say('fwd.todo', lang), i.date ? dayLabel(`${i.date}T05:00:00Z`, lang) : say('fwd.todo', lang));
+    if (i.kind === 'payback') return typed('payback', row(say(i.direction === 'they_owe_me' ? 'fwd.they_owe' : 'fwd.i_owe', lang, { name: i.person }), baht(i.amount), { weight: 'bold', noBreakLabel: true }));
+    if (i.kind === 'expense') return typed('expense', row(cap(i.title) || say('fwd.spent', lang), baht(i.amount), { weight: 'bold' }));
+    return typed('todo', row(cap(i.title) || say('fwd.todo', lang), i.date ? dayLabel(`${i.date}T05:00:00Z`, lang) : say('fwd.todo', lang)));
   });
   const title = say('fwd.title', lang);
   const alt = `${title}: ${items.map((i) => (i.kind === 'payback' ? `${say(i.direction === 'they_owe_me' ? 'fwd.they_owe' : 'fwd.i_owe', lang, { name: i.person })} ${baht(i.amount)}` : `${cap(i.title) || ''} ${i.amount ? baht(i.amount) : ''}`.trim())).join(', ')}`;
@@ -120,7 +122,7 @@ function welcomeCard({ lang, name }) {
   const title = name ? say('welcome.title', lang, { name }) : say('welcome.title.noname', lang);
   const open = liffUrl();
   const msg = bubble({
-    icon: 'check', context: 'Muek', title, sub: say('welcome.line', lang), hero, alt: title,
+    icon: 'check', context: 'Muek', title, noBreakTitle: !!name, sub: say('welcome.line', lang), hero, alt: title,
     button: open ? { type: 'button', style: 'primary', color: C.text, height: 'sm', action: { type: 'uri', label: say('welcome.open', lang), uri: open } } : undefined,
   });
   // The tile isn't needed on the welcome: the octopus is the face.
@@ -147,7 +149,7 @@ function summaryCard({ lang, range, spent, income, budget, bills }) {
 function digestCard({ lang, name, spent, categories, leftThisCycle }) {
   const body = categories.slice(0, 3).map((c) => row(c.name, baht(c.amount)));
   if (leftThisCycle !== null && leftThisCycle !== undefined) body.push(muted(say('digest.left', lang, { left: baht(Math.max(0, leftThisCycle)) }), { margin: 'md' }));
-  const msg = bubble({ icon: 'sun', context: say('digest.context', lang, { name: name ? `${name} · ` : '', date: dayLabel(new Date(), lang) }), title: say('digest.title', lang, { spent: baht(spent) }), body, alt: say('digest.title', lang, { spent: baht(spent) }) });
+  const msg = bubble({ icon: 'sun', context: say('digest.context', lang, { date: dayLabel(new Date(), lang) }), title: say('digest.title', lang, { spent: baht(spent) }), body, alt: say('digest.title', lang, { spent: baht(spent) }) });
   const open = liffUrl('tab=transactions');
   return withQuick(msg, open ? [{ label: say('digest.open', lang), uri: open }] : []);
 }
@@ -177,9 +179,10 @@ function loggedCard({ lang, t, rule }) {
 
 // Bill due / overdue 09:00 (pay windows): Mark paid · Remind tomorrow.
 function billDueCard({ lang, rule, kind, windowLabel, daysOverdue }) {
-  const context = kind === 'overdue' ? (daysOverdue === 1 ? say('billdue.overdue1', lang) : say('billdue.overdue', lang, { days: daysOverdue })) : say('billdue.today', lang, { window: windowLabel });
+  const context = kind === 'overdue' ? (daysOverdue === 1 ? say('billdue.overdue1', lang) : say('billdue.overdue', lang, { days: daysOverdue })) : say('billdue.today', lang);
   const title = cap(rule.description) || 'Bill';
-  const msg = bubble({ icon: 'calendar', context, title, amount: baht(rule.amount), alt: `${context}: ${title} ${baht(rule.amount)}` });
+  const body = kind !== 'overdue' && windowLabel ? [muted(say('billdue.window', lang, { window: windowLabel }), { margin: 'md', size: 'sm' })] : [];
+  const msg = bubble({ icon: 'calendar', context, title, amount: baht(rule.amount), body, alt: `${context}: ${title} ${baht(rule.amount)}` });
   return withQuick(msg, [{ label: say('qr.mark_paid', lang), data: `act=paid&id=${rule.id}` }, { label: say('qr.remind_tomorrow', lang), data: 'act=later', display: say('qr.remind_tomorrow', lang) }]);
 }
 
@@ -209,21 +212,30 @@ function budgetPushCard({ lang, category, spent, budget }) {
 function goalCard({ lang, goal, monthly, saved, target }) {
   const title = say('goal.title', lang, { amount: baht(monthly), name: goal.name });
   const pct = target > 0 ? (saved / target) * 100 : 0;
-  const msg = bubble({ icon: 'target', context: dayLabel(new Date(), lang), title, body: [muted(`${baht(saved)} / ${baht(target)}`, { margin: 'md', size: 'sm' }), bar(pct)], alt: title });
+  const msg = bubble({ icon: 'target', context: dayLabel(new Date(), lang), title, body: [muted(say('goal.progress', lang, { saved: baht(saved), target: baht(target) }), { margin: 'md', size: 'sm' }), bar(pct)], alt: title });
   return withQuick(msg, [goal.account_id ? null : { label: say('qr.added_it', lang), data: `act=goaladd&id=${goal.id}&a=${monthly}` }, { label: say('qr.skip_month', lang), data: 'act=goalskip', display: say('qr.skip_month', lang) }].filter(Boolean));
 }
 
-// Morning briefing 07:30: three rows at most; Open today · Add reminder.
+// Morning briefing 07:30: up to 3 of today's items (time · title, or "All
+// day"), then "+n more"; bills due, still open and to-dos get a count row
+// only while space remains (4 rows). The header count is exactly the items
+// the card refers to: listed or counted in "+n more", plus the count rows shown.
+const BRIEF_ROWS = 4;
 function briefingCard({ lang, parts }) {
   const { timed = [], allDay = [], overdue = [], todos = [], bills = [] } = parts;
-  const today = [...allDay.map((t) => ({ label: lang === 'en' ? 'All day' : 'ทั้งวัน', title: t })), ...[...timed].sort((a, b) => new Date(a.at) - new Date(b.at)).map((t) => ({ label: hhmm(t.at), title: t.title }))];
-  const rows = [];
-  if (today.length) rows.push(row(`${today[0].label} · ${today[0].title}`, today.length > 1 ? (lang === 'en' ? `+${today.length - 1} more` : `อีก ${today.length - 1}`) : ''));
-  if (bills.length) rows.push(row(lang === 'en' ? 'Bills due today' : 'บิลครบกำหนดวันนี้', String(bills.length)));
-  if (overdue.length) rows.push(row(lang === 'en' ? 'Still open' : 'ยังค้างอยู่', String(overdue.length)));
-  if (todos.length) rows.push(row(lang === 'en' ? 'To-dos' : 'สิ่งที่ต้องทำ', String(todos.length)));
-  const title = lang === 'en' ? `${today.length} today` : `วันนี้ ${today.length} รายการ`;
-  const msg = bubble({ icon: 'sun', context: `${lang === 'en' ? 'Good morning' : 'อรุณสวัสดิ์'} · ${dayLabel(new Date(), lang)}`, title, body: rows.slice(0, 3), alt: `${lang === 'en' ? 'Good morning' : 'อรุณสวัสดิ์'}: ${title}` });
+  const today = [...allDay.map((t) => ({ label: say('brief.allday', lang), title: t })), ...[...timed].sort((a, b) => new Date(a.at) - new Date(b.at)).map((t) => ({ label: hhmm(t.at), title: t.title }))];
+  const rows = today.slice(0, 3).map((t) => text(`${t.label} · ${t.title}`, { wrap: false, margin: 'md' }));
+  if (today.length > 3) rows.push(muted(say('brief.card.more', lang, { n: today.length - 3 }), { margin: 'md', size: 'sm' }));
+  let count = today.length;
+  for (const [key, list] of [['brief.bills', bills], ['brief.open', overdue], ['brief.card.todos', todos]]) {
+    if (list.length && rows.length < BRIEF_ROWS) {
+      rows.push(row(say(key, lang), String(list.length), { nowrap: true }));
+      count += list.length;
+    }
+  }
+  const title = say('brief.card.title', lang, { n: count });
+  const hello = say('brief.card.hello', lang, { date: dayLabel(new Date(), lang) });
+  const msg = bubble({ icon: 'sun', context: hello, title, body: rows, alt: `${say('brief.hello', lang, { date: '' }).replace(/[.\s]+$/, '')}: ${title}` });
   const open = liffUrl('tab=tasks');
   return withQuick(msg, [open && { label: say('qr.open_today', lang), uri: open }, open && { label: say('qr.add_reminder', lang), uri: liffUrl('tab=tasks&action=add') }].filter(Boolean));
 }
@@ -234,7 +246,9 @@ function reportCard({ lang, report }) {
   const cats = [...(report.categories || [])].sort((a, b) => ((b.pct || 0) > 100) - ((a.pct || 0) > 100) || b.spent - a.spent).slice(0, 3);
   const body = [];
   for (const c of cats) {
-    body.push(row(c.name, c.budget ? `${baht(c.spent)} / ${baht(c.budget)}` : baht(c.spent), { color: c.pct > 100 ? C.down : C.text, weight: c.pct > 100 ? 'bold' : 'regular' }));
+    const over = c.budget && c.spent > c.budget;
+    const value = over ? say('report.card.over', lang, { over: baht(c.spent - c.budget) }) : c.budget ? say('report.card.of', lang, { spent: baht(c.spent), budget: baht(c.budget) }) : baht(c.spent);
+    body.push(row(c.name, value, { nowrap: true, color: over ? C.down : C.text, weight: over ? 'bold' : 'regular', valueSize: c.budget && !over ? 'xs' : undefined }));
     if (c.budget) body.push(bar(c.pct || 0, { over: c.pct > 100 }));
   }
   const saved = report.net;
