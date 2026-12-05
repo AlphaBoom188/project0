@@ -5,11 +5,12 @@
 //     below DISK_ALERT_GB (default 10; under 2 GB is critical). The watchdog's
 //     6-hour cooldown per key keeps it to one message per problem.
 //   - cleanScratch (hourly): deletes files older than SCRATCH_KEEP_DAYS
-//     (default 3) under the QA/scratch roots: backend/tests/.output
-//     (suite screenshots), Claude Code's temp folder (/private/tmp/claude-<uid>:
-//     session scratchpads with QA screenshots), and voice-* temp folders the
-//     transcription left behind (1 day). SCRATCH_DIRS (comma-separated) adds roots.
-//     Only regular files under those roots; never follows links.
+//     (default 3): everything under backend/tests/.output (suite screenshots);
+//     under Claude Code's temp folder (/private/tmp/claude-<uid>) only images
+//     (.png .jpg .jpeg .webp: QA screenshots), never other files or folders,
+//     since a running session may still need them (owner 2026-12-05); voice-*
+//     temp folders the transcription left behind (1 day). SCRATCH_DIRS
+//     (comma-separated) adds roots, images only. Never follows links.
 //   - catchUpBackup: the 03:00 backup is skipped when the Mac sleeps (lid
 //     closed on battery). When the newest complete backup is over 26 hours
 //     old, run today's slot now (runOnce keeps it to once a day).
@@ -41,18 +42,21 @@ async function checkDisk({ alert, now = new Date(), target = '/', free = null } 
   return { ok: false, freeGb: Math.round(gb * 10) / 10, alerted: Boolean(r && r.delivered) };
 }
 
+const IMAGES = /\.(png|jpe?g|webp)$/i;
+
 function scratchRoots() {
   const uid = typeof process.getuid === 'function' ? process.getuid() : null;
   const roots = [
     { dir: path.join(__dirname, '..', 'tests', '.output'), days: keepDays() },
-    ...(uid !== null ? [{ dir: `/private/tmp/claude-${uid}`, days: keepDays() }] : []),
-    ...String(process.env.SCRATCH_DIRS || '').split(',').map((d) => d.trim()).filter(Boolean).map((dir) => ({ dir, days: keepDays() })),
+    ...(uid !== null ? [{ dir: `/private/tmp/claude-${uid}`, days: keepDays(), only: IMAGES, keepDirs: true }] : []),
+    ...String(process.env.SCRATCH_DIRS || '').split(',').map((d) => d.trim()).filter(Boolean).map((dir) => ({ dir, days: keepDays(), only: IMAGES, keepDirs: true })),
   ];
   return roots;
 }
 
 // Deletes old regular files under `dir`, then empty folders. -> { files, bytes }.
-function sweep(dir, cutoffMs, out = { files: 0, bytes: 0 }, depth = 0) {
+// opts.only: a filename pattern (others are left alone); opts.keepDirs: never remove folders.
+function sweep(dir, cutoffMs, out = { files: 0, bytes: 0 }, depth = 0, opts = {}) {
   let entries;
   try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return out; }
   for (const e of entries) {
@@ -60,10 +64,12 @@ function sweep(dir, cutoffMs, out = { files: 0, bytes: 0 }, depth = 0) {
     if (e.isSymbolicLink()) continue;
     if (e.isDirectory()) {
       const before = out.files;
-      if (depth < 12) sweep(p, cutoffMs, out, depth + 1);
+      if (depth < 12) sweep(p, cutoffMs, out, depth + 1, opts);
+      if (opts.keepDirs) continue;
       // Empty now: remove it if this sweep emptied it or it's old (a fresh empty folder may be in use).
       try { if (!fs.readdirSync(p).length && (out.files > before || fs.statSync(p).mtimeMs < cutoffMs)) { fs.rmdirSync(p); out.files += 1; } } catch { /* in use */ }
     } else if (e.isFile()) {
+      if (opts.only && !opts.only.test(e.name)) continue;
       try {
         const st = fs.statSync(p);
         if (st.mtimeMs < cutoffMs) { fs.unlinkSync(p); out.files += 1; out.bytes += st.size; }
@@ -78,9 +84,9 @@ function cleanScratch({ now = Date.now(), force = false, roots = scratchRoots() 
   if (!force && now - lastSweep < 3600000) return null;
   lastSweep = now;
   const total = { files: 0, bytes: 0 };
-  for (const { dir, days } of roots) {
+  for (const { dir, days, only, keepDirs } of roots) {
     if (!fs.existsSync(dir)) continue;
-    const r = sweep(dir, now - days * 86400000);
+    const r = sweep(dir, now - days * 86400000, undefined, 0, { only, keepDirs });
     total.files += r.files; total.bytes += r.bytes;
   }
   // Voice temp folders (voiceTranscription toWav) that a crash left behind: 1 day.
@@ -113,4 +119,4 @@ async function catchUpBackup({ now = new Date(), run } = {}) {
   return run();
 }
 
-module.exports = { diskFree, checkDisk, cleanScratch, sweep, scratchRoots, newestBackupAgeHours, catchUpBackup };
+module.exports = { IMAGES, diskFree, checkDisk, cleanScratch, sweep, scratchRoots, newestBackupAgeHours, catchUpBackup };

@@ -20,18 +20,22 @@ const reply = (content) => ({ choices: [{ message: { content } }], usage: { prom
 const fail = (status) => Object.assign(new Error(`HTTP ${status}`), { status });
 function fakeClient(provider) {
   return () => ({
-    chat: { completions: { create: async ({ model, response_format: rf, messages }) => {
-      calls.push({ provider, model, json: Boolean(rf), jsonHint: messages.some((m) => m.role === 'system' && /one JSON object/.test(m.content)) });
+    chat: { completions: { create: async ({ model, response_format: rf, messages }, opts = {}) => {
+      calls.push({ provider, model, timeout: opts.timeout, json: Boolean(rf), jsonHint: messages.some((m) => m.role === 'system' && /one JSON object/.test(m.content)) });
       const how = plan[`${provider}:${model}`] || 'ok';
+      if (how === 'gone') throw Object.assign(new Error(`The model \`${model}\` does not exist`), { status: 404, code: 'model_not_found' });
+      if (how === 'badparam') throw Object.assign(new Error("Unsupported parameter: 'max_tokens'"), { status: 400, code: 'unsupported_parameter' });
+      if (how === 'slow') { await new Promise((r) => setTimeout(r, opts.timeout || 1000)); throw Object.assign(new Error('Request timed out.'), { name: 'APIConnectionTimeoutError' }); }
       if (how === 'timeout') throw Object.assign(new Error('Request timed out.'), { name: 'APIConnectionTimeoutError' });
       if (typeof how === 'number') throw fail(how);
       if (how === 'bad-json') return reply('Sure! Here is the answer.');
       if (how === 'fenced') return reply('```json\n{"amount": 60}\n```');
       return reply('{"amount": 60}');
     } } },
-    audio: { transcriptions: { create: async ({ model }) => {
-      calls.push({ provider, model });
+    audio: { transcriptions: { create: async ({ model }, opts = {}) => {
+      calls.push({ provider, model, timeout: opts.timeout });
       const how = plan[`${provider}:${model}`] || 'ok';
+      if (how === 'slowasr') { await new Promise((r) => setTimeout(r, opts.timeout || 1000)); throw Object.assign(new Error('Request timed out.'), { name: 'APIConnectionTimeoutError' }); }
       if (typeof how === 'number') throw fail(how);
       return { text: how === 'empty' ? '  ' : 'กาแฟ 60' };
     } } },
@@ -84,6 +88,39 @@ const msgs = [{ role: 'user', content: 'กาแฟ 60' }];
   err = null;
   try { await ai.chat({ feature: 'text_parse', route: [{ provider: 'openai', model: 'a' }, { provider: 'openai', model: 'b' }], messages: msgs, maxTokens: 50 }); } catch (e) { err = e; }
   assert(err && err.status === 502, 'when every model fails, the last error is thrown');
+
+  // --- A model that's gone or won't take a parameter: fall back, unless it's the last entry ---
+  const modelGone = Object.assign(new Error('The model `gpt-5-nano` has been deprecated'), { status: 404, code: 'model_not_found' });
+  const badParam = Object.assign(new Error("Unsupported parameter: 'max_tokens' is not supported with this model."), { status: 400, code: 'unsupported_parameter' });
+  assert(ai.modelProblem(modelGone) && ai.modelProblem(badParam) && !ai.modelProblem(fail(400)) && !ai.modelProblem(fail(401)), 'modelProblem: 404 model / 400 unsupported parameter, not a plain 400 or 401');
+  reset(); plan['openai:a'] = 'gone';
+  c = await ai.chat({ feature: 'text_parse', route: [{ provider: 'openai', model: 'a' }, { provider: 'openai', model: 'b' }], messages: msgs, maxTokens: 50 });
+  assert(c.routed_model === 'b' && calls.length === 2, 'a retired model (404) falls back to the next one');
+  reset(); plan['openai:a'] = 'badparam';
+  c = await ai.chat({ feature: 'text_parse', route: [{ provider: 'openai', model: 'a' }, { provider: 'openai', model: 'b' }], messages: msgs, maxTokens: 50 });
+  assert(c.routed_model === 'b', 'an unsupported parameter (400) falls back to the next one');
+  reset(); plan['openai:b'] = 'gone';
+  err = null;
+  try { await ai.chat({ feature: 'text_parse', route: [{ provider: 'openai', model: 'b' }], messages: msgs, maxTokens: 50 }); } catch (e) { err = e; }
+  assert(err && err.status === 404 && calls.length === 1, 'on the last entry the 404 is thrown');
+
+  // --- One deadline across every fallback ---
+  reset(); plan['openai:a'] = 'slow'; plan['openai:b'] = 'slow';
+  let t0 = Date.now();
+  err = null;
+  try { await ai.chat({ feature: 'text_parse', route: [{ provider: 'openai', model: 'a' }, { provider: 'openai', model: 'b' }, { provider: 'openai', model: 'c' }], messages: msgs, maxTokens: 50, deadline: Date.now() + 2500 }); } catch (e) { err = e; }
+  const took = Date.now() - t0;
+  assert(err instanceof ai.AiDeadlineError && took < 3500, `slow models stop at the overall deadline (took ${took} ms, got ${err && err.name})`);
+  assert(calls[0].timeout <= 2500 && (calls[1] ? calls[1].timeout < calls[0].timeout : true), `each attempt gets only what is left (timeouts ${calls.map((x) => x.timeout).join(', ')})`);
+  reset();
+  err = null;
+  try { await ai.chat({ feature: 'text_parse', route: [{ provider: 'openai', model: 'a' }], messages: msgs, maxTokens: 50, deadline: Date.now() + 500 }); } catch (e) { err = e; }
+  assert(err instanceof ai.AiDeadlineError && calls.length === 0, 'too little time left: no attempt starts, AiDeadlineError');
+  reset(); plan['typhoon:typhoon-asr-realtime'] = 'slowasr'; plan['openai:gpt-4o-mini-transcribe'] = 'slowasr';
+  t0 = Date.now(); err = null;
+  try { await ai.transcribe({ feature: 'voice', input: async () => ({ file: 'x' }), deadline: Date.now() + 2500 }); } catch (e) { err = e; }
+  assert(err instanceof ai.AiDeadlineError || Date.now() - t0 < 3500, `voice keeps the same deadline (took ${Date.now() - t0} ms)`);
+  assert(ai.DEADLINE_MS() === 25000, 'default budget: 25 s (AI_DEADLINE_MS)');
 
   // --- Providers ---
   reset(); plan['typhoon:t'] = 'fenced';

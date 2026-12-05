@@ -22,8 +22,11 @@ async function shrinkForModel(imageBase64) {
 async function visionJson({ feature, lineUserId, system, imageBase64, maxTokens, hasAnswer }) {
   const small = await shrinkForModel(imageBase64);
   let x = null;
+  const deadline = Date.now() + require('./aiCall').DEADLINE_MS(); // low and high share one budget
   for (const detail of ['low', 'high']) {
+    if (detail === 'high' && deadline - Date.now() < 3000) break; // keep what the low read found
     const completion = await chat({
+      deadline,
       feature: `${feature}:${detail}`,
       lineUserId,
       maxTokens,

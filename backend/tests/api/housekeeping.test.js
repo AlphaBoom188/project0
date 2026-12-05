@@ -45,6 +45,23 @@ const DAY = 86400000;
   assert(fs.lstatSync(path.join(root, 'link.png')).isSymbolicLink(), 'links are never followed or removed');
   assert(hk.cleanScratch({ now: now + 60000, roots: [{ dir: root, days: 3 }] }) === null, 'runs at most once an hour');
   assert(hk.scratchRoots().some((x) => x.dir.endsWith(path.join('tests', '.output'))), 'suite screenshots are a root');
+  // Claude Code's temp folder: only old images go; other files and every folder stay (a session may need them).
+  const croot = fs.mkdtempSync(path.join(os.tmpdir(), 'hk-claude-'));
+  const cm = (rel, ageDays) => { const p = path.join(croot, rel); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, 'x'); const tt = new Date(now - ageDays * DAY); fs.utimesSync(p, tt, tt); return p; };
+  const oldPng = cm('s1/scratchpad/shots/a.png', 5);
+  const oldJpeg = cm('s1/scratchpad/report/img/b.JPEG', 5);
+  const oldWebp = cm('s1/c.webp', 4);
+  const newPng = cm('s1/d.png', 1);
+  const oldJs = cm('s1/scratchpad/shots.js', 9);
+  const oldOut = cm('s1/tasks/x.output', 9);
+  const oldJson = cm('s1/scratchpad/report/files.json', 9);
+  const emptyOld = path.join(croot, 's1/empty'); fs.mkdirSync(emptyOld); const eo = new Date(now - 9 * DAY); fs.utimesSync(emptyOld, eo, eo);
+  const claudeRoot = hk.scratchRoots().find((x) => x.dir.startsWith('/private/tmp/claude-'));
+  assert(!claudeRoot || (claudeRoot.only && claudeRoot.keepDirs), 'the Claude temp root is images-only and keeps folders');
+  hk.cleanScratch({ now, force: true, roots: [{ dir: croot, days: 3, only: hk.IMAGES, keepDirs: true }] });
+  assert(![oldPng, oldJpeg, oldWebp].some((f) => fs.existsSync(f)) && fs.existsSync(newPng), 'old .png/.jpeg/.webp go, a new image stays');
+  assert([oldJs, oldOut, oldJson].every((f) => fs.existsSync(f)) && fs.existsSync(emptyOld) && fs.existsSync(path.join(croot, 's1/scratchpad/shots')), 'old non-image files and folders (even empty ones) stay');
+  fs.rmSync(croot, { recursive: true, force: true });
   fs.rmSync(root, { recursive: true, force: true });
 
   // --- Backup catch-up ---

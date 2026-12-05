@@ -48,10 +48,12 @@ stub('services/voiceTranscription.js', {
 // The AI wrapper: counts calls; the model "reads" an amount when there is one.
 const realAi = require(`${BACKEND}/services/aiCall.js`);
 let aiCalls = 0;
+let chatThrows = null;
 stub('services/aiCall.js', {
   ...realAi,
   async chat({ messages }) {
     aiCalls += 1;
+    if (chatThrows) throw chatThrows;
     const last = messages[messages.length - 1].content;
     const m = String(typeof last === 'string' ? last : '').match(/Message: .*?(\d+)/);
     const reply = m ? { is_expense: true, amount: Number(m[1]), description: 'thing', category: null } : { is_expense: false, category: null };
@@ -171,6 +173,14 @@ async function cleanup() {
   nextTranscript = { text: '', provider: 'openai' };
   out = await fire(audio());
   assert(out[0].type === 'flex' && /ฟังไม่ชัด/.test(flat(out[0])), 'an empty transcript too');
+  // Over the AI deadline (every fallback too slow): the same Couldn't read it path, still inside the reply window.
+  nextTranscript = new realAi.AiDeadlineError();
+  out = await fire(audio());
+  assert(out.length === 1 && out[0].type === 'flex' && /ฟังไม่ชัด/.test(flat(out[0])), 'voice past the AI deadline gets the Couldn\'t read it card');
+  chatThrows = new realAi.AiDeadlineError();
+  out = await say('ไปกินชาบูกับเพื่อนมา หมดไปสี่ร้อยห้าสิบ');
+  chatThrows = null;
+  assert(out.length === 1 && /ยังไม่เข้าใจ/.test(flat(out[0])), `text past the AI deadline gets the couldn't-read reply (got ${flat(out[0]).slice(0, 80)})`);
   nextTranscript = { text: 'ข้าวมันไก่ 50 บาท', provider: 'typhoon' };
   out = await fire(audio());
   assert(/ได้ยินว่า “ข้าวมันไก่ 50 บาท”/.test(flat(out[0])) && (await rows()).some((r) => Number(r.amount) === 50), 'a spoken entry is saved and the card shows what was heard');

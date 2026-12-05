@@ -11,6 +11,15 @@ const supabase = require('../config/supabase');
 const { PROVIDERS, usable } = require('./aiProviders');
 const { taskFor, routeFor } = require('./aiRoutes');
 
+// The whole call (every fallback) ran past its deadline: callers treat it like
+// an unreadable message ("Couldn't read it"), so a bot reply still lands
+// inside LINE's reply window.
+class AiDeadlineError extends Error {
+  constructor() { super('AI took too long'); this.name = 'AiDeadlineError'; }
+}
+const DEADLINE_MS = () => Number(process.env.AI_DEADLINE_MS) || 25000;
+const MIN_ATTEMPT_MS = 1500; // not worth starting an attempt with less left
+
 class AiOffError extends Error {
   constructor(reason) { super(reason === 'ceiling' ? 'AI daily limit reached' : reason === 'no_provider' ? 'No AI provider is available' : 'AI is turned off'); this.name = 'AiOffError'; this.reason = reason; }
 }
@@ -57,8 +66,19 @@ function withoutProvider({ provider, ...rest }) {
   return { ...rest, model: provider && provider !== 'openai' ? `${provider}:${rest.model}` : rest.model };
 }
 
+// A 404 or 400 about the model itself (retired, not found, a parameter it
+// doesn't take): the next model may well work, so it's worth a fallback, but
+// only while there is a next entry.
+function modelProblem(error) {
+  const status = error && (error.status || (error.response && error.response.status));
+  if (status !== 404 && status !== 400) return false;
+  const code = String((error && (error.code || (error.error && error.error.code))) || '');
+  if (/model_not_found|unsupported_parameter|unsupported_value|model_not_supported/i.test(code)) return true;
+  return /\bmodel\b|deprecated|does not exist|not supported|unsupported (parameter|value)/i.test(String(error && error.message));
+}
+
 // Worth trying the next model: timeouts, network errors, 429 and 5xx.
-// A 4xx (bad request, auth) is our bug or config and goes straight up.
+// Any other 4xx (bad request, auth) is our bug or config and goes straight up.
 function retryable(error) {
   const status = error && (error.status || (error.response && error.response.status));
   if (status === 429 || (status >= 500 && status < 600)) return true;
@@ -72,15 +92,18 @@ const JSON_ONLY = 'Answer with one JSON object only, no other text.';
 // The task's route (services/aiRoutes.js) is tried in order; each attempt is
 // one ai_usage row with its provider and model. `route` ([{ provider, model }])
 // is for the eval script; `model` alone pins an OpenAI model.
-async function chat({ feature, lineUserId = null, model = null, route = null, messages, maxTokens, responseFormat = { type: 'json_object' }, timeout = 20000, ...extra }) {
+async function chat({ feature, lineUserId = null, model = null, route = null, messages, maxTokens, responseFormat = { type: 'json_object' }, timeout = 20000, deadline = null, ...extra }) {
   guard(lineUserId);
+  const until = deadline || Date.now() + DEADLINE_MS(); // one budget across every fallback
   if (!maxTokens) throw new Error(`aiCall: ${feature} needs maxTokens`);
   const need = hasImage(messages) ? 'vision' : 'chat';
   const wantJson = Boolean(responseFormat && responseFormat.type === 'json_object');
   const list = route || (model ? [{ provider: 'openai', model }] : routeFor(taskFor(feature)));
   let lastError = null;
-  for (const { provider, model: m } of list) {
-    if (!usable(provider, need)) continue;
+  const usableList = list.filter((e) => usable(e.provider, need));
+  for (const [idx, { provider, model: m }] of usableList.entries()) {
+    const left = until - Date.now();
+    if (left < MIN_ATTEMPT_MS) throw new AiDeadlineError();
     const p = PROVIDERS[provider];
     const started = Date.now();
     let completion = null;
@@ -88,7 +111,7 @@ async function chat({ feature, lineUserId = null, model = null, route = null, me
     try {
       const msgs = wantJson && !p.jsonMode ? [...messages, { role: 'system', content: JSON_ONLY }] : messages;
       const params = { model: m, messages: msgs, max_tokens: maxTokens, ...(responseFormat && p.jsonMode ? { response_format: responseFormat } : {}), ...extra };
-      completion = await p.client(timeout).chat.completions.create(p.params ? p.params(m, params) : params);
+      completion = await p.client(timeout).chat.completions.create(p.params ? p.params(m, params) : params, { timeout: Math.min(timeout, left) });
       if (wantJson && parseJson(completion) === null) {
         ok = false;
         lastError = new Error(`${provider}:${m} did not answer with JSON`);
@@ -100,7 +123,9 @@ async function chat({ feature, lineUserId = null, model = null, route = null, me
     } catch (error) {
       ok = false;
       lastError = error;
-      if (!retryable(error)) throw error;
+      const isLast = idx === usableList.length - 1;
+      if (!retryable(error) && !(modelProblem(error) && !isLast)) throw error;
+      if (Date.now() >= until) throw new AiDeadlineError();
       console.warn(`[ai] ${feature} on ${provider}:${m} failed (${error.status || error.name}); trying the next model`);
     } finally {
       const u = (completion && completion.usage) || {};
@@ -116,17 +141,20 @@ async function chat({ feature, lineUserId = null, model = null, route = null, me
 // `input(provider)` returns the file to send to that provider ({ file } from
 // openai.toFile) or null when it can't take this audio (then it's skipped).
 // An empty transcript moves on like a failure. -> { text, provider, model }.
-async function transcribe({ feature = 'voice', lineUserId = null, input, seconds = 0, extra = {}, timeout = 20000, route = null }) {
+async function transcribe({ feature = 'voice', lineUserId = null, input, seconds = 0, extra = {}, timeout = 20000, route = null, deadline = null }) {
   guard(lineUserId);
+  const until = deadline || Date.now() + DEADLINE_MS();
   let lastError = null;
   for (const { provider, model } of route || routeFor(taskFor(feature))) {
     if (!usable(provider, 'transcribe')) continue;
     const prepared = await input(provider);
     if (!prepared) continue;
+    const left = until - Date.now();
+    if (left < MIN_ATTEMPT_MS) throw new AiDeadlineError();
     const started = Date.now();
     let ok = true;
     try {
-      const result = await PROVIDERS[provider].client(timeout).audio.transcriptions.create({ file: prepared.file, model, ...(extra[provider] || {}) });
+      const result = await PROVIDERS[provider].client(timeout).audio.transcriptions.create({ file: prepared.file, model, ...(extra[provider] || {}) }, { timeout: Math.min(timeout, left) });
       const text = String((result && result.text) || '').trim();
       if (text) return { text, provider, model };
       ok = false;
@@ -154,4 +182,4 @@ function parseJson(completion) {
   }
 }
 
-module.exports = { chat, transcribe, parseJson, AiOffError, aiOff, retryable, _tokensToday: tokensToday, _reset: () => usageToday.clear() };
+module.exports = { chat, transcribe, parseJson, AiOffError, AiDeadlineError, DEADLINE_MS, aiOff, retryable, modelProblem, _tokensToday: tokensToday, _reset: () => usageToday.clear() };

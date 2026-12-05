@@ -18,7 +18,7 @@ const { replyText, replyMessages, getImageBuffer, getProfile } = require('../ser
 const { say, langOf, normLang, baht } = require('../services/voice');
 const cards = require('../services/chatCards');
 const { classifyText, GUARD_COPY, needsConfirm } = require('../services/guardrails');
-const { AiOffError } = require('../services/aiCall');
+const { AiOffError, AiDeadlineError } = require('../services/aiCall');
 const { isUuid } = require('../services/uuid');
 const userLang = require('../services/userLanguage');
 
@@ -182,18 +182,23 @@ async function handleEntryText(event, lineUserId, text, { heard = null, lang = '
     try {
       if (await require('./lineForwardHandler').handleForwardText(event, lineUserId, text, { lang })) return;
     } catch (error) {
-      if (error instanceof AiOffError) return reply(event, say('err.text', lang));
+      if (error instanceof AiOffError || error instanceof AiDeadlineError) return reply(event, say('err.text', lang));
       throw error;
     }
   }
   // Reminders, to-dos and notes first; anything else carries on as an entry.
-  if (await reminders.handlePersonalText(event, lineUserId, text, { heard, lang })) return;
+  try {
+    if (await reminders.handlePersonalText(event, lineUserId, text, { heard, lang })) return;
+  } catch (error) {
+    if (error instanceof AiOffError || error instanceof AiDeadlineError) return reply(event, say('rem.retry', lang));
+    throw error;
+  }
 
   let parsed;
   try {
     parsed = await parseExpenseText(lineUserId, text);
   } catch (error) {
-    if (error instanceof AiOffError) return reply(event, say('err.text', lang));
+    if (error instanceof AiOffError || error instanceof AiDeadlineError) return reply(event, say('err.text', lang)); // too slow reads as "couldn't read it"
     throw error;
   }
   log('text: parsed', lineUserId, parsed.isExpense ? `${parsed.type} (${parsed.source})` : 'not an entry');
