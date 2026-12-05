@@ -14,7 +14,8 @@ const { undoTransaction } = require('../services/transactionUndo');
 const { categoryBudgetStatus } = require('../services/budgetAlert');
 const { signThumbnailPath } = require('../services/signedUrl');
 const pending = require('../services/pendingConfirmations');
-const { replyText, replyMessages, getImageBuffer, getProfile } = require('../services/lineMessagingClient');
+const lineClient = require('../services/lineMessagingClient');
+const { replyText, replyMessages, getImageBuffer, getProfile } = lineClient;
 const { say, langOf, normLang, baht } = require('../services/voice');
 const cards = require('../services/chatCards');
 const { classifyText, GUARD_COPY, needsConfirm } = require('../services/guardrails');
@@ -35,6 +36,7 @@ const userLang = require('../services/userLanguage');
 
 const overLimit = (kind, lineUserId) => !allow(kind, lineUserId, LIMITS[kind].max, LIMITS[kind].windowMs);
 const SUMMARY_COMMANDS = new Set(['summary', 'สรุป', 'สรุปยอด']);
+const LANGUAGE_COMMANDS = new Set(['language', 'ภาษา']);
 
 function log(...args) {
   console.log('[line-webhook]', ...args);
@@ -69,9 +71,26 @@ async function ensureUserExists(lineUserId) {
   await upsertUser({ lineUserId, displayName: null, pictureUrl: null });
 }
 
+// Voice messages being timed (webhook receipt -> reply); counts only.
+const voiceTimers = new WeakMap(); // event -> { lineUserId, t0, replied }
+
 async function reply(event, messages) {
   const list = (Array.isArray(messages) ? messages : [messages]).map((m) => (typeof m === 'string' ? { type: 'text', text: m } : m));
-  await replyMessages(event.replyToken, list);
+  const timer = voiceTimers.get(event);
+  const r0 = Date.now();
+  try {
+    await replyMessages(event.replyToken, list);
+  } finally {
+    if (timer && !timer.replied) {
+      timer.replied = true;
+      require('../services/aiCall').recordTiming('reply', { lineUserId: timer.lineUserId, ms: Date.now() - r0 });
+    }
+  }
+}
+
+// The chat "typing" dots while a voice message or photo is read (1:1 only).
+function showLoading(lineUserId) {
+  if (typeof lineClient.startLoading === 'function') lineClient.startLoading(lineUserId, 20);
 }
 
 // The user's two most used expense categories (for "Which category?").
@@ -128,6 +147,15 @@ async function handleSummaryCommand(event, lineUserId, lang = null) {
   await reply(event, cards.summaryCard({ lang, range, spent: totals.expense, income: totals.income, budget: budget || null, bills }));
 }
 
+// "language" / "ภาษา": the bot-language card (migration 038 setting), answered in the current language.
+async function handleLanguageCommand(event, lineUserId) {
+  const lang = normLang(await userLang.get(lineUserId));
+  const { bubble, withQuick } = require('../services/lineCards');
+  const title = say('lang.title', lang);
+  const card = bubble({ icon: 'repeat', context: say('lang.context', lang), title, sub: say('lang.sub', lang), alt: title });
+  return reply(event, withQuick(card, ['en', 'th', 'auto'].map((v) => ({ label: say(`lang.opt.${v}`, lang), data: `act=lang&v=${v}` }))));
+}
+
 async function handleTextMessage(event) {
   const lineUserId = event.source?.userId;
   const text = event.message.text?.trim() || '';
@@ -145,6 +173,17 @@ const MAX_VOICE_MS = 60 * 1000;
 async function handleAudioMessage(event) {
   const lineUserId = event.source?.userId;
   if (!lineUserId) return;
+  showLoading(lineUserId);
+  const timer = { lineUserId, t0: Date.now(), replied: false };
+  voiceTimers.set(event, timer);
+  try {
+    return await handleAudioTimed(event, lineUserId);
+  } finally {
+    require('../services/aiCall').recordTiming('total', { lineUserId, ms: Date.now() - timer.t0 });
+  }
+}
+
+async function handleAudioTimed(event, lineUserId) {
   const lang = normLang(await userLang.get(lineUserId));
   const durationMs = event.message.duration || 0;
   log('audio: start', lineUserId, `${durationMs}ms`);
@@ -153,8 +192,10 @@ async function handleAudioMessage(event) {
 
   let transcript;
   try {
+    const d0 = Date.now();
     const audio = await getImageBuffer(event.message.id); // generic content download, despite the name
-    const result = await transcribeVoice(audio, { lineUserId, seconds: durationMs / 1000 });
+    require('../services/aiCall').recordTiming('download', { lineUserId, ms: Date.now() - d0 });
+    const result = await transcribeVoice(audio, { lineUserId, seconds: durationMs / 1000, trace: true });
     transcript = (result.text || '').trim();
     log('audio: transcribed', lineUserId, result.provider, `${transcript.length} chars`);
   } catch (error) {
@@ -174,6 +215,7 @@ async function handleEntryText(event, lineUserId, text, { heard = null, lang = '
     return reply(event, say(GUARD_COPY[guard], lang));
   }
   if (SUMMARY_COMMANDS.has(text.toLowerCase())) return handleSummaryCommand(event, lineUserId, lang);
+  if (!heard && LANGUAGE_COMMANDS.has(text.toLowerCase())) return handleLanguageCommand(event, lineUserId);
 
   await ensureUserExists(lineUserId);
   if (!heard && overLimit('text', lineUserId)) return reply(event, say('rate.limited', lang));
@@ -195,8 +237,10 @@ async function handleEntryText(event, lineUserId, text, { heard = null, lang = '
   }
 
   let parsed;
+  const p0 = Date.now();
   try {
     parsed = await parseExpenseText(lineUserId, text);
+    if (heard) require('../services/aiCall').recordTiming('parse', { lineUserId, ms: Date.now() - p0, provider: parsed.source === 'ai' ? 'openai' : 'local' });
   } catch (error) {
     if (error instanceof AiOffError || error instanceof AiDeadlineError) return reply(event, say('err.text', lang)); // too slow reads as "couldn't read it"
     throw error;
@@ -260,6 +304,7 @@ async function saveEntry(event, entry, { lang, receiptHero = null }) {
 async function handleImageMessage(event) {
   const lineUserId = event.source?.userId;
   if (!lineUserId) return;
+  showLoading(lineUserId);
   const lang = normLang(await userLang.get(lineUserId));
   log('image: start', lineUserId, event.message.id);
   await ensureUserExists(lineUserId);
@@ -336,6 +381,13 @@ async function handleCardAction(event, lineUserId, act, params, lang) {
   const id = params.get('id');
   if (/^fwd(save|remind|ignore)$/.test(act)) return require('./lineForwardHandler').handleForwardAction(event, lineUserId, act, params, lang);
   switch (act) {
+    case 'lang': {
+      const v = params.get('v');
+      if (!['en', 'th', 'auto'].includes(v)) return;
+      const r = await userLang.setSetting(lineUserId, v);
+      if (r.error) return reply(event, say(r.error === 'migration_needed' ? 'lang.migration' : 'err.text', lang));
+      return reply(event, say(`lang.set.${v}`, normLang(await userLang.get(lineUserId))));
+    }
     case 'undo': {
       if (!isUuid(id)) return;
       const row = await undoTransaction(lineUserId, id);

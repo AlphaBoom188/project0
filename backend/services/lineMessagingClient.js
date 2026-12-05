@@ -42,14 +42,14 @@ async function pushMessages(to, messages, { silent = false } = {}) {
 // Confirm card (reminders set by chat): the LineAssetsV2 recipe (lineCards):
 // tile, "not saved" context, title, label/value rows, one dark pill
 // (Set it / Save) and Cancel as a quick reply. Labels follow `lang`.
-function buildConfirmationFlex({ title, rows, confirmData, cancelData, heroImageUrl, lang = 'en', icon = 'bell' }) {
+function buildConfirmationFlex({ title, rows, confirmData, cancelData, heroImageUrl, lang = 'en', icon = 'bell', confirmLabel }) {
   const { bubble, row, pill, withQuick } = require('./lineCards');
   const { say } = require('./voice');
   const time = new Date(Date.now() + 7 * 3600000).toISOString().slice(11, 16);
   const msg = bubble({
     icon, context: say('notsaved.context', lang, { time }), title, heroUrl: heroImageUrl,
     body: rows.map((r) => row(r.label, String(r.value || ''), {})),
-    button: pill(say('qr.save', lang), { type: 'postback', data: confirmData, displayText: say('qr.save', lang) }),
+    button: pill(confirmLabel || say('qr.save', lang), { type: 'postback', data: confirmData, displayText: confirmLabel || say('qr.save', lang) }),
     alt: title,
   });
   return withQuick(msg, [{ label: say('qr.cancel', lang), data: cancelData, display: say('qr.cancel', lang) }]);
@@ -115,4 +115,23 @@ async function getProfile(userId) {
   }
 }
 
-module.exports = { buildConfirmationFlex, getProfile, replyText, pushText, replyMessages, pushMessages, replyConfirmationCard, getImageBuffer, getGroupMemberName, getGroupMemberProfile, getGroupName };
+// The "typing" dots in a 1:1 chat while a voice message or photo is being read
+// (LINE loading animation, 5-60 s in steps of 5). Fire and forget: never throws,
+// a failure is only a warning. Never call it for a group (LINE rejects it).
+function startLoading(userId, seconds = 20) {
+  if (!userId || !process.env.LINE_MESSAGING_CHANNEL_ACCESS_TOKEN) return Promise.resolve(false);
+  return fetch('https://api.line.me/v2/bot/chat/loading/start', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.LINE_MESSAGING_CHANNEL_ACCESS_TOKEN}` },
+    body: JSON.stringify({ chatId: userId, loadingSeconds: seconds }),
+    signal: AbortSignal.timeout(5000),
+  }).then((res) => {
+    if (!res.ok) console.warn(`[line] loading animation not shown (${res.status})`);
+    return res.ok;
+  }, (error) => {
+    console.warn(`[line] loading animation not shown (${error.message})`);
+    return false;
+  });
+}
+
+module.exports = { startLoading, buildConfirmationFlex, getProfile, replyText, pushText, replyMessages, pushMessages, replyConfirmationCard, getImageBuffer, getGroupMemberName, getGroupMemberProfile, getGroupName };

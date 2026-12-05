@@ -25,10 +25,11 @@ const count = async () => (await db.from('transactions').select('id', { count: '
   await page.route('https://static.line-scdn.net/**', (route) => route.fulfill({ contentType: 'application/javascript', body: `window.liff = { init: async () => {}, isLoggedIn: () => true, login() {}, openWindow() {}, isApiAvailable: () => false, getIDToken: () => null,
     getProfile: async () => ({ userId: '${U}', displayName: 'Offline Test', pictureUrl: '' }) };` }));
   // Slow History once, to see the skeleton.
-  let slowOnce = true;
+  let slowOnce = false; // armed right before History opens (Home's own load must not use it up)
   await page.route(new RegExp(`/api/transactions/${U}\\?`), async (route) => { if (slowOnce) { slowOnce = false; await new Promise((r) => setTimeout(r, 1500)); } await route.continue(); });
   await page.goto(`${BASE}/liff/`);
   await page.waitForSelector('#app:not([hidden])', { timeout: 20000 });
+  slowOnce = true;
   await page.evaluate(() => { getCache.clear(); switchTab('transactions'); });
   await page.waitForTimeout(200);
   assert((await page.$$('#txn-full-list .skeleton-row')).length > 0, 'History: skeleton rows while it loads');

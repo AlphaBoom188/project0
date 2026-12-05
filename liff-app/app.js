@@ -1008,6 +1008,26 @@ function applyTheme(choice) {
   redrawThemedCharts();
 }
 
+// Chat menu follows the theme (fire-and-forget). Resolved = saved mode, or the
+// phone's scheme for "Match phone". Sent when it changed, or at most once a day
+// (a redeploy deletes the old menus, so links are renewed on app start).
+function resolvedMenuTheme() {
+  let mode = 'system';
+  try { mode = localStorage.getItem('theme') || 'system'; } catch { /* private mode */ }
+  if (mode === 'light' || mode === 'dark') return mode;
+  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+}
+function syncMenuTheme(force) {
+  if (!lineUserId) return;
+  const theme = resolvedMenuTheme();
+  let sent = null;
+  let at = 0;
+  try { sent = localStorage.getItem('menuThemeSent'); at = Number(localStorage.getItem('menuThemeSentAt')) || 0; } catch { /* private mode */ }
+  if (!force && sent === theme && Date.now() - at < 24 * 60 * 60 * 1000) return;
+  try { localStorage.setItem('menuThemeSent', theme); localStorage.setItem('menuThemeSentAt', String(Date.now())); } catch { /* private mode */ }
+  apiRequest(`/users/${encodeURIComponent(lineUserId)}/theme`, { method: 'PUT', body: JSON.stringify({ theme }), keepCache: true }).catch(() => {});
+}
+
 function setTheme(choice) {
   if (choice === 'system') {
     localStorage.removeItem('theme');
@@ -1015,6 +1035,7 @@ function setTheme(choice) {
     localStorage.setItem('theme', choice);
   }
   applyTheme(choice);
+  syncMenuTheme(true);
 }
 
 for (const button of el.themeOptionButtons) {
@@ -1024,6 +1045,7 @@ for (const button of el.themeOptionButtons) {
 applyTheme(localStorage.getItem('theme') || 'system');
 // "System" follows the OS live, without going through applyTheme().
 window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+  syncMenuTheme(); // only does anything in "Match phone" (the resolved theme changed)
   syncThemeColor();
   redrawThemedCharts();
 });
@@ -2109,6 +2131,21 @@ function closeAddExpenseModal() {
 // expense parser as LINE voice messages -- and fills the form. Nothing is
 // saved until the user taps Save, same as receipt scanning.
 const VOICE_MAX_MS = 60 * 1000;
+
+// Two requests instead of one so the words show up first: POST /voice/:u/transcribe
+// (speech to text only), `onHeard(transcript)` at once, then POST /voice/:u/parse-text
+// for the fields. -> { transcript, expense: { is_expense, amount, description, category_id, category_name } }
+async function transcribeAndParse(base64, mimeType, onHeard) {
+  const t = await apiRequest(`/voice/${lineUserId}/transcribe`, { method: 'POST', body: JSON.stringify({ audio_base64: base64, mime_type: mimeType }) });
+  if (onHeard) onHeard(t.transcript);
+  const p = await apiRequest(`/voice/${lineUserId}/parse-text`, { method: 'POST', body: JSON.stringify({ text: t.transcript }) });
+  const e = p.kind === 'entry' && p.entry && p.entry.type !== 'income' ? p.entry : null;
+  return {
+    transcript: t.transcript,
+    provider: t.provider,
+    expense: { is_expense: Boolean(e), amount: e ? e.amount : null, description: e ? e.description : null, category_id: e ? e.category_id : null, category_name: e ? e.category_name : null },
+  };
+}
 const VOICE_TYPES = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus'];
 let voice = null; // { recorder, stream, chunks, timer, startedAt, cancelled }
 let voiceStarting = false; // true while getUserMedia is pending
@@ -2192,9 +2229,8 @@ async function finishVoiceRecording(rec, mimeType) {
   el.voiceButton.disabled = true;
   try {
     const { base64 } = await blobToBase64AndHash(blob);
-    const result = await apiRequest(`/voice/${lineUserId}/parse`, {
-      method: 'POST',
-      body: JSON.stringify({ audio_base64: base64, mime_type: mimeType }),
+    const result = await transcribeAndParse(base64, mimeType, (heard) => {
+      if (!el.addExpenseModal.hidden) setScanStatus(`Heard: "${heard}"`, 'working');
     });
     if (el.addExpenseModal.hidden) return; // closed while we were working
     const e = result.expense;
@@ -5567,6 +5603,7 @@ async function init() {
     const profile = await liff.getProfile();
     lineUserId = profile.userId;
     idToken = typeof liff.getIDToken === 'function' ? liff.getIDToken() : null;
+    syncMenuTheme();
 
     // The upsert creates a new user's categories, so a first visit waits for
     // it. Someone who has opened the app on this phone before doesn't: it

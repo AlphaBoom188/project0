@@ -89,6 +89,13 @@ gpt-4.1-nano is retired (404). The chosen models keep gpt-4o-mini as their fallb
 - The user picks a bot persona when they start (the first chat with Muek or the app's first run), and can change it later in Account › Settings.
 - To decide when we build it: the persona list and each one's voice (all still follow `services/voice.js` rules: no ครับ/ค่ะ, no emoji), where the choice is stored (a `users` column), and how it reaches the bot replies, cards and the optional AI small-talk reply (`PERSONA_AI`).
 
+**Next big item (owner 2026-12-05): two-way Google Calendar.** Today the app reads Google Calendar (read-only scope) and shows events on the Tasks timeline. Plan:
+1. Ask for the `https://www.googleapis.com/auth/calendar.events` scope (write) in the Google OAuth consent screen, next to the current read-only one; existing users re-consent the first time they turn on "Also add to Google Calendar".
+2. Google's verification review for that sensitive scope: a public privacy policy URL on a verified domain, the app's home page on that domain, a demo video of the consent and the feature, and the scope justification. **Depends on moving prod to a real domain** (the backlog item below): the ngrok domain can't be verified.
+3. Event creation in Tasks gets "Also add to Google Calendar": creates the event in the user's primary calendar and stores `reminders.google_event_id` (migration). Edits and deletes in Muek update or delete the Google event; changes made in Google (title, time, deletion) come back on the next read (sync token or `updatedMin` polling) and update the Muek item.
+4. Reading existing events stays as it is today.
+5. Privacy pages (both languages): Muek writes events to your Google Calendar when you choose to, and what it stores (the event id); the token stays encrypted (`GCAL_TOKEN_KEY`).
+
 **Backlog, high priority (owner 2026-12-04): move prod off the laptop.** The Mac sleeping (lid closed on battery) is the biggest uptime risk now that testers use the app: prod goes offline and the 03:00 backup is skipped. Options (prices are rough list prices from memory, to confirm before choosing; pick a Singapore region, next to the users and close to the Supabase project):
 
 | Option | Rough cost | Effort | Notes |

@@ -26,7 +26,9 @@ function stub(relPath, exports) {
 
 const sent = [];
 let downloads = 0;
+const loadingCalls = [];
 stub('services/lineMessagingClient.js', {
+  startLoading(userId, seconds) { loadingCalls.push({ userId, seconds }); return Promise.resolve(true); },
   async replyText(replyToken, text) { sent.push({ type: 'text', text }); },
   async replyMessages(replyToken, messages) { sent.push(...messages); },
   async getImageBuffer() { downloads += 1; return crypto.randomBytes(64); },
@@ -49,8 +51,10 @@ stub('services/voiceTranscription.js', {
 const realAi = require(`${BACKEND}/services/aiCall.js`);
 let aiCalls = 0;
 let chatThrows = null;
+const timings = [];
 stub('services/aiCall.js', {
   ...realAi,
+  recordTiming(step, o) { timings.push({ step, ...o }); },
   async chat({ messages }) {
     aiCalls += 1;
     if (chatThrows) throw chatThrows;
@@ -87,7 +91,7 @@ const fire = (message) => fireEvent({ type: 'message', message });
 const say = (text) => fire({ id: `m-${crypto.randomBytes(3).toString('hex')}`, type: 'text', text, quoteToken: 'q' });
 const tap = (data) => fireEvent({ type: 'postback', postback: { data } });
 const audio = (duration = 3000) => ({ id: 'm-' + crypto.randomBytes(4).toString('hex'), type: 'audio', duration, contentProvider: { type: 'line' } });
-const flat = (m) => JSON.stringify(m);
+const flat = (m) => JSON.stringify(m).replace(/\u200b/g, ""); // Thai text nodes carry zero-width word breaks (lineCards.thaiBreaks)
 const qr = (m) => (m.quickReply ? m.quickReply.items.map((i) => i.action) : []);
 const rows = async () => (await db.from('transactions').select('id, amount, type, description, category_id').eq('line_user_id', U).order('created_at')).data || [];
 
@@ -98,6 +102,9 @@ async function cleanup() {
 }
 
 (async () => {
+  // The bot-language setting (migration 038) defaults to English for new users; these checks follow the message language.
+  await require(`${BACKEND}/services/userUpsert`).upsertUser({ lineUserId: U, displayName: 'Test Person' });
+  await db.from('users').update({ reply_language: 'auto' }).eq('line_user_id', U);
   // --- Typed, clear: saved at once, no model call, Saved card (Thai) ---
   aiCalls = 0;
   let out = await say('กาแฟ 60');
@@ -178,12 +185,21 @@ async function cleanup() {
   out = await fire(audio());
   assert(out.length === 1 && out[0].type === 'flex' && /ฟังไม่ชัด/.test(flat(out[0])), 'voice past the AI deadline gets the Couldn\'t read it card');
   chatThrows = new realAi.AiDeadlineError();
-  out = await say('ไปกินชาบูกับเพื่อนมา หมดไปสี่ร้อยห้าสิบ');
+  out = await say('ไปกินชาบูกับเพื่อนมา หมดไปสี่ร้อยกว่าบาท');
   chatThrows = null;
   assert(out.length === 1 && /ยังไม่เข้าใจ/.test(flat(out[0])), `text past the AI deadline gets the couldn't-read reply (got ${flat(out[0]).slice(0, 80)})`);
   nextTranscript = { text: 'ข้าวมันไก่ 50 บาท', provider: 'typhoon' };
   out = await fire(audio());
   assert(/ได้ยินว่า “ข้าวมันไก่ 50 บาท”/.test(flat(out[0])) && (await rows()).some((r) => Number(r.amount) === 50), 'a spoken entry is saved and the card shows what was heard');
+  assert(loadingCalls.length >= 1 && loadingCalls.every((c) => c.userId === U && c.seconds === 20), 'a 1:1 voice message starts the chat loading animation (20 s)');
+  const steps = new Set(timings.filter((t) => t.lineUserId === U).map((t) => t.step));
+  assert(['download', 'parse', 'reply', 'total'].every((x) => steps.has(x)), `voice steps are timed (got ${[...steps].join(', ')})`);
+  assert(timings.every((t) => Number.isFinite(t.ms) && !('text' in t) && !('transcript' in t)), 'timings carry milliseconds only, no text');
+  {
+    const n = loadingCalls.length;
+    await controller.webhook({ body: { events: [{ source: { type: 'group', groupId: 'C' + crypto.randomBytes(8).toString('hex'), userId: U }, replyToken: 'r', timestamp: Date.now(), mode: 'active', type: 'message', message: audio() }] } }, res());
+    assert(loadingCalls.length === n, 'no loading animation for a group voice message');
+  }
   nextTranscript = { text: 'สรุป', provider: 'typhoon' };
   out = await fire(audio());
   assert(out[0].type === 'flex' && /ใช้ไป/.test(flat(out[0])), 'saying "สรุป" runs the summary card');

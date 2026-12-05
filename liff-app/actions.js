@@ -322,7 +322,7 @@ new MutationObserver(() => {
 
 // ---- 3. Speak: the Listening sheet ----
 // Records like the Add sheet's mic (VOICE_TYPES, VOICE_MAX_MS, same
-// POST /voice/:u/parse), but in its own sheet: what was heard, the parsed
+// /voice/:u/transcribe then parse-text), but in its own sheet: what was heard, the parsed
 // line, then Save (one tap) or Edit details (the Add sheet, filled in).
 // States: idle (waiting for a tap: a deep link can't start the mic),
 // listening, working, result, retry (no amount / error / too short).
@@ -433,7 +433,9 @@ async function finishListening(rec, mimeType) {
   setListenState('working', 'Working it out…', 'working');
   try {
     const { base64 } = await blobToBase64AndHash(blob);
-    const result = await apiRequest(`/voice/${lineUserId}/parse`, { method: 'POST', body: JSON.stringify({ audio_base64: base64, mime_type: mimeType }) });
+    const result = await transcribeAndParse(base64, mimeType, (heard) => {
+      if (seq === listenSeq && !listenEl.modal.hidden) setListenState('working', `Heard: "${heard}"`, 'working');
+    });
     if (seq !== listenSeq || listenEl.modal.hidden) return;
     const e = result.expense;
     if (!e.is_expense || !(Number(e.amount) > 0)) {
@@ -511,3 +513,31 @@ listenEl.primary.addEventListener('click', () => {
 document.getElementById('listen-cancel').addEventListener('click', closeListeningSheet);
 document.getElementById('listen-type').addEventListener('click', () => { closeListeningSheet(); openAddExpenseModal('expense').catch((error) => showError(plainError(error))); });
 document.getElementById('listen-edit').addEventListener('click', () => editListened().catch((error) => showError(plainError(error))));
+
+// ---- Bot language (Account > Preferences): English / ไทย / Match my messages ----
+const BOT_LANG_LABELS = { en: 'English', th: 'ไทย', auto: 'Match my messages' };
+function botLangValue() { return BOT_LANG_LABELS[currentUser && currentUser.reply_language] || BOT_LANG_LABELS.auto; }
+function showBotLangValue() {
+  const val = document.getElementById('more-botlang-val');
+  if (val) val.textContent = currentUser ? botLangValue() : '';
+}
+async function chooseBotLanguage(value) {
+  try {
+    const response = await apiRequest(`/users/${lineUserId}/preferences`, { method: 'PATCH', body: JSON.stringify({ bot_language: value }) });
+    if (currentUser) currentUser.reply_language = (response.user && response.user.reply_language) || value;
+    showBotLangValue();
+    showToast({ title: 'Bot language', description: BOT_LANG_LABELS[value] });
+  } catch (error) {
+    showError(plainError(error)); // before migration 038 this is the server's message
+  }
+}
+function openBotLanguageSheet() {
+  const current = (currentUser && currentUser.reply_language) || 'auto';
+  const hints = { en: 'Muek always answers in English', th: 'Muek always answers in Thai', auto: 'Muek answers in the language you write in' };
+  openActionSheet({
+    title: 'Bot language',
+    actions: ['en', 'th', 'auto'].map((v) => ({ icon: 'sliders', title: BOT_LANG_LABELS[v], hint: hints[v], checked: v === current, run: () => chooseBotLanguage(v) })),
+  });
+}
+document.getElementById('more-botlang')?.addEventListener('click', () => { ensureCurrentUser().then(openBotLanguageSheet).catch((e) => showError(plainError(e))); });
+ensureCurrentUser().then(showBotLangValue).catch(() => {});
