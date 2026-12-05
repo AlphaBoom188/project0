@@ -4,8 +4,8 @@
 <dict>
   <key>Label</key><string>com.expensetracker.backend</string>
   <key>ProgramArguments</key>
-  <array><string>__NODE__</string><string>__REPO__/backend/index.js</string></array>
-  <key>WorkingDirectory</key><string>__REPO__/backend</string>
+  <array><string>__NODE__</string><string>__RELEASE__/current-backend/index.js</string></array>
+  <key>WorkingDirectory</key><string>__RELEASE__/current-backend</string>
   <key>EnvironmentVariables</key>
   <dict><key>PATH</key><string>__PATH__</string><key>NODE_ENV</key><string>production</string><key>LIFF_DIR</key><string>__HOME__/expense-tracker-release/current</string></dict>
   <key>RunAtLoad</key><true/>
