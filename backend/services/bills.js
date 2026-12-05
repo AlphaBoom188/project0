@@ -101,7 +101,9 @@ async function markBillPaid(lineUserId, ruleId, { channel, now = new Date() } = 
     throw upError;
   }
   for (const r of await linkedReminders(lineUserId, ruleId)) {
-    if (r.status === 'open') await store.act(r, 'done', now).catch((e) => console.error('[bill] reminder not finished:', e.message));
+    // Late payment: if the reminder already moved to a later month, it belongs to the next bill; leave it.
+    const occ = getBangkokYmd(new Date(r.remind_at)).slice(0, 7);
+    if (r.status === 'open' && occ <= String(period).slice(0, 7)) await store.act(r, 'done', now).catch((e) => console.error('[bill] reminder not finished:', e.message));
   }
   return { rule: updated, transaction_id: transactionId, already: false };
 }

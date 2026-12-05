@@ -8,6 +8,7 @@
 //   node scripts/card-gallery.js --lang en  English
 //   node scripts/card-gallery.js --dry      build only, no push
 //   node scripts/card-gallery.js --from 25  start at card 25
+//   node scripts/card-gallery.js --only 3,5 send just those cards
 //
 // Batches of up to 4 cards plus a header naming them (LINE allows 5 messages
 // per push; each push counts once against the monthly quota, about 9 here).
@@ -23,6 +24,7 @@ const args = process.argv.slice(2);
 const lang = args.includes('--lang') ? args[args.indexOf('--lang') + 1] : 'th';
 const dry = args.includes('--dry');
 const from = args.includes('--from') ? Number(args[args.indexOf('--from') + 1]) : 1; // resend from card N
+const only = args.includes('--only') ? args[args.indexOf('--only') + 1].split(',').map(Number) : null; // e.g. --only 3,5,14
 const T = (th, en) => (lang === 'en' ? en : th);
 const to = process.env.OWNER_LINE_USER_ID;
 
@@ -83,7 +85,7 @@ function neuter(node) {
 }
 
 (async () => {
-  const all = [...CARDS, ...GROUP].filter(([, m]) => m).slice(from - 1);
+  const all = [...CARDS, ...GROUP].filter(([, m]) => m).map((c, i) => [...c, i + 1]).filter(([, , k]) => (only ? only.includes(k) : k >= from));
   const batches = [];
   for (let i = 0; i < all.length; i += 4) batches.push(all.slice(i, i + 4));
   console.log(`${all.length} cards in ${batches.length} pushes (${lang})`);
@@ -91,11 +93,11 @@ function neuter(node) {
   const { pushMessages } = require('../services/lineMessagingClient');
   let n = from;
   for (const b of batches) {
-    const header = { type: 'text', text: `${T('ตัวอย่างการ์ด', 'Card gallery')} ${n}-${n + b.length - 1}\n${b.map(([name], i) => `${n + i}. ${name}`).join('\n')}` };
+    const header = { type: 'text', text: `${T('ตัวอย่างการ์ด', 'Card gallery')}\n${b.map(([name, , k]) => `${k}. ${name}`).join('\n')}` };
     const messages = [header, ...b.map(([, m]) => neuter(JSON.parse(JSON.stringify(m))))];
     for (const [name, m] of b) if (!m.type || (m.type === 'flex' && !m.altText)) throw new Error(`${name}: not a valid message`);
     if (dry) console.log(header.text);
-    else { await pushMessages(to, messages); console.log(`sent ${n}-${n + b.length - 1}`); }
+    else { await pushMessages(to, messages); console.log(`sent ${b.map((x) => x[2]).join(',')}`); }
     n += b.length;
   }
 })().catch((e) => { console.error(e.message); process.exit(1); });

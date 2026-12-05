@@ -126,6 +126,21 @@ async function cleanup() {
   assert(p1.status === 200 && p1.body.recurring.pay_status.paid === true && !p1.body.transaction_id, 'paid without log_on_paid: no expense');
   const remAfter = (await db.from('reminders').select('*').eq('id', noLog.bill_reminder.id).single()).data;
   assert(remAfter.status === 'open' && new Date(remAfter.remind_at) > new Date(), 'paid finishes the occurrence: the reminder moves to next month');
+  // late payment: markBillPaid only finishes an occurrence in the paid month or earlier
+  const late = await mkBill({ description: 'Late', log_on_paid: false });
+  const farMs = new Date(Date.now() + 70 * 86400000).toISOString();
+  await db.from('reminders').update({ remind_at: farMs, next_fire_at: farMs }).eq('id', late.bill_reminder.id);
+  const store = require(`${BACKEND}/services/reminderStore.js`);
+  const realAct = store.act; const acted = [];
+  store.act = async (r, ...rest) => { acted.push(r.id); return realAct(r, ...rest); };
+  await require(`${BACKEND}/services/bills.js`).markBillPaid(U, late.recurring.id, { channel: 'liff' });
+  assert(!acted.includes(late.bill_reminder.id), 'paying late leaves a reminder that already moved to a later month alone');
+  const cur = await mkBill({ description: 'OnTime', log_on_paid: false });
+  const dueMs = new Date(`${today}T00:00:00+07:00`).toISOString();
+  await db.from('reminders').update({ remind_at: dueMs, next_fire_at: dueMs }).eq('id', cur.bill_reminder.id); // this month's occurrence, still open
+  await require(`${BACKEND}/services/bills.js`).markBillPaid(U, cur.recurring.id, { channel: 'liff' });
+  store.act = realAct;
+  assert(acted.includes(cur.bill_reminder.id), 'paying on time still finishes the current occurrence');
   const txBefore = (await db.from('transactions').select('id').eq('line_user_id', U)).data.length;
   const logged = await mkBill({ description: 'Gym', log_on_paid: true, from_account_id: acct.id });
   const p2 = await api(`/recurring/${U}/${logged.recurring.id}/paid`, { method: 'PATCH', body: JSON.stringify({ paid: true }) });
