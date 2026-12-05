@@ -64,6 +64,7 @@ const reminderController = {
   // POST /api/reminders/:u { title, kind?, details?, category?, importance?, repeat?, remind_at?, end_at?, all_day?, alert_minutes?, list_name? }
   async create(req, res) {
     try {
+      if (req.body && (req.body.kind === 'bill' || req.body.recurring_id !== undefined)) return res.status(400).json({ error: 'Bills are created from the bill sheet' });
       const { reminder, error, status, code } = await store.createReminder(req.params.line_user_id, req.body || {});
       if (error) return fail(res, error, status, code);
       res.status(201).json({ success: true, reminder });
@@ -78,7 +79,9 @@ const reminderController = {
     try {
       const r = await loadOwn(req, res, { ownerOnly: true });
       if (!r) return;
-      const { reminder, error, status, code } = await store.updateReminder(r, req.body || {});
+      const b = req.body || {};
+      if (b.recurring_id !== undefined || (b.kind === 'bill' && r.kind !== 'bill')) return res.status(400).json({ error: 'Bills are created from the bill sheet' });
+      const { reminder, error, status, code } = await store.updateReminder(r, b);
       if (error) return fail(res, error, status, code);
       res.json({ success: true, reminder });
     } catch (error) {

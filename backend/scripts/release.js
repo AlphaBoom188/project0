@@ -13,6 +13,9 @@
 // -> its liff-app and <dir>/current-backend -> its backend (each swapped
 // atomically with a rename). backend/ links node_modules and .env from the repo.
 // <dir> is LIFF_RELEASE_DIR or ~/expense-tracker-release. The last 5 are kept.
+// A release never prunes the one current-backend pointed at before the swap, nor one a live process runs
+// (index.js writes <release>/RUNNING with its pid). After a release, a launchd crash-restart starts the NEW
+// backend, so release only when a restart is OK.
 // The app needs no restart; a backend change needs a prod restart
 // (launchctl kickstart -k gui/$(id -u)/com.expensetracker.backend), owner's OK.
 const { execFileSync } = require('child_process');
@@ -30,6 +33,11 @@ const KEEP = 5;
 const git = (...args) => execFileSync('git', args, { cwd: REPO, encoding: 'utf8' }).trim();
 const list = () => (fs.existsSync(RELEASES) ? fs.readdirSync(RELEASES).filter((n) => /^\d{14}-[0-9a-f]+$/.test(n)).sort() : []);
 const live = () => { try { return path.basename(path.dirname(fs.readlinkSync(CURRENT))); } catch { return null; } }; // current -> releases/<name>/liff-app
+const backendLive = () => { try { return path.basename(path.dirname(fs.readlinkSync(CURRENT_BACKEND))); } catch { return null; } }; // current-backend -> releases/<name>/backend
+// A release whose backend a live process runs (index.js writes <release>/RUNNING = its pid at startup).
+const running = (name) => {
+  try { const pid = Number(fs.readFileSync(path.join(RELEASES, name, 'RUNNING'), 'utf8').trim()); if (!pid) return false; process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; }
+};
 const info = (name) => { try { return JSON.parse(fs.readFileSync(path.join(RELEASES, name, 'RELEASE.json'), 'utf8')); } catch { return null; } };
 
 function swap(link, target) {
@@ -66,8 +74,11 @@ function release(ref = 'HEAD') {
   const version = (fs.readFileSync(index, 'utf8').match(/app\.js\?v=([0-9a-z]+)/) || [])[1] || null;
   fs.writeFileSync(path.join(dest, 'RELEASE.json'), `${JSON.stringify({ commit: git('rev-parse', `${ref}^{commit}`), ref, version, at: new Date().toISOString() }, null, 2)}\n`);
   const previous = live();
+  const previousBackend = backendLive(); // what the running backend may still be using (before a restart)
   pointAt(name);
-  for (const old of list().slice(0, -KEEP)) if (old !== previous) fs.rmSync(path.join(RELEASES, old), { recursive: true, force: true });
+  // Never prune: what current or current-backend points at (before or after the swap), or a release a live process runs.
+  const keep = new Set([name, previous, previousBackend, live(), backendLive()].filter(Boolean));
+  for (const old of list().slice(0, -KEEP)) if (!keep.has(old) && !running(old)) fs.rmSync(path.join(RELEASES, old), { recursive: true, force: true });
   console.log(`released ${name} (v=${version})${previous ? `, was ${previous}` : ''}`);
   console.log(`live at ${CURRENT}; backend copy at ${CURRENT_BACKEND} (restart prod to run it)`);
 }
@@ -81,9 +92,8 @@ function status() {
   const changed = r.commit && r.commit !== head ? git('diff', '--stat', r.commit, head, '--', 'liff-app') : '';
   console.log(changed ? `HEAD has unreleased liff-app changes:\n${changed}` : 'HEAD has no unreleased liff-app changes');
   const backendChanged = r.commit && r.commit !== head ? git('diff', '--stat', r.commit, head, '--', 'backend') : '';
-  let backendLive = null;
-  try { backendLive = path.basename(path.dirname(fs.readlinkSync(CURRENT_BACKEND))); } catch { /* not pinned yet */ }
-  console.log(`backend copy: ${backendLive || 'none (prod runs the working tree)'}`);
+  const bl = backendLive();
+  console.log(`backend copy: ${bl || 'none (prod runs the working tree)'}`);
   if (backendChanged) console.log(`HEAD has backend changes since that release (need a release and a restart):\n${backendChanged.split('\n').slice(-1)[0]}`);
   console.log(`kept: ${list().join(', ')}`);
 }

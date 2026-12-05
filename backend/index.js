@@ -140,6 +140,11 @@ app.use('/b', require('./routes/billShareRoutes')); // public shared-bill link w
 // Production serves a pinned release copy (LIFF_DIR, set only in the launchd
 // agent; `npm run release`, scripts/release.js), so work in progress in
 // liff-app/ never reaches phones. Every other instance serves liff-app/.
+// Mark which release's backend this process runs, so scripts/release.js never prunes it.
+try {
+  const m = path.resolve(__dirname).match(/^(.*[\\/]releases[\\/][^\\/]+)[\\/]backend$/);
+  if (m) fs.writeFileSync(path.join(m[1], 'RUNNING'), String(process.pid));
+} catch { /* best effort */ }
 const LIFF_DIR = process.env.LIFF_DIR ? path.resolve(process.env.LIFF_DIR) : path.join(__dirname, '../liff-app');
 if (!fs.existsSync(path.join(LIFF_DIR, 'index.html'))) {
   console.error(`[startup] LIFF_DIR ${LIFF_DIR} has no index.html. Run: npm run release (or unset LIFF_DIR).`);

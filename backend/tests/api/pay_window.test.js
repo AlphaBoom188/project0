@@ -187,6 +187,66 @@ async function cleanup() {
   const after3 = (await db.from('reminders').select('next_fire_at, fire_count').eq('id', d3.bill_reminder.id).single()).data;
   assert(pushed.length === 0 && after3.fire_count === 0 && (!after3.next_fire_at || new Date(after3.next_fire_at) > new Date()), 'dispatch: a bill already paid for the period is finished without a push');
 
+  // ---- review fixes: end_at, double log, undo restore, foreign transaction, REST bills, scoped reads ----
+  const bills = require(`${BACKEND}/services/bills.js`);
+  const endOk = (r) => !r.end_at || new Date(r.end_at) >= new Date(r.remind_at);
+  const rem = async (id) => (await db.from('reminders').select('*').eq('id', id).single()).data;
+  assert(endOk(await rem(d3.bill_reminder.id)), 'dispatch paid-claim keeps end_at >= remind_at');
+  const e1 = await mkBill({ description: 'Chain', log_on_paid: false });
+  const past = new Date(Date.now() - 3600000).toISOString();
+  await db.from('reminders').update({ remind_at: past, end_at: new Date(Date.now() - 3600000 + 86400000).toISOString(), next_fire_at: new Date(Date.now() - 60000).toISOString(), fire_count: 0, importance: 2 }).eq('id', e1.bill_reminder.id);
+  let chainOk = true;
+  for (let i = 0; i < 8; i++) {
+    const row = await rem(e1.bill_reminder.id);
+    if (!row.next_fire_at) break;
+    await db.from('reminders').update({ next_fire_at: new Date(Date.now() - 60000).toISOString() }).eq('id', row.id);
+    await dispatchDueReminders({ ids: [row.id] });
+    chainOk = chainOk && endOk(await rem(row.id));
+  }
+  assert(chainOk && endOk(await rem(e1.bill_reminder.id)), 'bill reminder run through its follow-up chain: end_at >= remind_at throughout');
+  const editEv = (await post(`/reminders/${U}`, { title: 'Weekly', kind: 'event', repeat: 'weekly', remind_at: new Date(Date.now() - 20 * 86400000).toISOString(), end_at: new Date(Date.now() - 20 * 86400000 + 3600000).toISOString() })).body.reminder;
+  assert(editEv && endOk(editEv), 'creating a past-dated repeating event keeps end_at >= remind_at');
+  const ed = await api(`/reminders/${U}/${editEv.id}`, { method: 'PUT', body: JSON.stringify({ title: 'Weekly 2', remind_at: new Date(Date.now() - 30 * 86400000).toISOString() }) });
+  assert(ed.status === 200 && endOk(ed.body.reminder), `editing a past-dated repeating event works (got ${ed.status})`);
+  const edBill = await api(`/reminders/${U}/${e1.bill_reminder.id}`, { method: 'PUT', body: JSON.stringify({ importance: 1 }) });
+  assert(edBill.status === 200, 'editing a bill reminder\'s own fields still works');
+
+  // concurrent paid -> one expense
+  const cc = await mkBill({ description: 'Concurrent', log_on_paid: true, from_account_id: acct.id });
+  const [c1, c2] = await Promise.all([bills.markBillPaid(U, cc.recurring.id, { channel: 'liff' }), bills.markBillPaid(U, cc.recurring.id, { channel: 'liff' })]);
+  const txs = (await db.from('transactions').select('id').eq('line_user_id', U).eq('description', 'Concurrent')).data;
+  assert(txs.length === 1 && [c1, c2].filter((x) => x.already).length === 1, `two concurrent markBillPaid log one expense (got ${txs.length})`);
+
+  // undo restores the reminder; a foreign transaction is refused
+  const ur = await mkBill({ description: 'UndoMe', log_on_paid: true, from_account_id: acct.id });
+  const dueMid = new Date(`${today}T00:00:00+07:00`);
+  await db.from('reminders').update({ remind_at: dueMid.toISOString(), end_at: new Date(dueMid.getTime() + 86400000).toISOString(), next_fire_at: new Date(Date.now() + 3600000).toISOString() }).eq('id', ur.bill_reminder.id); // this month's occurrence, still open
+  const before = await rem(ur.bill_reminder.id);
+  const pd = await api(`/recurring/${U}/${ur.recurring.id}/paid`, { method: 'PATCH', body: JSON.stringify({ paid: true }) });
+  const moved = await rem(ur.bill_reminder.id);
+  assert(pd.body.restore && new Date(moved.remind_at) > new Date(before.remind_at), 'paid returns restore info and moves the reminder on');
+  const other = (await db.from('transactions').insert({ line_user_id: U, amount: 1, type: 'expense', description: 'Unrelated', transaction_date: new Date().toISOString(), category_id: cat.id }).select('id').single()).data;
+  const bad = await api(`/recurring/${U}/${ur.recurring.id}/paid`, { method: 'PATCH', body: JSON.stringify({ paid: false, transaction_id: other.id }) });
+  assert(bad.status === 400 && (await db.from('transactions').select('id').eq('id', other.id)).data.length === 1, 'undo refuses an unrelated transaction id and deletes nothing');
+  const un = await api(`/recurring/${U}/${ur.recurring.id}/paid`, { method: 'PATCH', body: JSON.stringify({ paid: false, transaction_id: pd.body.transaction_id, restore: pd.body.restore }) });
+  const back = await rem(ur.bill_reminder.id);
+  assert(un.status === 200 && back.remind_at === before.remind_at && back.status === 'open' && endOk(back) && (await db.from('transactions').select('id').eq('id', pd.body.transaction_id)).data.length === 0, 'undo puts the reminder back and deletes the bill\'s own expense');
+
+  // REST can't make bills
+  const rb = await post(`/reminders/${U}`, { title: 'Fake bill', kind: 'bill', remind_at: new Date(Date.now() + 3600000).toISOString(), recurring_id: ur.recurring.id });
+  const rb2 = await post(`/reminders/${U}`, { title: 'Linked', remind_at: new Date(Date.now() + 3600000).toISOString(), recurring_id: ur.recurring.id });
+  const plainR = (await post(`/reminders/${U}`, { title: 'Plain', remind_at: new Date(Date.now() + 3600000).toISOString() })).body.reminder;
+  const rb3 = await api(`/reminders/${U}/${plainR.id}`, { method: 'PUT', body: JSON.stringify({ kind: 'bill' }) });
+  const rb4 = await api(`/reminders/${U}/${plainR.id}`, { method: 'PUT', body: JSON.stringify({ recurring_id: ur.recurring.id }) });
+  assert([rb, rb2, rb3, rb4].every((x) => x.status === 400 && /Bills are created/.test(x.body.error)), 'REST POST/PUT cannot set recurring_id or kind bill (400)');
+
+  // pay-window job: another user's reminder linked to my rule id does not count
+  await db.from('users').upsert({ line_user_id: U2, display_name: 'B' });
+  await db.from('reminders').insert({ line_user_id: U2, title: 'x', kind: 'bill', recurring_id: rent.id, repeat: 'none', remind_at: new Date(Date.now() + 86400000).toISOString(), importance: 0, list_name: 'x' }).then(() => {}, () => {});
+  pushed.length = 0;
+  await sendPayWindowReminders({ lineUserId: U, now: at('2026-11-01') });
+  assert(pushed.some((p) => /Rent/.test(p.text)), "another user's bill reminder does not suppress my due push");
+
   await cleanup();
   process.exit(failures ? 1 : 0);
 })().catch(async (e) => { console.error(e); await cleanup(); process.exit(1); });

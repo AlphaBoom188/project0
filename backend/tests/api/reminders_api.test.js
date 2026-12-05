@@ -113,7 +113,7 @@ const inMin = (n) => new Date(Date.now() + n * 60000).toISOString();
     for (const [body, label] of [
       [{ title: 'x', kind: 'note' }, 'use /notes'], [{ title: 'x', kind: 'party' }, 'Kind must be'], [{ title: 'x', list_name: '   ' }, 'List name'],
       [{ title: 'x', list_name: 'L'.repeat(41) }, 'List name'], [{ title: 'x', alert_minutes: 50000 }, 'alert_minutes'], [{ title: 'x', kind: 'event' }, 'date and time'],
-      [{ title: 'x', kind: 'event', remind_at: evStart, end_at: inMin(60) }, 'end'], [{ title: 'x', kind: 'bill', remind_at: evStart }, 'recurring_id'],
+      [{ title: 'x', kind: 'event', remind_at: evStart, end_at: inMin(60) }, 'end'], [{ title: 'x', kind: 'bill', remind_at: evStart }, 'Bills are created from the bill sheet'], [{ title: 'x', recurring_id: '11111111-1111-4111-8111-111111111111' }, 'Bills are created from the bill sheet'],
     ]) {
       const res = await call('POST', `/reminders/${U}`, body);
       assert(res.status === 400 && res.body.error.includes(label), `400: ${label} (got ${res.status} ${res.body.error})`);

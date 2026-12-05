@@ -777,7 +777,8 @@ async function tvDetailAction(act) {
       const paid = !it.rule.pay_status.paid;
       const out = await apiRequest(`/recurring/${lineUserId}/${it.rule.id}/paid`, { method: 'PATCH', body: JSON.stringify({ paid }) });
       const tid = out && out.transaction_id;
-      const flip = async (to) => { await apiRequest(`/recurring/${lineUserId}/${it.rule.id}/paid`, { method: 'PATCH', body: JSON.stringify(to ? { paid: true } : { paid: false, ...(tid ? { transaction_id: tid } : {}) }) }); tv.moneyFor = null; renderTasksView(); };
+      const restore = out && out.restore;
+      const flip = async (to) => { await apiRequest(`/recurring/${lineUserId}/${it.rule.id}/paid`, { method: 'PATCH', body: JSON.stringify(to ? { paid: true } : { paid: false, ...(tid ? { transaction_id: tid } : {}), ...(restore ? { restore } : {}) }) }); tv.moneyFor = null; renderTasksView(); };
       showToast({ title: paid ? `Paid: ${it.title}` : `Marked unpaid: ${it.title}`, description: paid && tid ? 'The expense is logged.' : '', undo: () => flip(!paid) });
       tv.moneyFor = null;
       renderTasksView();

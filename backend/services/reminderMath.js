@@ -159,13 +159,20 @@ function initialSchedule({ remindAt, repeat = 'none', kind, alertMinutes = null 
   return { remind_at: iso(first), anchor_at: iso(at), next_fire_at: iso(fireFor(probe, first, nowD)), fire_count: 0 };
 }
 
+// When remind_at moves to `next`, end_at moves with it (same length), so
+// reminders_end_check (end_at >= remind_at) keeps holding. -> {} or { end_at }.
+function shiftEnd(r, next) {
+  if (!r.end_at || !r.remind_at || !next) return {};
+  return { end_at: iso(new Date(toDate(r.end_at).getTime() + (toDate(next).getTime() - toDate(r.remind_at).getTime()))) };
+}
+
 // Finished with the current occurrence: a repeating reminder moves on to its
 // next one; a one-off stops pushing (it stays open until ticked).
 function finishOccurrence(r, now) {
   if (r.repeat && r.repeat !== 'none') {
     const base = Math.max(toDate(now).getTime(), toDate(r.remind_at).getTime());
     const next = nextOccurrence(r.anchor_at, r.repeat, new Date(base));
-    return { remind_at: iso(next), next_fire_at: iso(fireFor(r, next, now)), fire_count: 0 };
+    return { remind_at: iso(next), ...shiftEnd(r, next), next_fire_at: iso(fireFor(r, next, now)), fire_count: 0 };
   }
   return { next_fire_at: null };
 }
@@ -326,7 +333,7 @@ function normalizeInput(body, { partial = false } = {}) {
 }
 
 module.exports = {
-  KINDS, LIST_DEFAULT, MAX_OCCURRENCES, kindOf, alertOffset, alertAt, fireFor,
+  KINDS, LIST_DEFAULT, MAX_OCCURRENCES, shiftEnd, kindOf, alertOffset, alertAt, fireFor,
   FOLLOWUPS, REPEATS, CATEGORIES, IMPORTANCE, SNOOZE_MIN, REPEAT_LABEL, repeatLabel,
   resolveRemindAt, nextOccurrence, occurrencesBetween, initialSchedule, finishOccurrence,
   nextFollowup, pushKind, afterFire, applyAction, formatWhen, normalizeInput, fromLocal,

@@ -93,7 +93,7 @@ async function renderHomeToday() {
     data = await cachedGet(`/reminders/${lineUserId}?from=${encodeURIComponent(dayStart.toISOString())}&to=${encodeURIComponent(dayEnd.toISOString())}`);
   } catch { wrap.hidden = true; return; }
   if (seq !== todaySeq) return;
-  const open = (data.reminders || []).filter((r) => r.status === 'open');
+  const open = (data.reminders || []).filter((r) => r.status === 'open' && (!r.kind || r.kind === 'reminder' || r.kind === 'todo'));
   const due = open.filter((r) => !r.remind_at || new Date(r.remind_at) < dayEnd)
     .sort((a, b) => (a.remind_at ? new Date(a.remind_at) : dayEnd) - (b.remind_at ? new Date(b.remind_at) : dayEnd));
   const items = due.slice(0, 5);

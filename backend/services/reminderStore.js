@@ -180,11 +180,16 @@ async function updateReminder(r, body, now = new Date()) {
     Object.assign(fields, sched, r.status === 'done' && repeat === 'none' ? { next_fire_at: null } : {});
     if (useV2) {
       fields.kind = kind;
-      if (start && value.remind_at !== undefined && value.end_at === undefined && r.end_at && startField) {
-        // Moving the start keeps the length.
-        fields.end_at = new Date(new Date(start).getTime() + (new Date(r.end_at) - new Date(startField))).toISOString();
+      const newStart = sched.remind_at || null;
+      const endBase = value.remind_at !== undefined ? start : r.remind_at;
+      if (newStart && value.end_at && endBase && new Date(newStart) > new Date(endBase)) {
+        // A repeating item whose start passed moved to its next occurrence: the given end moves with it.
+        fields.end_at = new Date(new Date(value.end_at).getTime() + (new Date(newStart) - new Date(endBase))).toISOString();
+      } else if (newStart && value.end_at === undefined && r.end_at && r.remind_at) {
+        // The start moved (edit, or rolled to the next occurrence): keep the length.
+        fields.end_at = new Date(new Date(newStart).getTime() + (new Date(r.end_at) - new Date(r.remind_at))).toISOString();
       }
-      if (allDay && start && !(fields.end_at || r.end_at)) fields.end_at = new Date(new Date(start).getTime() + BANGKOK_DAY).toISOString();
+      if (allDay && newStart && !(fields.end_at || r.end_at)) fields.end_at = new Date(new Date(newStart).getTime() + BANGKOK_DAY).toISOString();
       if (kind === 'event') fields.importance = 0;
     }
   } else if (value.importance !== undefined && useV2 && m.kindOf(r) === 'event') {

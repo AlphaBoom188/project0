@@ -37,16 +37,20 @@ const recurringController = {
       if (!hasPayWindow(rule)) return res.status(400).json({ error: 'Only monthly rules with a pay window can be marked paid' });
 
       let transactionId = null;
+      let restore = null;
       let updated;
       if (paid) {
         const res2 = await bills.markBillPaid(line_user_id, recurring_id, { channel: 'liff' });
         updated = res2.rule;
         transactionId = res2.transaction_id;
+        restore = res2.restore || null;
       } else {
         const tid = typeof req.body.transaction_id === 'string' ? req.body.transaction_id : null;
-        updated = await bills.unmarkBillPaid(line_user_id, recurring_id, { transactionId: tid });
+        const out = await bills.unmarkBillPaid(line_user_id, recurring_id, { transactionId: tid, restore: req.body.restore });
+        if (out && out.error) return res.status(out.status || 400).json({ error: out.error });
+        updated = out;
       }
-      res.json({ success: true, recurring: withPayStatus(updated), transaction_id: transactionId });
+      res.json({ success: true, recurring: withPayStatus(updated), transaction_id: transactionId, restore });
     } catch (error) {
       console.error('Error in setPaid:', error);
       res.status(500).json({ error: error.message });

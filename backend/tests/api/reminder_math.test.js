@@ -140,4 +140,29 @@ assert(m.normalizeInput({ title: 'x', kind: 'note' }).error.includes('/notes') &
 const nv = m.normalizeInput({ title: 'x', kind: 'event', list_name: ' Work ', alert_minutes: '-540', all_day: true, end_at: bkk(2026, 12, 3) }).value;
 assert(nv.kind === 'event' && nv.list_name === 'Work' && nv.alert_minutes === -540 && nv.all_day === true && m.normalizeInput({ title: 'x', alert_minutes: null }).value.alert_minutes === null, 'new fields normalized');
 
+// --- end_at moves with remind_at (reminders_end_check: end_at >= remind_at) ---
+const DAYMS = 86400000;
+const billRow = (imp) => ({ kind: 'bill', repeat: 'monthly', all_day: true, importance: imp, alert_minutes: -540, status: 'open', fire_count: 0,
+  remind_at: bkk(2026, 11, 15), anchor_at: bkk(2026, 11, 15), end_at: new Date(new Date(bkk(2026, 11, 15)).getTime() + DAYMS).toISOString() });
+const endOk = (row) => row.end_at && new Date(row.end_at) >= new Date(row.remind_at) && new Date(row.end_at) - new Date(row.remind_at) === DAYMS;
+{
+  let row = billRow(2); // Urgent: follow-ups +15/+45/+90/+180
+  let now = new Date(new Date(row.remind_at).getTime() + 9 * 3600000);
+  let guard = 0, ok = true;
+  while (row.remind_at === billRow(2).remind_at && guard++ < 10) {
+    row = { ...row, ...m.afterFire(row, now) };
+    ok = ok && (!row.end_at || new Date(row.end_at) >= new Date(row.remind_at));
+    now = new Date(row.next_fire_at ? new Date(row.next_fire_at).getTime() : now.getTime() + 60000);
+  }
+  assert(ok && row.remind_at === bkk(2026, 12, 15) && endOk(row), 'bill reminder: afterFire through the follow-up chain moves end_at with remind_at, keeps a 1-day length');
+  const done = { ...row, ...m.applyAction(row, 'done', now) };
+  assert(endOk(done) && done.remind_at === bkk(2027, 1, 15), 'Done on a repeating all-day item keeps end_at >= remind_at');
+  const stop = { ...row, ...m.applyAction(row, 'stop', now) };
+  assert(endOk(stop), 'Stop on a repeating all-day item keeps end_at >= remind_at');
+  const ev = { kind: 'event', repeat: 'weekly', remind_at: bkk(2026, 11, 20, 9), anchor_at: bkk(2026, 11, 20, 9), end_at: bkk(2026, 11, 20, 10), alert_minutes: 15, importance: 0, fire_count: 1 };
+  const ev2 = { ...ev, ...m.afterFire(ev, new Date(bkk(2026, 11, 20, 9))) };
+  assert(ev2.remind_at === bkk(2026, 11, 27, 9) && ev2.end_at === bkk(2026, 11, 27, 10), 'repeating timed event: end_at moves with the next occurrence');
+  assert(!('end_at' in m.finishOccurrence({ repeat: 'daily', remind_at: bkk(2026, 11, 20, 9), anchor_at: bkk(2026, 11, 20, 9) }, NOW)), 'no end_at: nothing to shift');
+}
+
 process.exit(failures ? 1 : 0);

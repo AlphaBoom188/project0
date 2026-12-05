@@ -40,8 +40,9 @@ async function sendPayWindowReminders({ lineUserId, now = new Date() } = {}) {
   try {
     const store = require('../services/reminderStore');
     if ((rules || []).length && (await store.hasTasksV2())) {
-      const { data: linked } = await supabase.from('reminders').select('recurring_id').eq('kind', 'bill').eq('status', 'open').in('recurring_id', rules.map((r) => r.id));
-      withAlert = new Set((linked || []).map((x) => x.recurring_id));
+      const { data: linked } = await supabase.from('reminders').select('recurring_id, line_user_id').eq('kind', 'bill').eq('status', 'open').in('recurring_id', rules.map((r) => r.id)).in('line_user_id', [...new Set(rules.map((r) => r.line_user_id))]);
+      const owner = new Map(rules.map((r) => [r.id, r.line_user_id]));
+      withAlert = new Set((linked || []).filter((x) => owner.get(x.recurring_id) === x.line_user_id).map((x) => x.recurring_id));
     }
   } catch (err) {
     console.error('[pay-window] could not list bill reminders:', err.message);
