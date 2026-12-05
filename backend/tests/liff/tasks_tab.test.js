@@ -59,7 +59,7 @@ const tomorrow = bkkYmd(new Date(Date.now() + 86400000));
     await page.waitForSelector('.tv-block[aria-label^="Morning pills"]', { timeout: 10000 });
     assert(await page.$('.tv-now'), 'the Now line on today');
     if (laterYmd === today) assert(await page.$('.tv-block[aria-label^="Call the bank"]'), 'the upcoming reminder is on the grid');
-    const allday = await page.$$eval('#tasks-allday .tv-allday-item', (n) => n.map((x) => x.textContent));
+    const allday = await page.$$eval('#tasks-allday .tv-allday-item .tv-chip-t', (n) => n.map((x) => x.textContent));
     assert(allday.includes('Buy milk') && allday.includes('Office wifi: ask reception'), `to-do and note in the all-day row (got ${JSON.stringify(allday)})`);
     await page.screenshot({ path: `${OUTPUT}/tasks_today_light.png`, fullPage: true });
 
@@ -151,8 +151,8 @@ const tomorrow = bkkYmd(new Date(Date.now() + 86400000));
     await page.fill('#note-body', 'Bring the passport');
     await Promise.all([page.waitForResponse((r) => r.url().includes('/notes/') && r.request().method() === 'POST'), page.click('#note-save')]);
     await page.waitForSelector('#task-modal', { state: 'hidden', timeout: 10000 });
-    await page.waitForFunction(() => [...document.querySelectorAll('#tasks-allday .tv-allday-item')].some((x) => x.textContent === 'Bring the passport'), null, { timeout: 10000 }).catch(() => {});
-    assert((await page.$$eval('#tasks-allday .tv-allday-item', (n) => n.map((x) => x.textContent))).includes('Bring the passport'), 'the note shows on its day');
+    await page.waitForFunction(() => [...document.querySelectorAll('#tasks-allday .tv-allday-item')].some((x) => x.textContent.startsWith('Bring the passport')), null, { timeout: 10000 }).catch(() => {});
+    assert((await page.$$eval('#tasks-allday .tv-allday-item .tv-chip-t', (n) => n.map((x) => x.textContent))).includes('Bring the passport'), 'the note shows on its day');
 
     // --- Mini month from the title ---
     await page.click('#tasks-month-button');

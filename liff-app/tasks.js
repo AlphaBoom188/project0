@@ -21,7 +21,7 @@ const ICONS = {
   group: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
 };
 const CATEGORY_LABELS = { work: 'Work', finance: 'Finance', health: 'Health', client: 'Client', order: 'Order', other: 'Other' };
-const IMPORTANCE_LABELS = ['Normal', 'Important', 'Must not miss'];
+const IMPORTANCE_LABELS = ['Normal', 'Important', 'Urgent'];
 const IMPORTANCE_HELP = [
   'One reminder at the time you set.',
   'Reminds again after 30 minutes and 90 minutes until you tap Done.',
@@ -135,26 +135,61 @@ const tasks = {
   form: { mode: 'once', category: null, importance: 0 },
 };
 
-// The 6-week grid around a month: [Monday before the 1st, +42 days).
+// The loaded window around a month: [Monday on or before the 1st, +70 days).
+// That covers the month, the next one (Month view scrolls on into it) and the
+// week rows around them. Fetched in two GETs: the server caps one at 62 days.
+const WINDOW_DAYS = 70;
 function gridRange(ymd) {
   const first = `${ymd.slice(0, 8)}01`;
   const start = mondayOf(first);
-  return { start, end: addDays(start, 42) };
+  return { start, end: addDays(start, WINDOW_DAYS) };
 }
 
-async function fetchTasksWindow(ymd) {
-  const { start, end } = gridRange(ymd);
-  const from = ymdToDate(start).toISOString();
-  const to = ymdToDate(end).toISOString();
+// What a row is (mirrors the backend): rows from before migration 039 have no
+// kind, so a time means reminder and none means to-do.
+function reminderKind(r) {
+  const k = r && r.kind;
+  if (k === 'reminder') return r.remind_at ? 'reminder' : 'todo';
+  if (k === 'event' || k === 'todo' || k === 'bill' || k === 'note') return k;
+  return r && r.remind_at ? 'reminder' : 'todo';
+}
+
+// One range, split into GETs of at most 35 days (the server allows 62).
+async function fetchTasksRange(start, end) {
   if (!tasks.calendar) tasks.calendar = await cachedGet(`/calendar/${lineUserId}/status`).catch(() => ({ connected: false, configured: false }));
-  const [rem, notes, events] = await Promise.all([
-    cachedGet(`/reminders/${lineUserId}?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),
-    cachedGet(`/notes/${lineUserId}?from=${start}&to=${addDays(end, -1)}`),
-    tasks.calendar.connected
-      ? cachedGet(`/calendar/${lineUserId}/events?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`).then((r) => r.events).catch((error) => ({ error }))
-      : Promise.resolve([]),
-  ]);
-  return { start, end, reminders: rem.reminders, occurrences: rem.occurrences, notes: notes.notes, events };
+  const chunks = [];
+  for (let a = start; a < end; a = addDays(a, 35)) chunks.push([a, addDays(a, 35) < end ? addDays(a, 35) : end]);
+  const parts = await Promise.all(chunks.map(([a, b]) => {
+    const from = ymdToDate(a).toISOString();
+    const to = ymdToDate(b).toISOString();
+    return Promise.all([
+      cachedGet(`/reminders/${lineUserId}?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),
+      cachedGet(`/notes/${lineUserId}?from=${a}&to=${addDays(b, -1)}`),
+      tasks.calendar.connected
+        ? cachedGet(`/calendar/${lineUserId}/events?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`).then((r) => r.events).catch((error) => ({ error }))
+        : Promise.resolve([]),
+    ]);
+  }));
+  const reminders = new Map();
+  const occurrences = new Map();
+  const notes = new Map();
+  const events = new Map();
+  let eventError = null;
+  let meta = {};
+  for (const [rem, nts, evs] of parts) {
+    (rem.reminders || []).forEach((r) => reminders.set(r.id, r));
+    (rem.occurrences || []).forEach((o) => occurrences.set(`${o.reminder_id}|${o.at}`, o));
+    (nts.notes || []).forEach((n) => notes.set(n.id, n));
+    if (Array.isArray(evs)) evs.forEach((e) => events.set(`${e.id}|${e.start}`, e)); else if (evs && evs.error) eventError = evs;
+    meta = { tasks_v2: rem.tasks_v2 !== undefined ? rem.tasks_v2 : meta.tasks_v2, lists: rem.lists || meta.lists };
+  }
+  const merged = eventError && !events.size ? eventError : [...events.values()];
+  return { start, end, reminders: [...reminders.values()], occurrences: [...occurrences.values()], notes: [...notes.values()], events: merged, tasks_v2: meta.tasks_v2, lists: meta.lists || [] };
+}
+
+function fetchTasksWindow(ymd) {
+  const { start, end } = gridRange(ymd);
+  return fetchTasksRange(start, end);
 }
 
 async function loadTasksTab(ymd) {
@@ -189,7 +224,7 @@ const isMine = (r) => r.line_user_id === lineUserId;
 function dayItems(ymd) {
   const map = byId();
   const items = tasks.data.occurrences
-    .filter((o) => bkkYmdOf(o.at) === ymd && map.has(o.reminder_id))
+    .filter((o) => bkkYmdOf(o.at) === ymd && map.has(o.reminder_id) && reminderKind(map.get(o.reminder_id)) !== 'bill')
     .map((o) => ({ kind: 'reminder', at: o.at, r: map.get(o.reminder_id) }));
   const events = Array.isArray(tasks.data.events) ? tasks.data.events : [];
   for (const e of events) {
@@ -214,6 +249,7 @@ const isCurrent = (r, at) => r.remind_at && new Date(r.remind_at).getTime() === 
 
 function reminderState(r, at) {
   const now = Date.now();
+  if (reminderKind(r) === 'event') return { done: false, label: '' }; // events are never done, late or overdue
   if (r.status === 'done') return { done: true, label: 'Done' };
   if (r.repeat !== 'none' && !isCurrent(r, at)) return { done: false, past: new Date(at) < now, label: REPEAT_LABELS[r.repeat] };
   if (new Date(at) <= now) return { done: false, label: r.last_fired_at ? 'Reminded' : 'Due' };
@@ -256,12 +292,13 @@ function renderWeekStrip() {
 
 function listGroups() {
   const now = Date.now();
-  const open = tasks.data.reminders.filter((r) => r.status === 'open');
+  const mine = tasks.data.reminders.filter((r) => !['event', 'bill'].includes(reminderKind(r)));
+  const open = mine.filter((r) => r.status === 'open');
   return {
     next: open.filter((r) => r.remind_at && r.repeat === 'none').sort((a, b) => new Date(a.remind_at) - new Date(b.remind_at)),
     repeat: open.filter((r) => r.repeat !== 'none').sort((a, b) => new Date(a.remind_at) - new Date(b.remind_at)),
     todo: open.filter((r) => !r.remind_at),
-    done: tasks.data.reminders.filter((r) => r.status === 'done').sort((a, b) => new Date(b.done_at) - new Date(a.done_at)),
+    done: mine.filter((r) => r.status === 'done').sort((a, b) => new Date(b.done_at) - new Date(a.done_at)),
     upcoming: open.filter((r) => r.remind_at && new Date(r.remind_at) > now).length,
   };
 }
